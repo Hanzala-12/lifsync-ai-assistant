@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routers import assistant, auth, documents, gmail, items, outlook, push, reminders, replies, reports
+from app.routers import assistant, auth, documents, gmail, items, outlook, push, reminders, replies, reports, search
 from app.routers.utility import router as utility_router
 from app.services.reminder_service import start_scheduler, stop_scheduler
 
@@ -51,6 +51,7 @@ app.include_router(reminders.router, prefix="/api/reminders", tags=["reminders"]
 app.include_router(replies.router, prefix="/api/replies", tags=["replies"])
 app.include_router(reports.router, prefix="/api/reports", tags=["reports"])
 app.include_router(push.router, prefix="/api/push", tags=["push"])
+app.include_router(search.router, prefix="/api/search", tags=["search"])
 app.include_router(utility_router, prefix="/api/utility", tags=["utility"])
 
 

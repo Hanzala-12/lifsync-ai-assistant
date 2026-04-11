@@ -48,10 +48,19 @@ async def _get_latest_bill_for_account(account_id: UUID, db: AsyncSession) -> Ut
         select(UtilityBill)
         .where(UtilityBill.utility_account_id == account_id)
         .order_by(UtilityBill.billing_month_key.desc(), UtilityBill.fetched_at.desc())
-        .limit(1)
+        .limit(24)
     )
     result = await db.execute(stmt)
-    return result.scalar_one_or_none()
+    bills = result.scalars().all()
+    if not bills:
+        return None
+
+    for bill in bills:
+        raw = bill.raw_data if isinstance(bill.raw_data, dict) else {}
+        if str(raw.get("mode", "")).strip().lower() != "mock":
+            return bill
+
+    return bills[0]
 
 
 @router.get("/taxonomy")
@@ -187,12 +196,18 @@ async def fetch_now(
 
     if not fetch_result.get("success"):
         if fetch_result.get("error") == "No bill found":
+            ptcl_hint = ""
+            if account.provider_id in {"PTCL_BB", "PTCL_LANDLINE"}:
+                ptcl_hint = (
+                    " For PTCL, try entering both identifiers separated by '|': "
+                    "MDN|ESN for PTCL Broadband, or PhoneNo|AccountID for PTCL Landline."
+                )
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=(
                     f"No current bill was found for reference '{account.reference_number}' on {account.provider_id}. "
                     "The reference may still be correct (for example, if a bill is not issued yet). "
-                    "Please try again later or verify on the provider portal."
+                    f"Please try again later or verify on the provider portal.{ptcl_hint}"
                 ),
             )
 

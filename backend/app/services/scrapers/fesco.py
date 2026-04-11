@@ -1,24 +1,7 @@
-﻿from app.services.scrapers.base import BaseProviderScraper, BillResult
+﻿from app.services.scrapers.pitc import PITCElectricityScraper
 
 
-class FESCOScraper(BaseProviderScraper):
+class FESCOScraper(PITCElectricityScraper):
     PROVIDER_ID = "FESCO"
     PROVIDER_NAME = "FESCO"
-    CATEGORY = "Electricity"
-    BASE_URL = "https://bill.pitc.com.pk/fesco"
-
-    async def fetch_bill(self, reference_number: str) -> BillResult:
-        ref = reference_number.strip()
-        if len(ref) < 5:
-            return self._make_error_result(ref, "No bill found")
-
-        result = await self._fetch_generic_bill(
-            reference_number=ref,
-            payload={
-                "consumer_id": ref,
-                "reference_number": ref,
-            },
-        )
-        if self.CATEGORY == "Internet" and result.success:
-            result.units_consumed = None
-        return result
+    BASE_URL = "https://bill.pitc.com.pk/fescobill"

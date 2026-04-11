@@ -15,6 +15,16 @@ export async function markReminderRead(id) {
   return data;
 }
 
+export async function snoozeReminder(id, payload) {
+  const { data } = await apiClient.patch(`/api/reminders/${id}/snooze`, payload);
+  return data;
+}
+
+export async function updateReminderRecurrence(id, payload) {
+  const { data } = await apiClient.patch(`/api/reminders/${id}/recurrence`, payload);
+  return data;
+}
+
 export async function deleteReminder(id) {
   const { data } = await apiClient.delete(`/api/reminders/${id}`);
   return data;

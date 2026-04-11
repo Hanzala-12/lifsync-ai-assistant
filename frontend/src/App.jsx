@@ -11,6 +11,7 @@ import Login from "./pages/Login";
 import Register from "./pages/Register";
 import ReportMonth from "./pages/ReportMonth";
 import Replies from "./pages/Replies";
+import Search from "./pages/Search";
 import Settings from "./pages/Settings";
 import Upload from "./pages/Upload";
 import UtilityAccounts from "./pages/UtilityAccounts";
@@ -86,6 +87,14 @@ export default function App() {
         element={
           <ProtectedLayout>
             <Replies />
+          </ProtectedLayout>
+        }
+      />
+      <Route
+        path="/search"
+        element={
+          <ProtectedLayout>
+            <Search />
           </ProtectedLayout>
         }
       />

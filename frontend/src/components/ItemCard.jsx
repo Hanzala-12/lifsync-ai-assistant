@@ -86,6 +86,26 @@ export default function ItemCard({ item, highlighted = false }) {
     }
   };
 
+  const handleRecurringReminder = async (pattern) => {
+    try {
+      const remindAt = new Date();
+      remindAt.setMinutes(remindAt.getMinutes() + 30);
+
+      await createReminder({
+        extracted_item_id: item.id,
+        remind_at: remindAt.toISOString(),
+        channel: "in_app",
+        is_recurring: true,
+        recurrence_pattern: pattern,
+        recurrence_interval: 1,
+      });
+      toast.success(`Recurring ${pattern} reminder created`);
+      queryClient.invalidateQueries(["reminders"]);
+    } catch (error) {
+      toast.error(error?.response?.data?.detail || "Failed to set recurring reminder");
+    }
+  };
+
   const handleKeepBoth = async () => {
     try {
       setIsUpdating(true);
@@ -220,6 +240,15 @@ export default function ItemCard({ item, highlighted = false }) {
             >
               <BellRing className="h-4 w-4" />
               Remind Me
+            </button>
+            <button
+              onClick={() => handleRecurringReminder("weekly")}
+              disabled={isUpdating}
+              className="flex items-center justify-center gap-1 rounded-lg border border-[rgba(0,209,178,0.35)] bg-[rgba(0,209,178,0.12)] px-3 py-1.5 text-xs font-semibold text-[var(--color-accent)]"
+              title="Create recurring weekly reminder"
+            >
+              <BellRing className="h-4 w-4" />
+              Recur Weekly
             </button>
             {canDraftReply ? (
               <button

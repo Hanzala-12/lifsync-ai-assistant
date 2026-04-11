@@ -1,5 +1,6 @@
-import { FileText, LayoutDashboard, ListChecks, LogOut, Mail, Settings, Upload, Zap } from "lucide-react";
-import { NavLink } from "react-router-dom";
+import { FileText, LayoutDashboard, ListChecks, LogOut, Mail, Search, Settings, Upload, Zap } from "lucide-react";
+import { NavLink, useNavigate } from "react-router-dom";
+import { useState } from "react";
 
 import { useAuth } from "../hooks/useAuth";
 import NotificationBell from "./NotificationBell";
@@ -13,6 +14,8 @@ const links = [
 ];
 
 export default function Navbar() {
+  const navigate = useNavigate();
+  const [searchInput, setSearchInput] = useState("");
   const { user, logout } = useAuth();
   const initials = (user?.full_name || "LS")
     .split(" ")
@@ -20,6 +23,13 @@ export default function Navbar() {
     .join("")
     .slice(0, 2)
     .toUpperCase();
+
+  const handleSearchSubmit = (event) => {
+    event.preventDefault();
+    const query = searchInput.trim();
+    if (query.length < 2) return;
+    navigate(`/search?q=${encodeURIComponent(query)}`);
+  };
 
   return (
     <header className="top-nav">
@@ -47,6 +57,17 @@ export default function Navbar() {
             );
           })}
         </nav>
+
+        <form className="nav-search" onSubmit={handleSearchSubmit}>
+          <Search className="h-4 w-4 text-[var(--color-text-muted)]" />
+          <input
+            type="text"
+            value={searchInput}
+            onChange={(event) => setSearchInput(event.target.value)}
+            placeholder="Global search"
+            className="nav-search-input"
+          />
+        </form>
 
         <div className="flex items-center gap-2">
           <NavLink

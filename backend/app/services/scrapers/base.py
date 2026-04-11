@@ -124,7 +124,9 @@ class BaseProviderScraper(ABC):
             "%d/%m/%Y",
             "%d-%m-%Y",
             "%Y-%m-%d",
+            "%d %b %y",
             "%d %b %Y",
+            "%d %B %y",
             "%d %B %Y",
             "%b %d, %Y",
             "%B %d, %Y",
@@ -152,24 +154,57 @@ class BaseProviderScraper(ABC):
             return int(raw)
         return self.TIMEOUT
 
+    def _extract_hidden_fields(self, html: str) -> dict[str, str]:
+        if BeautifulSoup is None:
+            return {}
+
+        soup = BeautifulSoup(html, "lxml")
+        hidden_fields: dict[str, str] = {}
+        for node in soup.find_all("input", attrs={"type": "hidden"}):
+            name = node.get("name")
+            if not name:
+                continue
+            value = node.get("value")
+            hidden_fields[str(name)] = "" if value is None else str(value)
+        return hidden_fields
+
     async def _fetch_generic_bill(self, reference_number: str, payload: dict[str, str]) -> BillResult:
         if self._is_mock_mode():
             return self._mock_result(reference_number)
 
         try:
             async with httpx.AsyncClient(timeout=self._timeout_seconds(), headers=DEFAULT_HEADERS, follow_redirects=True) as client:
-                response = await client.post(self.BASE_URL, data=payload)
+                hidden_fields: dict[str, str] = {}
+                try:
+                    preflight = await client.get(self.BASE_URL)
+                    if preflight.status_code < 400:
+                        hidden_fields = self._extract_hidden_fields(preflight.text)
+                except (httpx.TimeoutException, httpx.RequestError):
+                    hidden_fields = {}
+
+                merged_payload = {
+                    "__EVENTTARGET": "",
+                    "__EVENTARGUMENT": "",
+                    "__LASTFOCUS": "",
+                    "rbSearchByList": "refno",
+                    "searchTextBox": reference_number,
+                    "btnSearch": "Search",
+                }
+                merged_payload.update(hidden_fields)
+                merged_payload.update(payload)
+
+                response = await client.post(self.BASE_URL, data=merged_payload)
         except (httpx.TimeoutException, httpx.RequestError) as exc:
-            logger.warning("[%s] Live fetch failed (%s). Falling back to mock.", self.PROVIDER_ID, exc)
-            return self._mock_result(reference_number)
+            logger.warning("[%s] Live fetch failed (%s).", self.PROVIDER_ID, exc)
+            return self._make_error_result(reference_number, "Provider unavailable")
 
         if response.status_code >= 500:
-            logger.warning("[%s] Provider website unavailable (%s). Falling back to mock.", self.PROVIDER_ID, response.status_code)
-            return self._mock_result(reference_number)
+            logger.warning("[%s] Provider website unavailable (%s).", self.PROVIDER_ID, response.status_code)
+            return self._make_error_result(reference_number, "Provider unavailable")
 
         if response.status_code >= 400:
-            logger.warning("[%s] Provider returned HTTP %s. Falling back to mock.", self.PROVIDER_ID, response.status_code)
-            return self._mock_result(reference_number)
+            logger.warning("[%s] Provider returned HTTP %s.", self.PROVIDER_ID, response.status_code)
+            return self._make_error_result(reference_number, "Provider unavailable")
 
         html = response.text
         if BeautifulSoup is not None:
@@ -188,6 +223,9 @@ class BaseProviderScraper(ABC):
             "reference no not found",
             "consumer not found",
             "no record found",
+            "no data found",
+            "no records found",
+            "bill not found",
         ]
         if any(token in lowered for token in no_bill_tokens):
             return self._make_error_result(reference_number, "No bill found")
@@ -206,7 +244,7 @@ class BaseProviderScraper(ABC):
 
         if not fields.get("payable_amount") and not fields.get("after_due_amount"):
             # If parser couldn't find amounts reliably, treat as temporary provider issue.
-            return self._mock_result(reference_number)
+            return self._make_error_result(reference_number, "Provider unavailable")
 
         return BillResult(
             provider_id=self.PROVIDER_ID,
@@ -229,10 +267,22 @@ class BaseProviderScraper(ABC):
         )
 
     def _extract_common_fields(self, text: str) -> dict[str, Optional[float | int | str]]:
-        due_match = re.search(r"(?i)(due\s*date)\s*[:\-]?\s*([0-9]{1,2}[/-][0-9]{1,2}[/-][0-9]{4}|[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}\s+[A-Za-z]{3,9}\s+[0-9]{4})", text)
-        issue_match = re.search(r"(?i)(issue\s*date|bill\s*date)\s*[:\-]?\s*([0-9]{1,2}[/-][0-9]{1,2}[/-][0-9]{4}|[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}\s+[A-Za-z]{3,9}\s+[0-9]{4})", text)
-        payable_match = re.search(r"(?i)(payable\s*amount|current\s*charges|bill\s*amount|net\s*amount)\s*[:\-]?\s*(Rs\.?\s*)?([0-9,]+(?:\.[0-9]{1,2})?)", text)
-        after_due_match = re.search(r"(?i)(after\s*due\s*amount|late\s*payment\s*amount)\s*[:\-]?\s*(Rs\.?\s*)?([0-9,]+(?:\.[0-9]{1,2})?)", text)
+        due_match = re.search(
+            r"(?i)(due\s*date|payment\s*due\s*date|pay\s*by)\s*[:\-]?\s*([0-9]{1,2}[/-][0-9]{1,2}[/-][0-9]{2,4}|[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}\s+[A-Za-z]{3,9}\s+[0-9]{2,4})",
+            text,
+        )
+        issue_match = re.search(
+            r"(?i)(issue\s*date|bill\s*date|invoice\s*date)\s*[:\-]?\s*([0-9]{1,2}[/-][0-9]{1,2}[/-][0-9]{2,4}|[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}\s+[A-Za-z]{3,9}\s+[0-9]{2,4})",
+            text,
+        )
+        payable_match = re.search(
+            r"(?i)(payable\s*within\s*due\s*date|payable\s*amount|current\s*charges|bill\s*amount|net\s*amount|amount\s*due|total\s*amount\s*due|total\s*due|current\s*bill)\s*[:\-]?\s*(Rs\.?\s*)?([0-9,]+(?:\.[0-9]{1,2})?)",
+            text,
+        )
+        after_due_match = re.search(
+            r"(?i)(payable\s*after\s*due\s*date|after\s*due\s*amount|late\s*payment\s*amount|after\s*due|amount\s*after\s*due)\s*[:\-]?\s*(Rs\.?\s*)?([0-9,]+(?:\.[0-9]{1,2})?)",
+            text,
+        )
         units_match = re.search(r"(?i)(units\s*consumed|consumption|kwh|m3|m\u00b3|cu\.?\s*m)\s*[:\-]?\s*([0-9]{1,6})", text)
 
         due_date = self._parse_date(due_match.group(2)) if due_match else None

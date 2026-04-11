@@ -58,6 +58,18 @@ def _float_or_none(value: Decimal | None) -> float | None:
     return float(value)
 
 
+def _is_mock_bill(bill: UtilityBill) -> bool:
+    raw = bill.raw_data if isinstance(bill.raw_data, dict) else {}
+    mode = str(raw.get("mode", "")).strip().lower()
+    return mode == "mock"
+
+
+def _is_mock_result(result: BillResult) -> bool:
+    raw = result.raw_data if isinstance(result.raw_data, dict) else {}
+    mode = str(raw.get("mode", "")).strip().lower()
+    return mode == "mock"
+
+
 def build_description(account: UtilityAccount, result: BillResult) -> str:
     parts = [f"Ref: {account.reference_number}"]
     if result.units_consumed:
@@ -129,6 +141,12 @@ async def add_utility_account(
         error_text = fetch_result.get("error") or "Provider error"
 
         if error_text == "No bill found":
+            ptcl_hint = ""
+            if provider_id in {"PTCL_BB", "PTCL_LANDLINE"}:
+                ptcl_hint = (
+                    " For PTCL, try entering both identifiers separated by '|': "
+                    "MDN|ESN for PTCL Broadband, or PhoneNo|AccountID for PTCL Landline."
+                )
             await db.delete(account)
             await db.commit()
             raise HTTPException(
@@ -136,7 +154,7 @@ async def add_utility_account(
                 detail=(
                     f"No current bill was found for reference '{reference_number}' on {provider_id}. "
                     "The reference may still be correct (for example, if a bill is not issued yet). "
-                    "Please try again later or verify on the provider portal."
+                    f"Please try again later or verify on the provider portal.{ptcl_hint}"
                 ),
             )
 
@@ -174,17 +192,36 @@ async def fetch_and_save_bill(account: UtilityAccount, db: AsyncSession) -> dict
     if not result.success:
         return {"success": False, "error": result.error_message}
 
-    existing_stmt = select(UtilityBill).where(
-        UtilityBill.utility_account_id == account.id,
-        UtilityBill.billing_month_key == result.billing_month_key,
-    )
-    existing_result = await db.execute(existing_stmt)
-    existing_bill = existing_result.scalar_one_or_none()
-    if existing_bill:
-        return {"success": True, "new_bill": False, "bill": existing_bill}
-
     due_date = _parse_date(result.due_date)
     issue_date = _parse_date(result.issue_date)
+
+    existing_stmt = (
+        select(UtilityBill)
+        .where(
+            UtilityBill.utility_account_id == account.id,
+            UtilityBill.billing_month_key == result.billing_month_key,
+        )
+        .order_by(UtilityBill.fetched_at.desc())
+    )
+    existing_result = await db.execute(existing_stmt)
+    existing_bills = existing_result.scalars().all()
+
+    existing_live_bill = next((bill for bill in existing_bills if not _is_mock_bill(bill)), None)
+    if existing_live_bill:
+        return {"success": True, "new_bill": False, "bill": existing_live_bill}
+
+    # If an old mock row exists for this same month, overwrite it with live fields.
+    if existing_bills and not _is_mock_result(result):
+        existing_mock_bill = existing_bills[0]
+        existing_mock_bill.billing_month = result.billing_month
+        existing_mock_bill.due_date = due_date
+        existing_mock_bill.issue_date = issue_date
+        existing_mock_bill.payable_amount = _to_decimal(result.payable_amount)
+        existing_mock_bill.after_due_amount = _to_decimal(result.after_due_amount)
+        existing_mock_bill.units_consumed = result.units_consumed
+        existing_mock_bill.raw_data = result.raw_data
+        existing_mock_bill.fetched_at = datetime.now(timezone.utc)
+        return {"success": True, "new_bill": False, "bill": existing_mock_bill}
 
     doc = Document(
         user_id=account.user_id,
@@ -319,6 +356,9 @@ async def get_analytics_for_user(user_id: UUID, db: AsyncSession) -> dict:
     next_week = today + timedelta(days=7)
 
     for bill, account in rows:
+        if _is_mock_bill(bill):
+            continue
+
         amount = _float_or_none(bill.payable_amount) or 0.0
         totals_by_month[bill.billing_month_key] += amount
         by_category[account.category] = by_category.get(account.category, 0.0) + amount
@@ -434,7 +474,8 @@ async def get_comparison_for_account(account_id: UUID, user_id: UUID, months: in
         .limit(max(1, min(months, 36)))
     )
     bills_result = await db.execute(bills_stmt)
-    bills = list(reversed(bills_result.scalars().all()))
+    bills = [bill for bill in bills_result.scalars().all() if not _is_mock_bill(bill)]
+    bills = list(reversed(bills))
 
     output = []
     previous_amount = None
@@ -484,7 +525,7 @@ async def export_bill_history(account_id: UUID, user_id: UUID, format: str, db: 
         .order_by(UtilityBill.billing_month_key.desc())
     )
     bills_result = await db.execute(bills_stmt)
-    bills = bills_result.scalars().all()
+    bills = [bill for bill in bills_result.scalars().all() if not _is_mock_bill(bill)]
 
     export_format = format.lower().strip()
     if export_format == "csv":

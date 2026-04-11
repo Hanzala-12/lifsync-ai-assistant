@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Bell, Check } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { listReminders, markReminderRead } from "../api/reminders";
+import { listReminders, markReminderRead, snoozeReminder } from "../api/reminders";
 import { formatDistanceToNow } from "date-fns";
+import toast from "react-hot-toast";
 
 export default function NotificationBell() {
   const queryClient = useQueryClient();
@@ -18,6 +19,17 @@ export default function NotificationBell() {
     mutationFn: markReminderRead,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["reminders"] });
+    },
+  });
+
+  const snoozeMutation = useMutation({
+    mutationFn: ({ id, snooze_minutes }) => snoozeReminder(id, { snooze_minutes }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["reminders"] });
+      toast.success("Reminder snoozed for 30 minutes");
+    },
+    onError: (error) => {
+      toast.error(error?.response?.data?.detail || "Failed to snooze reminder");
     },
   });
 
@@ -48,18 +60,32 @@ export default function NotificationBell() {
                 <div key={reminder.id} className="group flex flex-col gap-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] p-3 outline-none transition-all">
                   <div className="flex items-start justify-between gap-2">
                     <p className="text-sm font-medium text-[var(--color-text)]">
-                      Reminder for item
+                      {reminder.item_title || "Reminder"}
                     </p>
-                    <button
-                      onClick={() => markReadMutation.mutate(reminder.id)}
-                      className="rounded p-1 text-[var(--color-text-muted)] hover:bg-[var(--color-surface)] hover:text-[var(--color-text)]"
-                      title="Mark as read"
-                    >
-                      <Check className="h-3.5 w-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => snoozeMutation.mutate({ id: reminder.id, snooze_minutes: 30 })}
+                        className="rounded px-2 py-1 text-xs text-[var(--color-text-muted)] hover:bg-[var(--color-surface)] hover:text-[var(--color-text)]"
+                        title="Snooze 30 minutes"
+                      >
+                        Snooze
+                      </button>
+                      <button
+                        onClick={() => markReadMutation.mutate(reminder.id)}
+                        className="rounded p-1 text-[var(--color-text-muted)] hover:bg-[var(--color-surface)] hover:text-[var(--color-text)]"
+                        title="Mark as read"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                   <div className="pb-1 text-xs text-[var(--color-text-muted)]">
-                    Scheduled for: {formatDistanceToNow(new Date(reminder.remind_at), { addSuffix: true })}
+                    Scheduled for: {formatDistanceToNow(new Date(reminder.snoozed_until || reminder.remind_at), { addSuffix: true })}
+                  </div>
+                  <div className="text-xs text-[var(--color-text-muted)]">
+                    {reminder.is_recurring
+                      ? `Recurring ${reminder.recurrence_pattern} x${reminder.recurrence_interval}`
+                      : "One-time"}
                   </div>
                 </div>
               ))
