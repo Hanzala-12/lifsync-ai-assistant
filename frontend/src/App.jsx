@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 
+import AIAssistant from "./components/AIAssistant";
 import Navbar from "./components/Navbar";
 import ProtectedRoute from "./components/ProtectedRoute";
 import Dashboard from "./pages/Dashboard";
@@ -8,15 +9,18 @@ import Documents from "./pages/Documents";
 import Items from "./pages/Items";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
+import ReportMonth from "./pages/ReportMonth";
+import Replies from "./pages/Replies";
 import Settings from "./pages/Settings";
 import Upload from "./pages/Upload";
 
 function ProtectedLayout({ children }) {
   return (
     <ProtectedRoute>
-      <div className="min-h-screen">
+      <div className="app-shell">
         <Navbar />
-        <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">{children}</main>
+        <main className="app-main">{children}</main>
+        <AIAssistant />
       </div>
     </ProtectedRoute>
   );
@@ -73,6 +77,22 @@ export default function App() {
         element={
           <ProtectedLayout>
             <Settings />
+          </ProtectedLayout>
+        }
+      />
+      <Route
+        path="/replies"
+        element={
+          <ProtectedLayout>
+            <Replies />
+          </ProtectedLayout>
+        }
+      />
+      <Route
+        path="/reports/:month"
+        element={
+          <ProtectedLayout>
+            <ReportMonth />
           </ProtectedLayout>
         }
       />

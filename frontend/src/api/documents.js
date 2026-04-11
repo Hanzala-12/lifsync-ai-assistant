@@ -26,3 +26,10 @@ export async function submitDocumentText(payload) {
   const { data } = await apiClient.post("/api/documents/text", payload);
   return data;
 }
+
+export async function uploadWhatsAppChat(formData) {
+  const { data } = await apiClient.post("/api/documents/whatsapp", formData, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  return data;
+}

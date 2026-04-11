@@ -121,7 +121,7 @@ async def sync_gmail(
             user=user,
             doc_title=title,
             raw_text=raw_text,
-            source=DocumentSource.email,
+            source=DocumentSource.gmail,
         )
         processed_count += 1
         

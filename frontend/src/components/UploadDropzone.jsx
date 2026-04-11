@@ -44,20 +44,22 @@ export default function UploadDropzone() {
   });
 
   return (
-    <section className="rounded-2xl bg-white p-4 shadow-soft">
+    <section className="surface-card p-4">
       <div
         {...getRootProps()}
         className={`cursor-pointer rounded-xl border-2 border-dashed p-10 text-center ${
-          isDragActive ? "border-brand-clay bg-brand-clay/10" : "border-slate-300"
+          isDragActive
+            ? "border-[var(--color-accent)] bg-[var(--color-accent-glow)]"
+            : "border-[var(--color-border)] bg-[var(--color-surface-raised)]"
         }`}
       >
         <input {...getInputProps()} />
-        <p className="text-sm text-slate-600">Drop PDF/image here, or click to select.</p>
+        <p className="text-sm muted">Drop PDF/image here, or click to select.</p>
       </div>
 
-      {selectedFile && <p className="mt-3 text-sm text-brand-ink">Selected: {selectedFile.name}</p>}
-      <button 
-        className="mt-3 rounded-xl bg-brand-ink px-4 py-2 font-semibold text-white disabled:opacity-50" 
+      {selectedFile && <p className="mt-3 text-sm text-[var(--color-text)]">Selected: {selectedFile.name}</p>}
+      <button
+        className="btn-primary mt-3 font-semibold disabled:cursor-not-allowed disabled:opacity-50"
         type="button"
         disabled={!selectedFile || isUploading}
         onClick={handleUpload}

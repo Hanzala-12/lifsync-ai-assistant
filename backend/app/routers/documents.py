@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 import logging
 from uuid import UUID
@@ -18,28 +18,18 @@ from app.services.ai_service import AIService
 from app.services.auth_service import AuthService
 from app.services.nlp_service import NLPService
 from app.services.ocr_service import OCRService
+from app.services.whatsapp_service import WhatsAppService
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-def compute_urgency(due_date_str: str | None) -> UrgencyLevel:
+def parse_due_date(due_date_str: str | None) -> date | None:
     if not due_date_str:
-        return UrgencyLevel.low
+        return None
     try:
-        due = datetime.strptime(due_date_str, "%Y-%m-%d").date()
-        today = datetime.now(timezone.utc).date()
-        diff = (due - today).days
-
-        if diff < 0:
-            return UrgencyLevel.overdue
-        elif diff <= 3:
-            return UrgencyLevel.high
-        elif diff <= 7:
-            return UrgencyLevel.medium
-        else:
-            return UrgencyLevel.low
+        return datetime.strptime(due_date_str, "%Y-%m-%d").date()
     except ValueError:
-        return UrgencyLevel.low
+        return None
 
 async def process_document_logic(
     db: AsyncSession,
@@ -69,7 +59,18 @@ async def process_document_logic(
     await db.flush()
 
     for item in items:
-        urgency = compute_urgency(item.get("due_date"))
+        due_date = parse_due_date(item.get("due_date"))
+        final_urgency = ExtractedItem.compute_final_urgency(
+            context_priority=item.get("context_priority"),
+            due_date=due_date,
+        )
+        legacy_urgency = UrgencyLevel(final_urgency)
+        context_priority = ExtractedItem.normalize_context_priority(item.get("context_priority"))
+        priority_reason = item.get("priority_reason")
+        if isinstance(priority_reason, str):
+            priority_reason = priority_reason.strip()[:100]
+        else:
+            priority_reason = None
 
         amount_val = item.get("amount")
         if amount_val is not None:
@@ -81,19 +82,23 @@ async def process_document_logic(
             item_type=ItemType(item.get("item_type", "other")),
             title=item.get("title", "Untitled Item"),
             description=item.get("description"),
-            due_date=item.get("due_date"),
+            due_date=due_date,
             amount=amount_val,
-            currency=item.get("currency", "PKR"),
+            currency=item.get("currency") or "PKR",
             entity_name=item.get("entity_name"),
-            urgency=urgency,
+            urgency=legacy_urgency,
+            context_priority=context_priority,
+            priority_reason=priority_reason,
+            final_urgency=final_urgency,
         )
         db.add(new_item)
         await db.flush()
+        await AIService.flag_duplicate_item(db, new_item)
+        await db.flush()
 
-        if item.get("due_date"):
-            due = datetime.strptime(item.get("due_date"), "%Y-%m-%d").date()
+        if due_date:
             # Reminder 2 days before due date at 9 AM UTC
-            remind_at = datetime(due.year, due.month, due.day, 9, 0, tzinfo=timezone.utc) - timedelta(days=2)
+            remind_at = datetime(due_date.year, due_date.month, due_date.day, 9, 0, tzinfo=timezone.utc) - timedelta(days=2)
             
             # Avoid scheduling in the past
             if remind_at < datetime.now(timezone.utc):
@@ -147,6 +152,41 @@ async def manual_text_document(
         raw_text=request.raw_text,
         source=DocumentSource.manual,
     )
+
+
+@router.post("/whatsapp")
+async def upload_whatsapp_chat(
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(AuthService.get_current_user),
+):
+    filename = file.filename or ""
+    if not filename.lower().endswith(".txt"):
+        raise HTTPException(status_code=400, detail="WhatsApp upload requires a .txt export file")
+
+    content = await file.read()
+    try:
+        file_text = content.decode("utf-8")
+    except UnicodeDecodeError:
+        file_text = content.decode("utf-8", errors="ignore")
+
+    messages = WhatsAppService.parse_whatsapp_export(file_text)
+    if not messages:
+        raise HTTPException(status_code=400, detail="Invalid WhatsApp export format")
+
+    contact_name = WhatsAppService.most_frequent_contact(messages)
+    combined_text = WhatsAppService.build_combined_text(messages)
+
+    result = await process_document_logic(
+        db=db,
+        user=user,
+        doc_title=f"WhatsApp: {contact_name}",
+        raw_text=combined_text,
+        source=DocumentSource.whatsapp,
+        original_filename=filename,
+    )
+    result["messages_parsed"] = len(messages)
+    return result
 
 
 @router.get("/", response_model=dict[str, list[DocumentResponse]])

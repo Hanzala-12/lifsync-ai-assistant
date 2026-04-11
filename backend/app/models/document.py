@@ -17,6 +17,9 @@ class DocumentSource(str, enum.Enum):
     upload = "upload"
     email = "email"
     manual = "manual"
+    gmail = "gmail"
+    outlook = "outlook"
+    whatsapp = "whatsapp"
 
 
 class Document(Base, TimestampMixin):

@@ -18,9 +18,9 @@ export default function Documents() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-bold text-brand-ink">Documents</h1>
+      <h1 className="text-2xl font-bold text-[var(--color-text)]">Documents</h1>
       <input
-        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2"
+        className="w-full"
         onChange={(event) => setQuery(event.target.value)}
         placeholder="Search documents"
         value={query}
@@ -43,16 +43,16 @@ export default function Documents() {
 
       <div className="flex items-center justify-between">
         <button
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+          className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-3 py-2 text-sm text-[var(--color-text)] disabled:cursor-not-allowed disabled:opacity-40"
           disabled={page <= 1}
           onClick={() => setPage((current) => Math.max(1, current - 1))}
           type="button"
         >
           Previous
         </button>
-        <span className="text-sm text-slate-500">Page {page}</span>
+        <span className="text-sm muted">Page {page}</span>
         <button
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+          className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-3 py-2 text-sm text-[var(--color-text)]"
           onClick={() => setPage((current) => current + 1)}
           type="button"
         >

@@ -42,13 +42,13 @@ export default function Register() {
 
   return (
     <div className="flex min-h-screen items-center justify-center p-4">
-      <div className="w-full max-w-md rounded-2xl bg-white/90 p-6 shadow-soft">
-        <h1 className="text-2xl font-bold text-brand-ink">Create LifeSync Account</h1>
+      <div className="surface-card w-full max-w-md p-6">
+        <h1 className="text-2xl font-bold text-[var(--color-text)]">Create LifeSync Account</h1>
 
         <form className="mt-6 space-y-4" onSubmit={handleSubmit(onSubmit)}>
           <div>
             <input
-              className="w-full rounded-xl border border-slate-300 px-3 py-2"
+              className="w-full"
               type="text"
               placeholder="Full name"
               {...register("full_name")}
@@ -58,7 +58,7 @@ export default function Register() {
 
           <div>
             <input
-              className="w-full rounded-xl border border-slate-300 px-3 py-2"
+              className="w-full"
               type="email"
               placeholder="Email"
               {...register("email")}
@@ -68,7 +68,7 @@ export default function Register() {
 
           <div>
             <input
-              className="w-full rounded-xl border border-slate-300 px-3 py-2"
+              className="w-full"
               type="password"
               placeholder="Password"
               {...register("password")}
@@ -77,7 +77,7 @@ export default function Register() {
           </div>
 
           <button
-            className="w-full rounded-xl bg-brand-ink px-4 py-2 font-semibold text-white"
+            className="btn-primary w-full font-semibold"
             disabled={isSubmitting}
             type="submit"
           >
@@ -85,8 +85,8 @@ export default function Register() {
           </button>
         </form>
 
-        <p className="mt-4 text-sm text-slate-600">
-          Already have an account? <Link className="font-semibold text-brand-clay" to="/login">Sign in</Link>
+        <p className="mt-4 text-sm muted">
+          Already have an account? <Link className="font-semibold text-[var(--color-accent)]" to="/login">Sign in</Link>
         </p>
       </div>
     </div>

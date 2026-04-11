@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routers import auth, documents, gmail, items, reminders
+from app.routers import assistant, auth, documents, gmail, items, outlook, push, reminders, replies, reports
 from app.services.reminder_service import start_scheduler, stop_scheduler
 
 load_dotenv()
@@ -43,8 +43,13 @@ app.add_middleware(
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
 app.include_router(documents.router, prefix="/api/documents", tags=["documents"])
 app.include_router(gmail.router, prefix="/api/gmail", tags=["gmail"])
+app.include_router(outlook.router, prefix="/api/outlook", tags=["outlook"])
+app.include_router(assistant.router, prefix="/api/assistant", tags=["assistant"])
 app.include_router(items.router, prefix="/api/items", tags=["items"])
 app.include_router(reminders.router, prefix="/api/reminders", tags=["reminders"])
+app.include_router(replies.router, prefix="/api/replies", tags=["replies"])
+app.include_router(reports.router, prefix="/api/reports", tags=["reports"])
+app.include_router(push.router, prefix="/api/push", tags=["push"])
 
 
 @app.get("/health")

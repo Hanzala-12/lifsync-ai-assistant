@@ -42,14 +42,14 @@ export default function Login() {
 
   return (
     <div className="flex min-h-screen items-center justify-center p-4">
-      <div className="w-full max-w-md rounded-2xl bg-white/90 p-6 shadow-soft">
-        <h1 className="text-2xl font-bold text-brand-ink">LifeSync Login</h1>
-        <p className="mt-1 text-sm text-slate-500">Sign in to manage your life admin.</p>
+      <div className="surface-card w-full max-w-md p-6">
+        <h1 className="text-2xl font-bold text-[var(--color-text)]">LifeSync Login</h1>
+        <p className="mt-1 text-sm muted">Sign in to manage your life admin.</p>
 
         <form className="mt-6 space-y-4" onSubmit={handleSubmit(onSubmit)}>
           <div>
             <input
-              className="w-full rounded-xl border border-slate-300 px-3 py-2"
+              className="w-full"
               type="email"
               placeholder="Email"
               {...register("email")}
@@ -59,7 +59,7 @@ export default function Login() {
 
           <div>
             <input
-              className="w-full rounded-xl border border-slate-300 px-3 py-2"
+              className="w-full"
               type="password"
               placeholder="Password"
               {...register("password")}
@@ -68,7 +68,7 @@ export default function Login() {
           </div>
 
           <button
-            className="w-full rounded-xl bg-brand-ink px-4 py-2 font-semibold text-white"
+            className="btn-primary w-full font-semibold"
             disabled={isSubmitting}
             type="submit"
           >
@@ -76,8 +76,8 @@ export default function Login() {
           </button>
         </form>
 
-        <p className="mt-4 text-sm text-slate-600">
-          New to LifeSync? <Link className="font-semibold text-brand-clay" to="/register">Create account</Link>
+        <p className="mt-4 text-sm muted">
+          New to LifeSync? <Link className="font-semibold text-[var(--color-accent)]" to="/register">Create account</Link>
         </p>
       </div>
     </div>

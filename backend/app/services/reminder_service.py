@@ -8,6 +8,8 @@ from sqlalchemy.orm import selectinload
 from app.database import AsyncSessionLocal
 from app.models.reminder import Reminder, ReminderChannel
 from app.models.extracted_item import ExtractedItem
+from app.services.push_service import PushService
+from app.services.report_service import generate_previous_month_reports_job
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +43,17 @@ async def process_due_reminders():
                     # Actually, if we mark it sent, the frontend won't see it as "unread_only=True".
                     # Let's keep in-app notifications "unread" until the user explicitly reads them.
                     pass
+
+                await PushService.send_user_notification(
+                    db=session,
+                    user_id=reminder.user_id,
+                    title="LifeSync Reminder",
+                    body=f"{reminder.extracted_item.title} is due soon.",
+                    data={
+                        "reminder_id": str(reminder.id),
+                        "item_id": str(reminder.extracted_item_id),
+                    },
+                )
                 
                 # We can mark 'email' reminders as sent
                 if reminder.channel == ReminderChannel.email:
@@ -53,6 +66,15 @@ async def process_due_reminders():
 
 def start_scheduler():
     scheduler.add_job(process_due_reminders, "interval", minutes=1)
+    scheduler.add_job(
+        generate_previous_month_reports_job,
+        "cron",
+        day=1,
+        hour=8,
+        minute=0,
+        id="monthly_reports_job",
+        replace_existing=True,
+    )
     scheduler.start()
     logger.info("Reminder scheduler started")
 

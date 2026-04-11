@@ -21,6 +21,11 @@ class ItemResponse(BaseModel):
     currency: str
     entity_name: str | None
     urgency: UrgencyLevel
+    context_priority: str
+    priority_reason: str | None
+    final_urgency: str
+    is_duplicate: bool
+    duplicate_of: uuid.UUID | None
     is_resolved: bool
     resolved_at: datetime | None
     created_at: datetime
@@ -34,4 +39,6 @@ class ItemUpdateRequest(BaseModel):
     amount: Decimal | None = None
     currency: str | None = None
     entity_name: str | None = None
+    is_duplicate: bool | None = None
+    duplicate_of: uuid.UUID | None = None
     is_resolved: bool | None = None
