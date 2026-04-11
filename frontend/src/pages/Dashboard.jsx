@@ -70,7 +70,7 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl border border-[rgba(108,99,255,0.3)] bg-[var(--color-accent-glow)] p-4 text-sm text-[var(--color-text)]">
+      <div className="hero-banner rounded-2xl p-4 text-sm text-[var(--color-text)]">
         Connect Gmail in Settings to auto-sync actionable life admin emails.
       </div>
 

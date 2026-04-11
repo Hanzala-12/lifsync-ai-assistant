@@ -25,7 +25,7 @@ export default function NotificationBell() {
     <div className="relative">
       <button 
         onClick={() => setIsOpen(!isOpen)}
-        className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--color-border)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+        className="icon-action-button relative"
       >
         <Bell className="h-4 w-4" />
         {reminders.length > 0 && (
@@ -34,7 +34,7 @@ export default function NotificationBell() {
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 top-12 z-50 w-80 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-xl">
+        <div className="surface-raised absolute right-0 top-12 z-50 w-80 p-4 shadow-xl">
           <div className="mb-3 flex items-center justify-between">
             <h3 className="font-semibold text-[var(--color-text)]">Notifications</h3>
             <span className="text-xs font-medium text-[var(--color-text-muted)]">{reminders.length} unread</span>

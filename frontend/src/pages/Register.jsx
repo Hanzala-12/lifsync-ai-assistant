@@ -41,8 +41,8 @@ export default function Register() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center p-4">
-      <div className="surface-card w-full max-w-md p-6">
+    <div className="auth-shell flex min-h-screen items-center justify-center p-4">
+      <div className="surface-card auth-card w-full max-w-md p-6">
         <h1 className="text-2xl font-bold text-[var(--color-text)]">Create LifeSync Account</h1>
 
         <form className="mt-6 space-y-4" onSubmit={handleSubmit(onSubmit)}>

@@ -1,11 +1,14 @@
 import asyncio
+import base64
+import json
 import logging
 import os
 from datetime import datetime, timezone
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
+import uuid
 
 import requests
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,10 +25,57 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-@router.get("/auth-url")
-def get_auth_url(user: User = Depends(AuthService.get_current_user)):
+def _resolve_frontend_url(frontend_origin: str | None) -> str:
+    fallback = os.getenv("FRONTEND_URL", "http://localhost:5173")
+    if not frontend_origin:
+        return fallback
+
     try:
-        url = OutlookService.get_auth_url(str(user.id))
+        candidate = frontend_origin.strip().rstrip("/")
+        parsed_candidate = urlparse(candidate)
+        parsed_fallback = urlparse(fallback)
+        allowed_hosts = {parsed_fallback.hostname, "localhost", "127.0.0.1"}
+
+        if (
+            parsed_candidate.scheme in {"http", "https"}
+            and parsed_candidate.hostname in allowed_hosts
+            and parsed_candidate.netloc
+        ):
+            return f"{parsed_candidate.scheme}://{parsed_candidate.netloc}"
+    except Exception:
+        return fallback
+
+    return fallback
+
+
+def _encode_state(user_id: str, frontend_origin: str | None) -> str:
+    payload = {"uid": user_id, "frontend": _resolve_frontend_url(frontend_origin)}
+    raw_payload = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    return base64.urlsafe_b64encode(raw_payload).decode("utf-8")
+
+
+def _decode_state(raw_state: str) -> tuple[str, str | None]:
+    try:
+        padded_state = raw_state + "=" * (-len(raw_state) % 4)
+        decoded = base64.urlsafe_b64decode(padded_state.encode("utf-8")).decode("utf-8")
+        payload = json.loads(decoded)
+        uid = payload.get("uid")
+        frontend = payload.get("frontend")
+
+        if isinstance(uid, str) and uid.strip():
+            return uid.strip(), frontend if isinstance(frontend, str) else None
+    except Exception:
+        # Backward compatibility for older plain-UUID state values.
+        pass
+
+    return raw_state, None
+
+
+@router.get("/auth-url")
+def get_auth_url(request: Request, user: User = Depends(AuthService.get_current_user)):
+    try:
+        state = _encode_state(str(user.id), request.headers.get("origin"))
+        url = OutlookService.get_auth_url(state)
         return {"url": url}
     except Exception as e:
         logger.error(f"Error getting Outlook auth URL: {e}")
@@ -47,14 +97,27 @@ async def outlook_callback(
             reason = error_description or error
             raise HTTPException(status_code=400, detail=f"Microsoft OAuth error: {reason}")
 
-        result = await db.execute(select(User).where(User.id == state))
+        user_id, frontend_origin = _decode_state(state)
+        frontend_url = _resolve_frontend_url(frontend_origin)
+
+        try:
+            parsed_user_id = uuid.UUID(user_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Invalid OAuth state") from exc
+
+        result = await db.execute(select(User).where(User.id == parsed_user_id))
         user = result.scalar_one_or_none()
         if not user:
             raise HTTPException(status_code=404, detail="User not found")
 
         token_data = OutlookService.handle_callback(code)
-        user.outlook_access_token = token_data.get("access_token")
-        user.outlook_refresh_token = token_data.get("refresh_token")
+        access_token = token_data.get("access_token")
+        if not access_token:
+            raise HTTPException(status_code=400, detail="Microsoft did not return an access token")
+
+        user.outlook_access_token = access_token
+        if token_data.get("refresh_token"):
+            user.outlook_refresh_token = token_data.get("refresh_token")
         user.outlook_connected_at = datetime.now(timezone.utc)
         await db.commit()
 
@@ -69,7 +132,7 @@ async def outlook_callback(
 @router.get("/status")
 def get_status(user: User = Depends(AuthService.get_current_user)):
     return {
-        "connected": user.outlook_access_token is not None,
+        "connected": bool(user.outlook_access_token or user.outlook_refresh_token),
         "connected_at": user.outlook_connected_at,
     }
 

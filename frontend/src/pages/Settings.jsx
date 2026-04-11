@@ -13,6 +13,7 @@ import { registerServiceWorker, requestPermission, subscribeToNotifications } fr
 export default function Settings() {
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
+  const searchKey = searchParams.toString();
   const [gmailStatus, setGmailStatus] = useState(null);
   const [outlookStatus, setOutlookStatus] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -25,26 +26,30 @@ export default function Settings() {
   const [isPushLoading, setIsPushLoading] = useState(false);
 
   useEffect(() => {
-    // Check URL parameters for OAuth completion
-    if (searchParams.get("gmail_connected") === "true") {
+    const gmailConnected = searchParams.get("gmail_connected") === "true";
+    const outlookConnected = searchParams.get("outlook_connected") === "true";
+    const gmailFailed = searchParams.get("error") === "gmail_failed";
+    const outlookFailed = searchParams.get("error") === "outlook_failed";
+
+    if (gmailConnected) {
       toast.success("Gmail connected successfully!");
-      setSearchParams({});
-    } else if (searchParams.get("outlook_connected") === "true") {
+    } else if (outlookConnected) {
       toast.success("Outlook connected successfully!");
-      setSearchParams({});
-    } else if (searchParams.get("error") === "gmail_failed") {
+    } else if (gmailFailed) {
       const detail = searchParams.get("error_detail");
       toast.error(detail || "Failed to connect Gmail. Please try again.");
-      setSearchParams({});
-    } else if (searchParams.get("error") === "outlook_failed") {
+    } else if (outlookFailed) {
       const detail = searchParams.get("error_detail");
       toast.error(detail || "Failed to connect Outlook. Please try again.");
-      setSearchParams({});
+    }
+
+    if (gmailConnected || outlookConnected || gmailFailed || outlookFailed) {
+      setSearchParams({}, { replace: true });
     }
 
     loadStatus();
     loadPushStatus();
-  }, [searchParams, setSearchParams]);
+  }, [searchKey, setSearchParams]);
 
   const loadPushStatus = async () => {
     if (!("serviceWorker" in navigator)) {
@@ -62,11 +67,25 @@ export default function Settings() {
   };
 
   const loadStatus = async () => {
+    const disconnected = { connected: false, connected_at: null };
+
     try {
       setIsLoading(true);
-      const [gmailRes, outlookRes] = await Promise.all([getGmailStatus(), getOutlookStatus()]);
-      setGmailStatus(gmailRes);
-      setOutlookStatus(outlookRes);
+      const [gmailRes, outlookRes] = await Promise.allSettled([getGmailStatus(), getOutlookStatus()]);
+
+      if (gmailRes.status === "fulfilled") {
+        setGmailStatus(gmailRes.value);
+      } else {
+        console.error("Failed to load Gmail status:", gmailRes.reason);
+        setGmailStatus(disconnected);
+      }
+
+      if (outlookRes.status === "fulfilled") {
+        setOutlookStatus(outlookRes.value);
+      } else {
+        console.error("Failed to load Outlook status:", outlookRes.reason);
+        setOutlookStatus(disconnected);
+      }
     } catch (error) {
       console.error("Failed to load connection status:", error);
     } finally {

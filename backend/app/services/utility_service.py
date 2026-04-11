@@ -1,0 +1,651 @@
+from __future__ import annotations
+
+import asyncio
+from collections import defaultdict
+import csv
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
+import io
+import logging
+from uuid import UUID
+
+from fastapi import HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.database import AsyncSessionLocal
+from app.models.document import Document, DocumentSource
+from app.models.extracted_item import ExtractedItem, ItemType, UrgencyLevel
+from app.models.reminder import Reminder, ReminderChannel
+from app.models.utility_account import UtilityAccount
+from app.models.utility_bill import UtilityBill
+from app.services.push_service import PushService
+from app.services.scrapers import get_scraper
+from app.services.scrapers.base import BillResult
+from app.services.scrapers.taxonomy import ALL_PROVIDER_IDS, PROVIDER_TO_CATEGORY, UTILITY_TAXONOMY
+
+logger = logging.getLogger(__name__)
+
+
+def _to_decimal(value: float | Decimal | None) -> Decimal | None:
+    if value is None:
+        return None
+    if isinstance(value, Decimal):
+        return value
+    return Decimal(str(value))
+
+
+def _parse_date(value: str | None) -> date | None:
+    if not value:
+        return None
+    try:
+        return datetime.strptime(value, "%Y-%m-%d").date()
+    except ValueError:
+        return None
+
+
+def _provider_details(provider_id: str) -> dict[str, str]:
+    for category_data in UTILITY_TAXONOMY.values():
+        for provider in category_data["providers"]:
+            if provider["id"] == provider_id:
+                return provider
+    return {"id": provider_id, "name": provider_id, "region": "Unknown"}
+
+
+def _float_or_none(value: Decimal | None) -> float | None:
+    if value is None:
+        return None
+    return float(value)
+
+
+def build_description(account: UtilityAccount, result: BillResult) -> str:
+    parts = [f"Ref: {account.reference_number}"]
+    if result.units_consumed:
+        parts.append(f"Units: {result.units_consumed}")
+    if result.after_due_amount:
+        parts.append(f"After due: PKR {result.after_due_amount:,.0f}")
+    if account.split_count > 1 and result.payable_amount:
+        share = result.payable_amount / account.split_count
+        parts.append(f"Your share ({account.split_count} way split): PKR {share:,.0f}")
+    return " | ".join(parts)
+
+
+async def add_utility_account(
+    user_id: UUID,
+    category: str,
+    provider_id: str,
+    reference_number: str,
+    nickname: str | None,
+    property_label: str | None,
+    budget_limit: float | None,
+    split_count: int,
+    db: AsyncSession,
+):
+    provider_id = provider_id.upper().strip()
+    category = category.strip()
+    reference_number = reference_number.strip()
+
+    if provider_id not in ALL_PROVIDER_IDS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Unknown provider '{provider_id}'. See /api/utility/taxonomy for valid providers.",
+        )
+
+    expected_category = PROVIDER_TO_CATEGORY[provider_id]
+    if category != expected_category:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"{provider_id} belongs to '{expected_category}', not '{category}'. Please select the correct category.",
+        )
+
+    duplicate_stmt = select(UtilityAccount).where(
+        UtilityAccount.user_id == user_id,
+        UtilityAccount.provider_id == provider_id,
+        UtilityAccount.reference_number == reference_number,
+    )
+    duplicate_result = await db.execute(duplicate_stmt)
+    duplicate = duplicate_result.scalar_one_or_none()
+    if duplicate:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"You already track {provider_id} reference '{reference_number}'. Check your existing accounts.",
+        )
+
+    account = UtilityAccount(
+        user_id=user_id,
+        category=category,
+        provider_id=provider_id,
+        reference_number=reference_number,
+        nickname=nickname,
+        property_label=property_label,
+        budget_limit=_to_decimal(budget_limit),
+        split_count=split_count,
+    )
+    db.add(account)
+    await db.flush()
+
+    fetch_result = await fetch_and_save_bill(account, db)
+    if not fetch_result.get("success"):
+        error_text = fetch_result.get("error") or "Provider error"
+
+        if error_text == "No bill found":
+            await db.delete(account)
+            await db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    f"No current bill was found for reference '{reference_number}' on {provider_id}. "
+                    "The reference may still be correct (for example, if a bill is not issued yet). "
+                    "Please try again later or verify on the provider portal."
+                ),
+            )
+
+        await db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"{provider_id} website is currently unavailable. Your account is saved and will sync tonight at 7 AM.",
+        )
+
+    await db.commit()
+    await db.refresh(account)
+
+    return {
+        "account": account,
+        "bill": fetch_result.get("bill"),
+        "new_bill": fetch_result.get("new_bill", False),
+    }
+
+
+async def fetch_and_save_bill(account: UtilityAccount, db: AsyncSession) -> dict:
+    try:
+        scraper = get_scraper(account.provider_id)
+    except ValueError as exc:
+        return {"success": False, "error": str(exc)}
+
+    try:
+        result = await scraper.fetch_bill(account.reference_number)
+    except Exception as exc:  # pragma: no cover - network/runtime hardening
+        logger.error("Failed to fetch bill for account %s: %s", account.id, exc)
+        account.last_checked_at = datetime.now(timezone.utc)
+        return {"success": False, "error": "Provider unavailable"}
+
+    account.last_checked_at = datetime.now(timezone.utc)
+
+    if not result.success:
+        return {"success": False, "error": result.error_message}
+
+    existing_stmt = select(UtilityBill).where(
+        UtilityBill.utility_account_id == account.id,
+        UtilityBill.billing_month_key == result.billing_month_key,
+    )
+    existing_result = await db.execute(existing_stmt)
+    existing_bill = existing_result.scalar_one_or_none()
+    if existing_bill:
+        return {"success": True, "new_bill": False, "bill": existing_bill}
+
+    due_date = _parse_date(result.due_date)
+    issue_date = _parse_date(result.issue_date)
+
+    doc = Document(
+        user_id=account.user_id,
+        title=f"{account.provider_id} Utility Bill",
+        raw_text=(
+            f"Provider: {account.provider_id}\n"
+            f"Category: {account.category}\n"
+            f"Reference: {account.reference_number}\n"
+            f"Billing Month: {result.billing_month}\n"
+            f"Payable: {result.payable_amount}\n"
+            f"Due Date: {result.due_date}\n"
+        ),
+        source=DocumentSource.manual,
+        ai_processed=True,
+    )
+    db.add(doc)
+    await db.flush()
+
+    final_urgency = ExtractedItem.compute_final_urgency(
+        context_priority="high",
+        due_date=due_date,
+    )
+
+    extracted_item = ExtractedItem(
+        document_id=doc.id,
+        user_id=account.user_id,
+        item_type=ItemType.bill,
+        title=f"{account.provider_id} {account.category} Bill - {result.billing_month}",
+        description=build_description(account, result),
+        due_date=due_date,
+        amount=_to_decimal(result.payable_amount),
+        currency="PKR",
+        entity_name=account.provider_id,
+        urgency=UrgencyLevel(final_urgency),
+        context_priority="high",
+        priority_reason="Utility bill tracking",
+        final_urgency=final_urgency,
+    )
+    db.add(extracted_item)
+    await db.flush()
+
+    new_bill = UtilityBill(
+        utility_account_id=account.id,
+        user_id=account.user_id,
+        billing_month=result.billing_month,
+        billing_month_key=result.billing_month_key,
+        due_date=due_date,
+        issue_date=issue_date,
+        payable_amount=_to_decimal(result.payable_amount),
+        after_due_amount=_to_decimal(result.after_due_amount),
+        units_consumed=result.units_consumed,
+        bill_status="new",
+        raw_data=result.raw_data,
+        extracted_item_id=extracted_item.id,
+        fetched_at=datetime.now(timezone.utc),
+    )
+    db.add(new_bill)
+
+    if account.budget_limit and result.payable_amount and Decimal(str(result.payable_amount)) > account.budget_limit:
+        over_by = Decimal(str(result.payable_amount)) - account.budget_limit
+        logger.info(
+            "Budget alert triggered for user %s provider %s: bill=%s limit=%s",
+            account.user_id,
+            account.provider_id,
+            result.payable_amount,
+            account.budget_limit,
+        )
+        await PushService.send_user_notification(
+            db=db,
+            user_id=account.user_id,
+            title="Budget alert",
+            body=(
+                f"Budget alert: {account.provider_id} bill (PKR {result.payable_amount:,.0f}) "
+                f"exceeds your limit of PKR {float(account.budget_limit):,.0f}"
+            ),
+            data={
+                "account_id": str(account.id),
+                "provider": account.provider_id,
+                "over_by": float(over_by),
+            },
+        )
+
+    if due_date:
+        remind_at = datetime(due_date.year, due_date.month, due_date.day, 9, 0, tzinfo=timezone.utc) - timedelta(days=2)
+        if remind_at < datetime.now(timezone.utc):
+            remind_at = datetime.now(timezone.utc) + timedelta(minutes=5)
+
+        db.add(
+            Reminder(
+                extracted_item_id=extracted_item.id,
+                user_id=account.user_id,
+                remind_at=remind_at,
+                channel=ReminderChannel.in_app,
+            )
+        )
+        db.add(
+            Reminder(
+                extracted_item_id=extracted_item.id,
+                user_id=account.user_id,
+                remind_at=remind_at,
+                channel=ReminderChannel.email,
+            )
+        )
+
+    return {"success": True, "new_bill": True, "bill": new_bill}
+
+
+async def get_analytics_for_user(user_id: UUID, db: AsyncSession) -> dict:
+    stmt = (
+        select(UtilityBill, UtilityAccount)
+        .join(UtilityAccount, UtilityBill.utility_account_id == UtilityAccount.id)
+        .where(UtilityBill.user_id == user_id)
+    )
+    result = await db.execute(stmt)
+    rows = result.all()
+
+    now = datetime.now(timezone.utc)
+    current_month_key = now.strftime("%Y-%m")
+    prev_month_dt = (now.replace(day=1) - timedelta(days=1))
+    prev_month_key = prev_month_dt.strftime("%Y-%m")
+
+    totals_by_month: dict[str, float] = defaultdict(float)
+    by_category = {"Electricity": 0.0, "Gas": 0.0, "Internet": 0.0, "Water": 0.0}
+    by_provider: dict[str, float] = defaultdict(float)
+
+    upcoming_due = []
+    due_candidates = []
+    bills_overdue = 0
+    bills_unpaid = 0
+
+    today = now.date()
+    next_week = today + timedelta(days=7)
+
+    for bill, account in rows:
+        amount = _float_or_none(bill.payable_amount) or 0.0
+        totals_by_month[bill.billing_month_key] += amount
+        by_category[account.category] = by_category.get(account.category, 0.0) + amount
+        by_provider[account.provider_id] += amount
+
+        if bill.bill_status != "paid":
+            bills_unpaid += 1
+
+        if bill.due_date and bill.bill_status != "paid":
+            if bill.due_date < today:
+                bills_overdue += 1
+            if today <= bill.due_date <= next_week:
+                days_left = (bill.due_date - today).days
+                upcoming_due.append(
+                    {
+                        "provider": account.provider_id,
+                        "amount": amount,
+                        "due_date": bill.due_date.isoformat(),
+                        "days_left": days_left,
+                    }
+                )
+                due_candidates.append(
+                    {
+                        "due_date": bill.due_date,
+                        "provider": account.provider_id,
+                        "amount": amount,
+                        "billing_month": bill.billing_month,
+                    }
+                )
+
+    month_keys = []
+    cursor = now.replace(day=1)
+    for _ in range(6):
+        month_keys.append(cursor.strftime("%Y-%m"))
+        cursor = (cursor - timedelta(days=1)).replace(day=1)
+    month_keys.reverse()
+
+    monthly_trend = [{"month": key, "total": round(totals_by_month.get(key, 0.0), 2)} for key in month_keys]
+
+    due_candidates.sort(key=lambda x: x["due_date"])
+    clustered_due_dates = []
+    cluster = []
+    for item in due_candidates:
+        if not cluster:
+            cluster = [item]
+            continue
+        prev = cluster[-1]
+        if (item["due_date"] - prev["due_date"]).days <= 2:
+            cluster.append(item)
+        else:
+            if len(cluster) > 1:
+                clustered_due_dates.append(
+                    {
+                        "date": cluster[0]["due_date"].isoformat(),
+                        "bills": [
+                            {
+                                "provider": entry["provider"],
+                                "amount": entry["amount"],
+                                "due_date": entry["due_date"].isoformat(),
+                            }
+                            for entry in cluster
+                        ],
+                        "total": round(sum(entry["amount"] for entry in cluster), 2),
+                    }
+                )
+            cluster = [item]
+
+    if len(cluster) > 1:
+        clustered_due_dates.append(
+            {
+                "date": cluster[0]["due_date"].isoformat(),
+                "bills": [
+                    {
+                        "provider": entry["provider"],
+                        "amount": entry["amount"],
+                        "due_date": entry["due_date"].isoformat(),
+                    }
+                    for entry in cluster
+                ],
+                "total": round(sum(entry["amount"] for entry in cluster), 2),
+            }
+        )
+
+    accounts_stmt = select(UtilityAccount).where(UtilityAccount.user_id == user_id)
+    accounts_result = await db.execute(accounts_stmt)
+    accounts_count = len(accounts_result.scalars().all())
+
+    return {
+        "total_this_month": round(totals_by_month.get(current_month_key, 0.0), 2),
+        "total_last_month": round(totals_by_month.get(prev_month_key, 0.0), 2),
+        "by_category": {key: round(value, 2) for key, value in by_category.items()},
+        "by_provider": {key: round(value, 2) for key, value in by_provider.items()},
+        "monthly_trend": monthly_trend,
+        "upcoming_due": sorted(upcoming_due, key=lambda x: x["due_date"]),
+        "clustered_due_dates": clustered_due_dates,
+        "bills_overdue": bills_overdue,
+        "bills_unpaid": bills_unpaid,
+        "accounts_count": accounts_count,
+    }
+
+
+async def get_comparison_for_account(account_id: UUID, user_id: UUID, months: int, db: AsyncSession) -> list:
+    account_stmt = select(UtilityAccount).where(UtilityAccount.id == account_id, UtilityAccount.user_id == user_id)
+    account_result = await db.execute(account_stmt)
+    account = account_result.scalar_one_or_none()
+    if not account:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Account not found.")
+
+    bills_stmt = (
+        select(UtilityBill)
+        .where(UtilityBill.utility_account_id == account_id, UtilityBill.user_id == user_id)
+        .order_by(UtilityBill.billing_month_key.desc())
+        .limit(max(1, min(months, 36)))
+    )
+    bills_result = await db.execute(bills_stmt)
+    bills = list(reversed(bills_result.scalars().all()))
+
+    output = []
+    previous_amount = None
+    previous_units = None
+
+    for bill in bills:
+        amount = _float_or_none(bill.payable_amount)
+        units = bill.units_consumed
+
+        pct_change_amount = None
+        if previous_amount is not None and amount is not None and previous_amount != 0:
+            pct_change_amount = round(((amount - previous_amount) / previous_amount) * 100, 2)
+
+        pct_change_units = None
+        if previous_units is not None and units is not None and previous_units != 0:
+            pct_change_units = round(((units - previous_units) / previous_units) * 100, 2)
+
+        output.append(
+            {
+                "billing_month_key": bill.billing_month_key,
+                "billing_month": bill.billing_month,
+                "payable_amount": amount,
+                "units_consumed": units,
+                "pct_change_amount": pct_change_amount,
+                "pct_change_units": pct_change_units,
+            }
+        )
+
+        if amount is not None:
+            previous_amount = amount
+        if units is not None:
+            previous_units = units
+
+    return output
+
+
+async def export_bill_history(account_id: UUID, user_id: UUID, format: str, db: AsyncSession) -> bytes:
+    account_stmt = select(UtilityAccount).where(UtilityAccount.id == account_id, UtilityAccount.user_id == user_id)
+    account_result = await db.execute(account_stmt)
+    account = account_result.scalar_one_or_none()
+    if not account:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Account not found.")
+
+    bills_stmt = (
+        select(UtilityBill)
+        .where(UtilityBill.utility_account_id == account_id, UtilityBill.user_id == user_id)
+        .order_by(UtilityBill.billing_month_key.desc())
+    )
+    bills_result = await db.execute(bills_stmt)
+    bills = bills_result.scalars().all()
+
+    export_format = format.lower().strip()
+    if export_format == "csv":
+        output = io.StringIO()
+        writer = csv.writer(output)
+        writer.writerow(["Month", "Provider", "Reference", "Amount", "After Due", "Units", "Due Date", "Status"])
+        for bill in bills:
+            writer.writerow(
+                [
+                    bill.billing_month,
+                    account.provider_id,
+                    account.reference_number,
+                    _float_or_none(bill.payable_amount),
+                    _float_or_none(bill.after_due_amount),
+                    bill.units_consumed,
+                    bill.due_date.isoformat() if bill.due_date else "",
+                    bill.bill_status,
+                ]
+            )
+        return output.getvalue().encode("utf-8")
+
+    if export_format == "pdf":
+        from reportlab.lib import colors
+        from reportlab.lib.pagesizes import letter
+        from reportlab.lib.styles import getSampleStyleSheet
+        from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+        buffer = io.BytesIO()
+        doc = SimpleDocTemplate(buffer, pagesize=letter)
+        styles = getSampleStyleSheet()
+
+        elements = [
+            Paragraph(f"Utility Bill History - {account.provider_id}", styles["Title"]),
+            Spacer(1, 12),
+        ]
+
+        table_data = [["Month", "Provider", "Reference", "Amount", "After Due", "Units", "Due Date", "Status"]]
+        for bill in bills:
+            table_data.append(
+                [
+                    bill.billing_month,
+                    account.provider_id,
+                    account.reference_number,
+                    f"PKR {_float_or_none(bill.payable_amount) or 0:,.0f}",
+                    f"PKR {_float_or_none(bill.after_due_amount) or 0:,.0f}",
+                    bill.units_consumed if bill.units_consumed is not None else "-",
+                    bill.due_date.isoformat() if bill.due_date else "-",
+                    bill.bill_status,
+                ]
+            )
+
+        table = Table(table_data, repeatRows=1)
+        table.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#222222")),
+                    ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
+                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                    ("FONTSIZE", (0, 0), (-1, -1), 8),
+                ]
+            )
+        )
+        elements.append(table)
+        doc.build(elements)
+        return buffer.getvalue()
+
+    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="format must be 'csv' or 'pdf'")
+
+
+async def run_daily_check(db: AsyncSession):
+    stmt = select(UtilityAccount).where(UtilityAccount.is_active.is_(True))
+    result = await db.execute(stmt)
+    active_accounts = result.scalars().all()
+
+    if not active_accounts:
+        summary = "Daily utility check: 0 new bills, 0 errors, 0 unchanged across 0 accounts"
+        logger.info(summary)
+        return summary
+
+    semaphores: dict[str, asyncio.Semaphore] = {}
+    for account in active_accounts:
+        if account.provider_id not in semaphores:
+            semaphores[account.provider_id] = asyncio.Semaphore(3)
+
+    async def process_account(account_id: UUID, provider_id: str):
+        semaphore = semaphores[provider_id]
+        async with semaphore:
+            async with AsyncSessionLocal() as task_db:
+                task_account = await task_db.get(UtilityAccount, account_id)
+                if not task_account:
+                    return {"success": False, "error": "Account missing"}
+                outcome = await fetch_and_save_bill(task_account, task_db)
+                await task_db.commit()
+                return outcome
+
+    tasks = [process_account(account.id, account.provider_id) for account in active_accounts]
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+
+    new_bills = 0
+    errors = 0
+    unchanged = 0
+
+    for outcome in results:
+        if isinstance(outcome, Exception):
+            logger.error("Daily check account task failed: %s", outcome)
+            errors += 1
+            continue
+        if not outcome.get("success"):
+            errors += 1
+            continue
+        if outcome.get("new_bill"):
+            new_bills += 1
+        else:
+            unchanged += 1
+
+    summary = (
+        f"Daily utility check: {new_bills} new bills, {errors} errors, "
+        f"{unchanged} unchanged across {len(active_accounts)} accounts"
+    )
+    logger.info(summary)
+    return summary
+
+
+def serialize_bill(bill: UtilityBill | None, split_count: int = 1, *, new_bill: bool = False) -> dict | None:
+    if not bill:
+        return None
+    amount = _float_or_none(bill.payable_amount)
+    split_share = None
+    if amount is not None and split_count > 1:
+        split_share = round(amount / split_count, 2)
+
+    return {
+        "id": bill.id,
+        "billing_month": bill.billing_month,
+        "billing_month_key": bill.billing_month_key,
+        "due_date": bill.due_date,
+        "payable_amount": amount,
+        "after_due_amount": _float_or_none(bill.after_due_amount),
+        "units_consumed": bill.units_consumed,
+        "bill_status": bill.bill_status,
+        "new_bill": new_bill,
+        "split_share": split_share,
+        "fetched_at": bill.fetched_at,
+    }
+
+
+def serialize_account(account: UtilityAccount, latest_bill: UtilityBill | None = None, *, latest_new_bill: bool = False) -> dict:
+    provider = _provider_details(account.provider_id)
+    return {
+        "id": account.id,
+        "category": account.category,
+        "provider_id": account.provider_id,
+        "provider_name": provider["name"],
+        "provider_region": provider["region"],
+        "reference_number": account.reference_number,
+        "nickname": account.nickname,
+        "property_label": account.property_label,
+        "is_active": account.is_active,
+        "budget_limit": _float_or_none(account.budget_limit),
+        "split_count": account.split_count,
+        "last_checked_at": account.last_checked_at,
+        "latest_bill": serialize_bill(latest_bill, account.split_count, new_bill=latest_new_bill),
+    }

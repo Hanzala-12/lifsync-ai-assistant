@@ -1,5 +1,6 @@
 import logging
 import asyncio
+import os
 from datetime import datetime, timezone
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from sqlalchemy import select, update
@@ -10,10 +11,20 @@ from app.models.reminder import Reminder, ReminderChannel
 from app.models.extracted_item import ExtractedItem
 from app.services.push_service import PushService
 from app.services.report_service import generate_previous_month_reports_job
+from app.services import utility_service
 
 logger = logging.getLogger(__name__)
 
 scheduler = AsyncIOScheduler()
+
+
+async def run_daily_utility_check():
+    async with AsyncSessionLocal() as db:
+        try:
+            summary = await utility_service.run_daily_check(db)
+            logger.info(f"[Utility Daily Check] {summary}")
+        except Exception as e:
+            logger.error(f"[Utility Daily Check] Failed: {e}")
 
 async def process_due_reminders():
     """Background task to find pending reminders and send notifications."""
@@ -74,6 +85,15 @@ def start_scheduler():
         minute=0,
         id="monthly_reports_job",
         replace_existing=True,
+    )
+    scheduler.add_job(
+        func=run_daily_utility_check,
+        trigger="cron",
+        hour=int(os.getenv("UTILITY_DAILY_CHECK_HOUR", "7")),
+        minute=0,
+        id="daily_utility_check",
+        replace_existing=True,
+        misfire_grace_time=3600,
     )
     scheduler.start()
     logger.info("Reminder scheduler started")

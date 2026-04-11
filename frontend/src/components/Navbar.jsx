@@ -1,4 +1,4 @@
-import { FileText, LayoutDashboard, ListChecks, LogOut, Mail, Settings, Upload } from "lucide-react";
+import { FileText, LayoutDashboard, ListChecks, LogOut, Mail, Settings, Upload, Zap } from "lucide-react";
 import { NavLink } from "react-router-dom";
 
 import { useAuth } from "../hooks/useAuth";
@@ -9,6 +9,7 @@ const links = [
   { to: "/documents", label: "Documents", icon: FileText },
   { to: "/items", label: "Items", icon: ListChecks },
   { to: "/replies", label: "Replies", icon: Mail },
+  { to: "/utility", label: "Utilities", icon: Zap },
 ];
 
 export default function Navbar() {
@@ -25,28 +26,33 @@ export default function Navbar() {
       <div className="top-nav-inner">
         <div className="brand-logo">
           <span className="brand-dot" />
-          LifeSync
+          <div className="leading-tight">
+            <span>LifeSync</span>
+            <span className="brand-tag">Command Center</span>
+          </div>
         </div>
 
         <nav className="nav-center">
-          {links.map((link) => (
-            <NavLink
-              key={link.to}
-              to={link.to}
-              className={({ isActive }) => `nav-link ${isActive ? "active" : ""}`}
-            >
-              {link.label}
-            </NavLink>
-          ))}
+          {links.map((link) => {
+            const Icon = link.icon;
+            return (
+              <NavLink
+                key={link.to}
+                to={link.to}
+                className={({ isActive }) => `nav-link ${isActive ? "active" : ""}`}
+              >
+                <Icon className="nav-link-icon" />
+                <span className="nav-label">{link.label}</span>
+              </NavLink>
+            );
+          })}
         </nav>
 
         <div className="flex items-center gap-2">
           <NavLink
             to="/upload"
             className={({ isActive }) =>
-              `inline-flex h-9 w-9 items-center justify-center rounded-lg border ${
-                isActive ? "border-[var(--color-accent)] text-[var(--color-accent)]" : "border-[var(--color-border)] text-[var(--color-text-muted)]"
-              }`
+              `icon-action-button ${isActive ? "is-active" : ""}`
             }
             title="Upload"
           >
@@ -55,9 +61,7 @@ export default function Navbar() {
           <NavLink
             to="/settings"
             className={({ isActive }) =>
-              `inline-flex h-9 w-9 items-center justify-center rounded-lg border ${
-                isActive ? "border-[var(--color-accent)] text-[var(--color-accent)]" : "border-[var(--color-border)] text-[var(--color-text-muted)]"
-              }`
+              `icon-action-button ${isActive ? "is-active" : ""}`
             }
             title="Settings"
           >
@@ -68,7 +72,7 @@ export default function Navbar() {
             {initials}
           </div>
           <button
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--color-border)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+            className="icon-action-button"
             onClick={logout}
             type="button"
             title="Logout"

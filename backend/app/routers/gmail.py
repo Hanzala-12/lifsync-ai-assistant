@@ -1,9 +1,12 @@
+import base64
+import json
 import logging
 from datetime import datetime, timezone
 import os
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
+import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,10 +24,57 @@ from app.services.gmail_service import GmailService
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-@router.get("/auth-url")
-def get_auth_url(user: User = Depends(AuthService.get_current_user)):
+
+def _resolve_frontend_url(frontend_origin: str | None) -> str:
+    fallback = os.getenv("FRONTEND_URL", "http://localhost:5173")
+    if not frontend_origin:
+        return fallback
+
     try:
-        url = GmailService.get_auth_url(str(user.id))
+        candidate = frontend_origin.strip().rstrip("/")
+        parsed_candidate = urlparse(candidate)
+        parsed_fallback = urlparse(fallback)
+        allowed_hosts = {parsed_fallback.hostname, "localhost", "127.0.0.1"}
+
+        if (
+            parsed_candidate.scheme in {"http", "https"}
+            and parsed_candidate.hostname in allowed_hosts
+            and parsed_candidate.netloc
+        ):
+            return f"{parsed_candidate.scheme}://{parsed_candidate.netloc}"
+    except Exception:
+        return fallback
+
+    return fallback
+
+
+def _encode_state(user_id: str, frontend_origin: str | None) -> str:
+    payload = {"uid": user_id, "frontend": _resolve_frontend_url(frontend_origin)}
+    raw_payload = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    return base64.urlsafe_b64encode(raw_payload).decode("utf-8")
+
+
+def _decode_state(raw_state: str) -> tuple[str, str | None]:
+    try:
+        padded_state = raw_state + "=" * (-len(raw_state) % 4)
+        decoded = base64.urlsafe_b64decode(padded_state.encode("utf-8")).decode("utf-8")
+        payload = json.loads(decoded)
+        uid = payload.get("uid")
+        frontend = payload.get("frontend")
+
+        if isinstance(uid, str) and uid.strip():
+            return uid.strip(), frontend if isinstance(frontend, str) else None
+    except Exception:
+        # Backward compatibility for older plain-UUID state values.
+        pass
+
+    return raw_state, None
+
+@router.get("/auth-url")
+def get_auth_url(request: Request, user: User = Depends(AuthService.get_current_user)):
+    try:
+        state = _encode_state(str(user.id), request.headers.get("origin"))
+        url = GmailService.get_auth_url(state)
         return {"url": url}
     except Exception as e:
         logger.error(f"Error getting auth URL: {e}")
@@ -40,6 +90,8 @@ async def gmail_callback(
     error_description: str | None = Query(None, description="OAuth error description from Google"),
     db: AsyncSession = Depends(get_db)
 ):
+    frontend_url = os.getenv("FRONTEND_URL", "http://localhost:5173")
+
     try:
         if error:
             reason = error_description or error
@@ -48,27 +100,35 @@ async def gmail_callback(
         if not code or not state:
             raise HTTPException(status_code=400, detail="Missing required query params")
 
-        user_id = state
-        result = await db.execute(select(User).where(User.id == user_id))
+        user_id, frontend_origin = _decode_state(state)
+        frontend_url = _resolve_frontend_url(frontend_origin)
+
+        try:
+            parsed_user_id = uuid.UUID(user_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Invalid OAuth state") from exc
+
+        result = await db.execute(select(User).where(User.id == parsed_user_id))
         user = result.scalar_one_or_none()
         
         if not user:
             raise HTTPException(status_code=404, detail="User not found")
 
         credentials = GmailService.exchange_code_with_scope(code, scope)
+        if not credentials.token:
+            raise HTTPException(status_code=400, detail="Google did not return an access token")
 
         user.gmail_access_token = credentials.token
-        user.gmail_refresh_token = credentials.refresh_token
+        if credentials.refresh_token:
+            user.gmail_refresh_token = credentials.refresh_token
         user.gmail_connected_at = datetime.now(timezone.utc)
         
         await db.commit()
-        
-        frontend_url = os.getenv("FRONTEND_URL", "http://localhost:5173")
+
         return RedirectResponse(f"{frontend_url}/settings?gmail_connected=true")
         
     except Exception as e:
         logger.error(f"Gmail callback failed: {e}")
-        frontend_url = os.getenv("FRONTEND_URL", "http://localhost:5173")
         detail = e.detail if isinstance(e, HTTPException) else str(e)
         encoded_detail = quote(str(detail), safe="")
         return RedirectResponse(f"{frontend_url}/settings?error=gmail_failed&error_detail={encoded_detail}")
@@ -77,7 +137,7 @@ async def gmail_callback(
 @router.get("/status")
 def get_status(user: User = Depends(AuthService.get_current_user)):
     return {
-        "connected": user.gmail_access_token is not None,
+        "connected": bool(user.gmail_access_token or user.gmail_refresh_token),
         "connected_at": user.gmail_connected_at
     }
 

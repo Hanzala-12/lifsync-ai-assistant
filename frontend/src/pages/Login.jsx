@@ -34,15 +34,19 @@ export default function Login() {
       toast.success("Welcome back");
       navigate("/dashboard", { replace: true });
     } catch (error) {
-      toast.error(error?.response?.data?.detail || "Login failed");
+      const detail = error?.response?.data?.detail;
+      const message = detail || (error?.code === "ERR_NETWORK"
+        ? "Cannot reach backend API at http://localhost:8000"
+        : "Login failed");
+      toast.error(message);
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center p-4">
-      <div className="surface-card w-full max-w-md p-6">
+    <div className="auth-shell flex min-h-screen items-center justify-center p-4">
+      <div className="surface-card auth-card w-full max-w-md p-6">
         <h1 className="text-2xl font-bold text-[var(--color-text)]">LifeSync Login</h1>
         <p className="mt-1 text-sm muted">Sign in to manage your life admin.</p>
 
