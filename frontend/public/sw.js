@@ -1,5 +1,8 @@
 self.addEventListener("push", (event) => {
-  if (!event.data) return;
+  if (!event.data) {
+    return;
+  }
+
   let payload = {};
   try {
     payload = event.data.json();
@@ -10,8 +13,8 @@ self.addEventListener("push", (event) => {
   const title = payload.title || "LifeSync Reminder";
   const options = {
     body: payload.body || "You have a new reminder.",
-    icon: payload.icon || "/favicon.ico",
-    badge: payload.badge || "/favicon.ico",
+    icon: payload.icon || undefined,
+    badge: payload.badge || undefined,
     data: payload.data || {},
   };
 

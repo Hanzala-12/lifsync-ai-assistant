@@ -77,7 +77,8 @@ class PITCElectricityScraper(BaseProviderScraper):
             for idx in range(0, len(cells) - 1, 2):
                 label = self._normalize_space(cells[idx].get_text(" ", strip=True)).upper()
                 value = self._normalize_space(cells[idx + 1].get_text(" ", strip=True))
-                if self._is_label(label) and value and re.search(r"\d", value):
+                is_name_label = "NAME" in label
+                if self._is_label(label) and value and (re.search(r"\d", value) or is_name_label):
                     pairs.append((label, value))
 
         # Pattern 2: table header row followed by a value row.
@@ -91,7 +92,8 @@ class PITCElectricityScraper(BaseProviderScraper):
                 for label_cell, value_cell in zip(label_cells, value_cells):
                     label = self._normalize_space(label_cell.get_text(" ", strip=True)).upper()
                     value = self._normalize_space(value_cell.get_text(" ", strip=True))
-                    if self._is_label(label) and value and re.search(r"\d", value):
+                    is_name_label = "NAME" in label
+                    if self._is_label(label) and value and (re.search(r"\d", value) or is_name_label):
                         pairs.append((label, value))
 
         return pairs
@@ -158,6 +160,8 @@ class PITCElectricityScraper(BaseProviderScraper):
             ("PAYABLE AFTER DUE DATE", "AFTER DUE", "LATE PAYMENT"),
         )
         units_raw = self._find_value(pairs, ("UNITS CONSUMED",))
+        customer_name_raw = self._find_value(pairs, ("CUSTOMER NAME", "CONSUMER NAME", "NAME OF CONSUMER", "NAME"))
+        customer_name = self._clean_customer_name(customer_name_raw) or self._extract_customer_name(normalized)
 
         due_date = self._parse_date(due_date_raw or "")
         issue_date = self._parse_date(issue_date_raw or "")
@@ -205,6 +209,7 @@ class PITCElectricityScraper(BaseProviderScraper):
             "payable_amount": payable_amount,
             "after_due_amount": after_due_amount,
             "units_consumed": units_consumed,
+            "customer_name": customer_name,
         }
 
     async def fetch_bill(self, reference_number: str) -> BillResult:
@@ -260,8 +265,10 @@ class PITCElectricityScraper(BaseProviderScraper):
             units_consumed=parsed["units_consumed"] if isinstance(parsed["units_consumed"], int) else None,
             raw_data={
                 "url": self.BASE_URL,
+                "final_url": str(response.url),
                 "mode": "live",
                 "status_code": response.status_code,
+                "customer_name": parsed.get("customer_name"),
             },
             success=True,
             error_message=None,

@@ -168,6 +168,41 @@ class BaseProviderScraper(ABC):
             hidden_fields[str(name)] = "" if value is None else str(value)
         return hidden_fields
 
+    def _clean_customer_name(self, value: str | None) -> Optional[str]:
+        if not value:
+            return None
+
+        candidate = re.sub(r"\s+", " ", value).strip(" :-|")
+        candidate = re.split(r"(?i)\b(reference|consumer\s*no|consumer\s*number|account\s*id|due\s*date|bill\s*month)\b", candidate)[0].strip(" :-|")
+        candidate = re.split(
+            r"(?i)\b(s/o|d/o|w/o|house\s*no|h\s*no\.?|lane\s*no\.?|street|road|mohalla|city|district|cnic|meter\s*no)\b",
+            candidate,
+        )[0].strip(" :-|,")
+        if len(candidate) < 3:
+            return None
+
+        digit_count = sum(ch.isdigit() for ch in candidate)
+        if digit_count > max(3, len(candidate) // 4):
+            return None
+
+        return candidate[:100]
+
+    def _extract_customer_name(self, text: str) -> Optional[str]:
+        patterns = [
+            r"(?i)name\s*&\s*address\s+([A-Za-z][A-Za-z0-9 .,&'/-]{2,140})",
+            r"(?i)name\s+and\s+address\s+([A-Za-z][A-Za-z0-9 .,&'/-]{2,140})",
+            r"(?i)(?:consumer\s*name|customer\s*name|subscriber\s*name|account\s*name|name\s*of\s*consumer)\s*[:\-]?\s*([A-Za-z][A-Za-z0-9 .,&'/-]{2,90})",
+            r"(?i)(?:consumer|customer|subscriber)\s*[:\-]\s*([A-Za-z][A-Za-z0-9 .,&'/-]{2,90})",
+        ]
+        for pattern in patterns:
+            match = re.search(pattern, text)
+            if not match:
+                continue
+            cleaned = self._clean_customer_name(match.group(1))
+            if cleaned:
+                return cleaned
+        return None
+
     async def _fetch_generic_bill(self, reference_number: str, payload: dict[str, str]) -> BillResult:
         if self._is_mock_mode():
             return self._mock_result(reference_number)
@@ -260,7 +295,9 @@ class BaseProviderScraper(ABC):
             units_consumed=fields.get("units_consumed"),
             raw_data={
                 "url": self.BASE_URL,
+                "final_url": str(response.url),
                 "status_code": response.status_code,
+                "customer_name": self._extract_customer_name(normalized),
             },
             success=True,
             error_message=None,

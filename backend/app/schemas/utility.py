@@ -85,9 +85,12 @@ class BillResponse(BaseModel):
     billing_month: str
     billing_month_key: str
     due_date: Optional[date]
+    issue_date: Optional[date]
     payable_amount: Optional[float]
     after_due_amount: Optional[float]
     units_consumed: Optional[int]
+    customer_name: Optional[str]
+    bill_source_url: Optional[str]
     bill_status: str
     new_bill: bool
     split_share: Optional[float]

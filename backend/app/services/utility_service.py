@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 import io
 import logging
+import re
 from uuid import UUID
 
 from fastapi import HTTPException, status
@@ -25,6 +26,20 @@ from app.services.scrapers.base import BillResult
 from app.services.scrapers.taxonomy import ALL_PROVIDER_IDS, PROVIDER_TO_CATEGORY, UTILITY_TAXONOMY
 
 logger = logging.getLogger(__name__)
+
+
+_PITC_PROVIDER_PATHS: dict[str, str] = {
+    "LESCO": "lescobill",
+    "IESCO": "iescobill",
+    "FESCO": "fescobill",
+    "GEPCO": "gepcobill",
+    "MEPCO": "mepcobill",
+    "HESCO": "hescobill",
+    "PESCO": "pescobill",
+    "QESCO": "qescobill",
+    "SEPCO": "sepcobill",
+    "TESCO": "tescobill",
+}
 
 
 def _to_decimal(value: float | Decimal | None) -> Decimal | None:
@@ -58,6 +73,50 @@ def _float_or_none(value: Decimal | None) -> float | None:
     return float(value)
 
 
+def _raw_dict(raw_data: dict | None) -> dict:
+    return raw_data if isinstance(raw_data, dict) else {}
+
+
+def _extract_customer_name_from_raw(raw_data: dict | None) -> str | None:
+    raw = _raw_dict(raw_data)
+    for key in ("customer_name", "consumer_name", "subscriber_name", "account_name"):
+        value = raw.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
+
+
+def _extract_bill_source_url(raw_data: dict | None) -> str | None:
+    raw = _raw_dict(raw_data)
+    for key in ("bill_view_url", "final_url", "url"):
+        value = raw.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
+
+
+def _normalize_reference_for_url(reference_number: str) -> str:
+    cleaned = re.sub(r"\D", "", reference_number or "")
+    return cleaned or (reference_number or "").strip()
+
+
+def resolve_bill_source_url(provider_id: str, reference_number: str, raw_data: dict | None) -> str | None:
+    raw_url = _extract_bill_source_url(raw_data)
+    if raw_url:
+        return raw_url
+
+    provider_key = (provider_id or "").upper().strip()
+    pitc_path = _PITC_PROVIDER_PATHS.get(provider_key)
+    if not pitc_path:
+        return None
+
+    normalized_ref = _normalize_reference_for_url(reference_number)
+    if len(normalized_ref) < 8:
+        return None
+
+    return f"https://bill.pitc.com.pk/{pitc_path}/general?refno={normalized_ref}"
+
+
 def _is_mock_bill(bill: UtilityBill) -> bool:
     raw = bill.raw_data if isinstance(bill.raw_data, dict) else {}
     mode = str(raw.get("mode", "")).strip().lower()
@@ -68,6 +127,34 @@ def _is_mock_result(result: BillResult) -> bool:
     raw = result.raw_data if isinstance(result.raw_data, dict) else {}
     mode = str(raw.get("mode", "")).strip().lower()
     return mode == "mock"
+
+
+async def _send_new_bill_push_notification(db: AsyncSession, account: UtilityAccount, bill: UtilityBill) -> None:
+    amount = _float_or_none(bill.payable_amount)
+    amount_label = f"PKR {amount:,.0f}" if amount is not None else "Amount available in app"
+    due_label = bill.due_date.isoformat() if bill.due_date else "No due date"
+    customer_name = _extract_customer_name_from_raw(bill.raw_data)
+
+    body = f"{account.provider_id} {bill.billing_month} bill is available ({amount_label}). Due: {due_label}."
+    if customer_name:
+        body = f"{customer_name}: {body}"
+
+    try:
+        await PushService.send_user_notification(
+            db=db,
+            user_id=account.user_id,
+            title="New utility bill arrived",
+            body=body,
+            data={
+                "type": "utility_new_bill",
+                "account_id": str(account.id),
+                "bill_id": str(bill.id),
+                "provider": account.provider_id,
+                "billing_month_key": bill.billing_month_key,
+            },
+        )
+    except Exception as exc:  # pragma: no cover - notifications should not block bill ingestion
+        logger.warning("Failed to send new bill push notification for bill %s: %s", bill.id, exc)
 
 
 def build_description(account: UtilityAccount, result: BillResult) -> str:
@@ -141,22 +228,14 @@ async def add_utility_account(
         error_text = fetch_result.get("error") or "Provider error"
 
         if error_text == "No bill found":
-            ptcl_hint = ""
-            if provider_id in {"PTCL_BB", "PTCL_LANDLINE"}:
-                ptcl_hint = (
-                    " For PTCL, try entering both identifiers separated by '|': "
-                    "MDN|ESN for PTCL Broadband, or PhoneNo|AccountID for PTCL Landline."
-                )
-            await db.delete(account)
             await db.commit()
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=(
-                    f"No current bill was found for reference '{reference_number}' on {provider_id}. "
-                    "The reference may still be correct (for example, if a bill is not issued yet). "
-                    f"Please try again later or verify on the provider portal.{ptcl_hint}"
-                ),
-            )
+            await db.refresh(account)
+            return {
+                "account": account,
+                "bill": None,
+                "new_bill": False,
+                "no_bill_found": True,
+            }
 
         await db.commit()
         raise HTTPException(
@@ -194,6 +273,10 @@ async def fetch_and_save_bill(account: UtilityAccount, db: AsyncSession) -> dict
 
     due_date = _parse_date(result.due_date)
     issue_date = _parse_date(result.issue_date)
+    result_raw = dict(_raw_dict(result.raw_data))
+    resolved_source_url = resolve_bill_source_url(account.provider_id, account.reference_number, result_raw)
+    if resolved_source_url:
+        result_raw.setdefault("bill_view_url", resolved_source_url)
 
     existing_stmt = (
         select(UtilityBill)
@@ -208,6 +291,24 @@ async def fetch_and_save_bill(account: UtilityAccount, db: AsyncSession) -> dict
 
     existing_live_bill = next((bill for bill in existing_bills if not _is_mock_bill(bill)), None)
     if existing_live_bill:
+        existing_live_bill.billing_month = result.billing_month or existing_live_bill.billing_month
+        if due_date:
+            existing_live_bill.due_date = due_date
+        if issue_date:
+            existing_live_bill.issue_date = issue_date
+        if result.payable_amount is not None:
+            existing_live_bill.payable_amount = _to_decimal(result.payable_amount)
+        if result.after_due_amount is not None:
+            existing_live_bill.after_due_amount = _to_decimal(result.after_due_amount)
+        if result.units_consumed is not None:
+            existing_live_bill.units_consumed = result.units_consumed
+
+        merged_raw = dict(_raw_dict(existing_live_bill.raw_data))
+        for key, value in result_raw.items():
+            if value not in (None, ""):
+                merged_raw[key] = value
+        existing_live_bill.raw_data = merged_raw
+        existing_live_bill.fetched_at = datetime.now(timezone.utc)
         return {"success": True, "new_bill": False, "bill": existing_live_bill}
 
     # If an old mock row exists for this same month, overwrite it with live fields.
@@ -219,7 +320,7 @@ async def fetch_and_save_bill(account: UtilityAccount, db: AsyncSession) -> dict
         existing_mock_bill.payable_amount = _to_decimal(result.payable_amount)
         existing_mock_bill.after_due_amount = _to_decimal(result.after_due_amount)
         existing_mock_bill.units_consumed = result.units_consumed
-        existing_mock_bill.raw_data = result.raw_data
+        existing_mock_bill.raw_data = result_raw
         existing_mock_bill.fetched_at = datetime.now(timezone.utc)
         return {"success": True, "new_bill": False, "bill": existing_mock_bill}
 
@@ -274,11 +375,14 @@ async def fetch_and_save_bill(account: UtilityAccount, db: AsyncSession) -> dict
         after_due_amount=_to_decimal(result.after_due_amount),
         units_consumed=result.units_consumed,
         bill_status="new",
-        raw_data=result.raw_data,
+        raw_data=result_raw,
         extracted_item_id=extracted_item.id,
         fetched_at=datetime.now(timezone.utc),
     )
     db.add(new_bill)
+    await db.flush()
+
+    await _send_new_bill_push_notification(db, account, new_bill)
 
     if account.budget_limit and result.payable_amount and Decimal(str(result.payable_amount)) > account.budget_limit:
         over_by = Decimal(str(result.payable_amount)) - account.budget_limit
@@ -596,6 +700,49 @@ async def export_bill_history(account_id: UUID, user_id: UUID, format: str, db: 
     raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="format must be 'csv' or 'pdf'")
 
 
+def render_single_bill_pdf(account: UtilityAccount, bill: UtilityBill) -> bytes:
+    from reportlab.lib.pagesizes import letter
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
+
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=letter)
+    styles = getSampleStyleSheet()
+
+    amount = _float_or_none(bill.payable_amount)
+    after_due = _float_or_none(bill.after_due_amount)
+    customer_name = _extract_customer_name_from_raw(bill.raw_data) or "Not available"
+    source_url = resolve_bill_source_url(account.provider_id, account.reference_number, bill.raw_data) or "Not available"
+
+    rows = [
+        f"<b>Provider:</b> {account.provider_id}",
+        f"<b>Category:</b> {account.category}",
+        f"<b>Reference:</b> {account.reference_number}",
+        f"<b>Customer Name:</b> {customer_name}",
+        f"<b>Billing Month:</b> {bill.billing_month}",
+        f"<b>Issue Date:</b> {bill.issue_date.isoformat() if bill.issue_date else 'N/A'}",
+        f"<b>Due Date:</b> {bill.due_date.isoformat() if bill.due_date else 'N/A'}",
+        f"<b>Payable Amount:</b> {'PKR ' + format(amount, ',.0f') if amount is not None else 'N/A'}",
+        f"<b>After Due:</b> {'PKR ' + format(after_due, ',.0f') if after_due is not None else 'N/A'}",
+        f"<b>Units Consumed:</b> {bill.units_consumed if bill.units_consumed is not None else 'N/A'}",
+        f"<b>Status:</b> {bill.bill_status}",
+        f"<b>Fetched At:</b> {bill.fetched_at.isoformat()}",
+        f"<b>Source URL:</b> {source_url}",
+    ]
+
+    elements = [
+        Paragraph("Utility Bill Snapshot", styles["Title"]),
+        Spacer(1, 12),
+    ]
+
+    for row in rows:
+        elements.append(Paragraph(row, styles["Normal"]))
+        elements.append(Spacer(1, 6))
+
+    doc.build(elements)
+    return buffer.getvalue()
+
+
 async def run_daily_check(db: AsyncSession):
     stmt = select(UtilityAccount).where(UtilityAccount.is_active.is_(True))
     result = await db.execute(stmt)
@@ -650,22 +797,37 @@ async def run_daily_check(db: AsyncSession):
     return summary
 
 
-def serialize_bill(bill: UtilityBill | None, split_count: int = 1, *, new_bill: bool = False) -> dict | None:
+def serialize_bill(
+    bill: UtilityBill | None,
+    split_count: int = 1,
+    *,
+    new_bill: bool = False,
+    provider_id: str | None = None,
+    reference_number: str | None = None,
+) -> dict | None:
     if not bill:
         return None
+    raw = _raw_dict(bill.raw_data)
     amount = _float_or_none(bill.payable_amount)
     split_share = None
     if amount is not None and split_count > 1:
         split_share = round(amount / split_count, 2)
+
+    bill_source_url = _extract_bill_source_url(raw)
+    if provider_id and reference_number:
+        bill_source_url = resolve_bill_source_url(provider_id, reference_number, raw)
 
     return {
         "id": bill.id,
         "billing_month": bill.billing_month,
         "billing_month_key": bill.billing_month_key,
         "due_date": bill.due_date,
+        "issue_date": bill.issue_date,
         "payable_amount": amount,
         "after_due_amount": _float_or_none(bill.after_due_amount),
         "units_consumed": bill.units_consumed,
+        "customer_name": _extract_customer_name_from_raw(raw),
+        "bill_source_url": bill_source_url,
         "bill_status": bill.bill_status,
         "new_bill": new_bill,
         "split_share": split_share,
@@ -688,5 +850,11 @@ def serialize_account(account: UtilityAccount, latest_bill: UtilityBill | None =
         "budget_limit": _float_or_none(account.budget_limit),
         "split_count": account.split_count,
         "last_checked_at": account.last_checked_at,
-        "latest_bill": serialize_bill(latest_bill, account.split_count, new_bill=latest_new_bill),
+        "latest_bill": serialize_bill(
+            latest_bill,
+            account.split_count,
+            new_bill=latest_new_bill,
+            provider_id=account.provider_id,
+            reference_number=account.reference_number,
+        ),
     }
