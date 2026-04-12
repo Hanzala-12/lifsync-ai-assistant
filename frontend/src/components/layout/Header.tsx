@@ -1,4 +1,4 @@
-import { Bell, Search, Menu, LayoutDashboard, FileText, UploadCloud, Package, Zap, MessageSquare, Settings as SettingsIcon, LogOut } from "lucide-react";
+import { Bell, Search, Menu, LayoutDashboard, Mail as MailIcon, FileText, UploadCloud, Package, Zap, ShoppingCart, MessageSquare, Settings as SettingsIcon, LogOut } from "lucide-react";
 import { FormEvent, useEffect, useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Input } from "@/components/ui/input";
@@ -11,10 +11,12 @@ import { apiRequest } from "@/lib/api";
 
 const navItems = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+  { name: "Mail", href: "/mail", icon: MailIcon },
   { name: "Documents", href: "/documents", icon: FileText },
   { name: "Upload", href: "/upload", icon: UploadCloud },
   { name: "Items", href: "/items", icon: Package },
   { name: "Utility", href: "/utility", icon: Zap },
+  { name: "Groceries", href: "/groceries", icon: ShoppingCart },
   { name: "Replies", href: "/replies", icon: MessageSquare },
   { name: "Search", href: "/search", icon: Search },
   { name: "Settings", href: "/settings", icon: SettingsIcon },

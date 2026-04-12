@@ -1,12 +1,14 @@
 import { NavLink, useNavigate } from "react-router-dom";
 import { 
   LayoutDashboard, 
+  Mail as MailIcon,
   FileText, 
   UploadCloud, 
   Settings, 
   Search, 
   MessageSquare, 
   Zap, 
+  ShoppingCart,
   Package,
   LogOut
 } from "lucide-react";
@@ -15,10 +17,12 @@ import { useAuth } from "@/hooks/useAuth";
 
 const navItems = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+  { name: "Mail", href: "/mail", icon: MailIcon },
   { name: "Documents", href: "/documents", icon: FileText },
   { name: "Upload", href: "/upload", icon: UploadCloud },
   { name: "Items", href: "/items", icon: Package },
   { name: "Utility", href: "/utility", icon: Zap },
+  { name: "Groceries", href: "/groceries", icon: ShoppingCart },
   { name: "Replies", href: "/replies", icon: MessageSquare },
   { name: "Search", href: "/search", icon: Search },
   { name: "Settings", href: "/settings", icon: Settings },

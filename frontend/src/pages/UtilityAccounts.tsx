@@ -689,10 +689,10 @@ export function UtilityAccounts() {
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => handleOpenOriginalBill(account)}
+                            onClick={() => setViewingAccountId(account.id)}
                           >
-                            <ExternalLink className="w-3.5 h-3.5 mr-2" />
-                            View Original Bill
+                            <Eye className="w-3.5 h-3.5 mr-2" />
+                            View Bill
                           </Button>
                         ) : null}
                         {latestBill ? (
@@ -703,17 +703,7 @@ export function UtilityAccounts() {
                             disabled={downloadingOriginalPdfBillId === latestBill.id}
                           >
                             {downloadingOriginalPdfBillId === latestBill.id ? <Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" /> : <Download className="w-3.5 h-3.5 mr-2" />}
-                            Download Original PDF
-                          </Button>
-                        ) : null}
-                        {latestBill ? (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setViewingAccountId(account.id)}
-                          >
-                            <Eye className="w-3.5 h-3.5 mr-2" />
-                            View App Summary
+                            Original PDF
                           </Button>
                         ) : null}
                         <Button
@@ -754,7 +744,7 @@ export function UtilityAccounts() {
       >
         <DialogContent className="sm:max-w-xl">
           <DialogHeader>
-            <DialogTitle>App Bill Summary</DialogTitle>
+            <DialogTitle>Bill Details</DialogTitle>
             <DialogDescription>
               {viewingAccount ? `${viewingAccount.provider_name} • ${viewingAccount.reference_number}` : ""}
             </DialogDescription>
@@ -762,7 +752,7 @@ export function UtilityAccounts() {
 
           {viewingAccount && viewingBill ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-              <div className="rounded-lg border p-3 bg-secondary/20">
+              <div className="rounded-lg border p-3 bg-secondary/20 col-span-1 sm:col-span-2 break-words">
                 <p className="text-xs text-muted-foreground">Customer</p>
                 <p className="font-medium mt-1">{viewingBill.customer_name || "Not available"}</p>
               </div>
@@ -790,7 +780,7 @@ export function UtilityAccounts() {
                 <p className="text-xs text-muted-foreground">Units</p>
                 <p className="font-medium mt-1">{viewingBill.units_consumed ?? "N/A"}</p>
               </div>
-              <div className="rounded-lg border p-3 bg-secondary/20">
+              <div className="rounded-lg border p-3 bg-secondary/20 col-span-1 sm:col-span-2 break-words">
                 <p className="text-xs text-muted-foreground">Fetched At</p>
                 <p className="font-medium mt-1">{getDateTimeLabel(viewingBill.fetched_at)}</p>
               </div>
@@ -798,15 +788,6 @@ export function UtilityAccounts() {
           ) : null}
 
           <DialogFooter showCloseButton>
-            {viewingAccount && viewingBill ? (
-              <Button
-                variant="outline"
-                onClick={() => handleOpenOriginalBill(viewingAccount)}
-              >
-                <ExternalLink className="w-4 h-4 mr-2" />
-                View Original Bill
-              </Button>
-            ) : null}
             {viewingAccount && viewingBill ? (
               <Button
                 variant="outline"
@@ -824,7 +805,7 @@ export function UtilityAccounts() {
                 disabled={downloadingSnapshotBillId === viewingBill.id}
               >
                 {downloadingSnapshotBillId === viewingBill.id ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Download className="w-4 h-4 mr-2" />}
-                Download App Snapshot PDF (Summary)
+                Download Bill Summary PDF
               </Button>
             ) : null}
           </DialogFooter>
