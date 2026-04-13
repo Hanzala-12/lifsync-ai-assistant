@@ -11,10 +11,14 @@ from app.database import Base, TimestampMixin
 if TYPE_CHECKING:
     from app.models.document import Document
     from app.models.extracted_item import ExtractedItem
+    from app.models.fuel_log import FuelLog
+    from app.models.medication import Medication
+    from app.models.medication_fill import MedicationFill
     from app.models.monthly_report import MonthlyReport
     from app.models.push_subscription import PushSubscription
     from app.models.reminder import Reminder
     from app.models.sent_reply import SentReply
+    from app.models.vehicle import Vehicle
 
 
 class User(Base, TimestampMixin):
@@ -37,3 +41,7 @@ class User(Base, TimestampMixin):
     sent_replies: Mapped[list["SentReply"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     monthly_reports: Mapped[list["MonthlyReport"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     push_subscriptions: Mapped[list["PushSubscription"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    vehicles: Mapped[list["Vehicle"]] = relationship(cascade="all, delete-orphan")
+    fuel_logs: Mapped[list["FuelLog"]] = relationship(cascade="all, delete-orphan")
+    medications: Mapped[list["Medication"]] = relationship(cascade="all, delete-orphan")
+    medication_fills: Mapped[list["MedicationFill"]] = relationship(cascade="all, delete-orphan")

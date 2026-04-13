@@ -20,9 +20,11 @@ from app.routers import (
     assistant,
     auth,
     documents,
+    fuel,
     gmail,
     groceries,
     items,
+    medication,
     ops,
     outlook,
     push,
@@ -106,6 +108,8 @@ app.include_router(reports.router, prefix="/api/reports", tags=["reports"])
 app.include_router(push.router, prefix="/api/push", tags=["push"])
 app.include_router(search.router, prefix="/api/search", tags=["search"])
 app.include_router(utility_router, prefix="/api/utility", tags=["utility"])
+app.include_router(fuel.router, prefix="/api/fuel", tags=["fuel"])
+app.include_router(medication.router, prefix="/api/medications", tags=["medications"])
 app.include_router(groceries.router, prefix="/api/groceries", tags=["groceries"])
 app.include_router(ops.router, prefix="/api/ops", tags=["ops"])
 

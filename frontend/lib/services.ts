@@ -41,6 +41,17 @@ export type ItemsSummary = {
   resolved: number;
   duplicates_detected: number;
   by_category: Record<string, number>;
+  fuel?: {
+    total_spend_this_month: number;
+    anomaly_detected: boolean;
+    anomaly_message: string | null;
+  };
+  medications?: {
+    active_count: number;
+    due_for_refill_count: number;
+    overdue_count: number;
+    spend_this_month_pkr: number;
+  };
 };
 
 export type Reminder = {

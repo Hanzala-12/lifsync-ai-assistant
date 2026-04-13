@@ -12,7 +12,7 @@ from sqlalchemy.orm import selectinload
 from app.database import AsyncSessionLocal
 from app.models.job_run_log import JobRunLog
 from app.models.reminder import Reminder, ReminderChannel, ReminderRecurrencePattern
-from app.services import utility_service
+from app.services import medication_service, utility_service
 from app.services.grocery_price_service import sync_latest_grocery_rates_job
 from app.services.push_service import PushService
 from app.services.report_service import generate_previous_month_reports_job
@@ -159,6 +159,56 @@ async def run_grocery_sync_job() -> None:
         logger.error(f"[Grocery Price Sync] Failed: {exc}")
     await _record_job_run(job_name, status, started_at, error_message)
 
+
+async def send_medication_refill_reminders() -> None:
+    job_name = "medication_refill_reminders"
+    if await _job_already_succeeded_today(job_name):
+        logger.info("[Medication Refill Reminder] skipped duplicate run for today")
+        return
+
+    started_at = datetime.now(timezone.utc)
+    status = "success"
+    error_message = None
+
+    try:
+        async with AsyncSessionLocal() as db:
+            due_rows = await medication_service.get_medications_due_for_reminder(db)
+            for medication, fill, user in due_rows:
+                cost_label = f"PKR {float(fill.cost_pkr):,.0f}" if fill.cost_pkr is not None else "not recorded"
+                message = (
+                    f"Your {medication.name} is due for refill on "
+                    f"{fill.next_refill_date.strftime('%d %b %Y')}. "
+                    f"Last fill cost: {cost_label}."
+                )
+
+                await PushService.send_user_notification(
+                    db=db,
+                    user_id=user.id,
+                    title=f"Refill reminder: {medication.name}",
+                    body=message,
+                    data={
+                        "type": "medication_refill",
+                        "medication_id": str(medication.id),
+                        "medication_fill_id": str(fill.id),
+                    },
+                )
+
+                fill.reminder_sent = True
+                logger.info(
+                    "medication_reminder_sent user_id=%s medication_id=%s next_refill_date=%s",
+                    user.id,
+                    medication.id,
+                    fill.next_refill_date,
+                )
+
+            await db.commit()
+    except Exception as exc:
+        status = "failure"
+        error_message = str(exc)
+        logger.error("[Medication Refill Reminder] Failed: %s", exc)
+    finally:
+        await _record_job_run(job_name, status, started_at, error_message)
+
 async def process_due_reminders() -> None:
     """Background task to find pending reminders and send notifications."""
     started_at = datetime.now(timezone.utc)
@@ -248,6 +298,15 @@ def start_scheduler() -> None:
         hour=int(os.getenv("UTILITY_DAILY_CHECK_HOUR", "7")),
         minute=0,
         id="daily_utility_check",
+        replace_existing=True,
+        misfire_grace_time=3600,
+    )
+    scheduler.add_job(
+        func=send_medication_refill_reminders,
+        trigger="cron",
+        hour=int(os.getenv("UTILITY_DAILY_CHECK_HOUR", "7")),
+        minute=5,
+        id="medication_refill_reminders",
         replace_existing=True,
         misfire_grace_time=3600,
     )

@@ -8,6 +8,8 @@ import {
   Search, 
   MessageSquare, 
   Zap, 
+  Fuel,
+  Pill,
   ShoppingCart,
   Package,
   LogOut
@@ -22,6 +24,8 @@ const navItems = [
   { name: "Upload", href: "/upload", icon: UploadCloud },
   { name: "Items", href: "/items", icon: Package },
   { name: "Utility", href: "/utility", icon: Zap },
+  { name: "Fuel", href: "/fuel", icon: Fuel },
+  { name: "Medications", href: "/medications", icon: Pill },
   { name: "Groceries", href: "/groceries", icon: ShoppingCart },
   { name: "Replies", href: "/replies", icon: MessageSquare },
   { name: "Search", href: "/search", icon: Search },

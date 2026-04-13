@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { formatDistanceToNow } from "date-fns";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ArrowUpRight, Clock, FileText, Package, Zap } from "lucide-react";
+import { ArrowUpRight, Clock, FileText, Fuel, Package, Pill, Zap } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -116,7 +116,7 @@ export function Dashboard() {
         </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-4">
+      <div className="grid gap-4 md:grid-cols-6">
         <Card className="border-none shadow-sm bg-primary/5">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium">Total Documents</CardTitle>
@@ -153,6 +153,44 @@ export function Dashboard() {
           <CardContent>
             <div className="text-3xl font-bold">{utilityAnalytics?.upcoming_due?.length || 0}</div>
             <p className="text-xs text-muted-foreground mt-1">{utilityAnalytics?.bills_overdue || 0} overdue bills</p>
+          </CardContent>
+        </Card>
+
+        <Card className="border-none shadow-sm bg-secondary/50">
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium">Fuel this month</CardTitle>
+            <div className="w-8 h-8 rounded-full bg-background flex items-center justify-center shadow-sm">
+              <Fuel className="w-4 h-4 text-foreground" />
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="text-3xl font-bold">PKR {(summary?.fuel?.total_spend_this_month || 0).toLocaleString()}</div>
+            <p className="text-xs mt-1 text-muted-foreground">{summary?.fuel?.anomaly_detected ? summary?.fuel?.anomaly_message || "Anomaly detected" : "On track this month"}</p>
+            <div className="mt-2">
+              <Button variant="ghost" size="sm" asChild>
+                <Link to="/fuel">Open Fuel</Link>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="border-none shadow-sm bg-secondary/50">
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium">Medications</CardTitle>
+            <div className="w-8 h-8 rounded-full bg-background flex items-center justify-center shadow-sm">
+              <Pill className="w-4 h-4 text-foreground" />
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="text-3xl font-bold">{summary?.medications?.active_count || 0} active</div>
+            <p className={`text-xs mt-1 ${((summary?.medications?.due_for_refill_count || 0) > 0) ? "text-destructive" : "text-emerald-600"}`}>
+              {(summary?.medications?.due_for_refill_count || 0) > 0 ? "Refill due" : "All stocked"}
+            </p>
+            <div className="mt-2">
+              <Button variant="ghost" size="sm" asChild>
+                <Link to="/medications">Open Medications</Link>
+              </Button>
+            </div>
           </CardContent>
         </Card>
 

@@ -11,6 +11,8 @@ from app.models.extracted_item import ExtractedItem
 from app.models.user import User
 from app.schemas.item import ItemResponse, ItemUpdateRequest
 from app.services.auth_service import AuthService
+from app.services.fuel_service import get_fuel_summary
+from app.services.medication_service import get_medication_summary
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -66,6 +68,21 @@ async def get_items_summary(
         if not i.is_resolved:
             t = i.item_type.value
             summary["by_category"][t] = summary["by_category"].get(t, 0) + 1
+
+    fuel_summary = await get_fuel_summary(db=db, user_id=user.id)
+    medication_summary = await get_medication_summary(db=db, user_id=user.id)
+
+    summary["fuel"] = {
+        "total_spend_this_month": fuel_summary.total_spend_this_month,
+        "anomaly_detected": fuel_summary.anomaly_detected,
+        "anomaly_message": fuel_summary.anomaly_message,
+    }
+    summary["medications"] = {
+        "active_count": medication_summary.active_medications_count,
+        "due_for_refill_count": medication_summary.due_for_refill_count,
+        "overdue_count": medication_summary.overdue_count,
+        "spend_this_month_pkr": medication_summary.spend_this_month_pkr,
+    }
             
     return summary
 

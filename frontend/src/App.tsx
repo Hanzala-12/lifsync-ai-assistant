@@ -12,6 +12,8 @@ import { Documents } from "./pages/Documents";
 import { Upload } from "./pages/Upload";
 import { Items } from "./pages/Items";
 import { UtilityAccounts } from "./pages/UtilityAccounts";
+import { FuelPage } from "./pages/FuelPage";
+import { MedicationPage } from "./pages/MedicationPage";
 import { Groceries } from "./pages/Groceries";
 import { Replies } from "./pages/Replies";
 import { Search } from "./pages/Search";
@@ -40,6 +42,8 @@ export default function App() {
         <Route path="/upload" element={<Upload />} />
         <Route path="/items" element={<Items />} />
         <Route path="/utility" element={<UtilityAccounts />} />
+        <Route path="/fuel" element={<FuelPage />} />
+        <Route path="/medications" element={<MedicationPage />} />
         <Route path="/groceries" element={<Groceries />} />
         <Route path="/replies" element={<Replies />} />
         <Route path="/search" element={<Search />} />
