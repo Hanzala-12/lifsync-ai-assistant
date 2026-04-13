@@ -1,23 +1,42 @@
 import logging
 import os
+import re
 from calendar import monthrange
 from datetime import datetime, timedelta, timezone
 from typing import cast
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import selectinload
 
 from app.database import AsyncSessionLocal
+from app.models.ai_response_log import AIResponseLog
+from app.models.extracted_item import ExtractedItem
 from app.models.job_run_log import JobRunLog
+from app.models.notification import NotificationType
 from app.models.reminder import Reminder, ReminderChannel, ReminderRecurrencePattern
+from app.models.user import User
 from app.services import medication_service, utility_service
+from app.services.evaluation_service import run_extraction_accuracy_eval
 from app.services.grocery_price_service import sync_latest_grocery_rates_job
-from app.services.push_service import PushService
+from app.services.notification_service import NotificationChannel, send_notification
 from app.services.report_service import generate_previous_month_reports_job
 
 logger = logging.getLogger(__name__)
+
+
+def _resolve_scheduler_timezone() -> ZoneInfo:
+    timezone_name = os.getenv("TIMEZONE", "Asia/Karachi").strip() or "Asia/Karachi"
+    try:
+        return ZoneInfo(timezone_name)
+    except ZoneInfoNotFoundError:
+        logger.warning("Invalid TIMEZONE '%s', defaulting to Asia/Karachi", timezone_name)
+        return ZoneInfo("Asia/Karachi")
+
+
+SCHEDULER_TIMEZONE = _resolve_scheduler_timezone()
 
 def _scheduler_database_url() -> str:
     raw = os.getenv("DATABASE_URL", "postgresql+asyncpg://user:password@localhost:5432/lifesync")
@@ -31,10 +50,11 @@ def _build_scheduler() -> AsyncIOScheduler:
         return AsyncIOScheduler(
             jobstores={"default": SQLAlchemyJobStore(url=_scheduler_database_url())},
             job_defaults=job_defaults,
+            timezone=SCHEDULER_TIMEZONE,
         )
     except Exception as exc:
         logger.warning(f"Scheduler DB jobstore unavailable, using in-memory scheduler: {exc}")
-        return AsyncIOScheduler(job_defaults=job_defaults)
+        return AsyncIOScheduler(job_defaults=job_defaults, timezone=SCHEDULER_TIMEZONE)
 
 
 scheduler = _build_scheduler()
@@ -91,6 +111,20 @@ def _advance_datetime(current: datetime, pattern: ReminderRecurrencePattern, int
     month = (month_offset % 12) + 1
     day = min(current.day, monthrange(year, month)[1])
     return current.replace(year=year, month=month, day=day)
+
+
+def _extract_accuracy_from_log(log_text: str | None) -> float | None:
+    if not log_text:
+        return None
+
+    match = re.search(r"accuracy=([0-9]*\.?[0-9]+)", log_text)
+    if not match:
+        return None
+
+    try:
+        return float(match.group(1))
+    except ValueError:
+        return None
 
 
 def compute_next_occurrence(reminder: Reminder, reference_time: datetime | None = None) -> datetime | None:
@@ -160,6 +194,105 @@ async def run_grocery_sync_job() -> None:
     await _record_job_run(job_name, status, started_at, error_message)
 
 
+async def run_weekly_extraction_eval_job() -> None:
+    job_name = "weekly_extraction_accuracy_eval"
+    if await _job_already_succeeded_today(job_name):
+        logger.info("[Extraction Eval] skipped duplicate run for today")
+        return
+
+    started_at = datetime.now(timezone.utc)
+    status = "success"
+    error_message: str | None = None
+
+    try:
+        async with AsyncSessionLocal() as db:
+            previous_stmt = (
+                select(JobRunLog)
+                .where(JobRunLog.job_name == job_name, JobRunLog.status == "success")
+                .order_by(JobRunLog.ran_at.desc())
+                .limit(1)
+            )
+            previous_result = await db.execute(previous_stmt)
+            previous = previous_result.scalar_one_or_none()
+            previous_accuracy = _extract_accuracy_from_log(previous.error_message if previous else None)
+
+            metrics = await run_extraction_accuracy_eval(db)
+            current_accuracy = float(metrics.get("accuracy") or 0.0)
+            sample_count = int(metrics.get("sample_count") or 0)
+            expected_total = int(metrics.get("expected_total") or 0)
+            matched_total = int(metrics.get("matched_total") or 0)
+            failures = int(metrics.get("failures") or 0)
+
+            error_message = (
+                f"accuracy={current_accuracy:.4f}; samples={sample_count}; "
+                f"expected={expected_total}; matched={matched_total}; failures={failures}"
+            )
+
+            if previous_accuracy is not None and (previous_accuracy - current_accuracy) > 0.05:
+                drop = previous_accuracy - current_accuracy
+                logger.error(
+                    "[Extraction Eval] ALERT accuracy_drop previous=%.4f current=%.4f drop=%.4f",
+                    previous_accuracy,
+                    current_accuracy,
+                    drop,
+                )
+
+                admin_email = os.getenv("ADMIN_EMAIL", "admin@lifesync.app").strip().lower()
+                admin_result = await db.execute(select(User).where(func.lower(User.email) == admin_email))
+                admin_user = admin_result.scalar_one_or_none()
+                if admin_user:
+                    await send_notification(
+                        db=db,
+                        user_id=admin_user.id,
+                        title="Extraction accuracy alert",
+                        body=(
+                            "Weekly extraction accuracy dropped more than 5% compared to the previous run. "
+                            "Review the AI pipeline and golden set immediately."
+                        ),
+                        notification_type=NotificationType.system,
+                        channels=[NotificationChannel.in_app],
+                        data={
+                            "type": "extraction_accuracy_alert",
+                            "previous_accuracy": previous_accuracy,
+                            "current_accuracy": current_accuracy,
+                            "drop": drop,
+                        },
+                    )
+
+            await db.commit()
+    except Exception as exc:
+        status = "failure"
+        error_message = str(exc)
+        logger.error("[Extraction Eval] Failed: %s", exc)
+
+    await _record_job_run(job_name, status, started_at, error_message)
+
+
+async def cleanup_ai_response_logs() -> None:
+    job_name = "weekly_ai_response_log_cleanup"
+    if await _job_already_succeeded_today(job_name):
+        logger.info("[AI Response Cleanup] skipped duplicate run for today")
+        return
+
+    started_at = datetime.now(timezone.utc)
+    status = "success"
+    error_message = None
+
+    try:
+        cutoff = datetime.now(timezone.utc) - timedelta(days=30)
+        async with AsyncSessionLocal() as db:
+            result = await db.execute(delete(AIResponseLog).where(AIResponseLog.created_at < cutoff))
+            await db.commit()
+            deleted_count = result.rowcount or 0
+            logger.info("[AI Response Cleanup] deleted %s records older than %s", deleted_count, cutoff.isoformat())
+    except Exception as exc:
+        status = "failure"
+        error_message = str(exc)
+        logger.error("[AI Response Cleanup] Failed: %s", exc)
+
+    await _record_job_run(job_name, status, started_at, error_message)
+
+
 async def send_medication_refill_reminders() -> None:
     job_name = "medication_refill_reminders"
     if await _job_already_succeeded_today(job_name):
@@ -181,11 +314,13 @@ async def send_medication_refill_reminders() -> None:
                     f"Last fill cost: {cost_label}."
                 )
 
-                await PushService.send_user_notification(
+                await send_notification(
                     db=db,
                     user_id=user.id,
                     title=f"Refill reminder: {medication.name}",
                     body=message,
+                    notification_type=NotificationType.medication_refill,
+                    channels=[NotificationChannel.in_app, NotificationChannel.web_push],
                     data={
                         "type": "medication_refill",
                         "medication_id": str(medication.id),
@@ -223,9 +358,11 @@ async def process_due_reminders() -> None:
             # Get pending reminders that are due
             stmt = (
                 select(Reminder)
+                .join(ExtractedItem, Reminder.extracted_item_id == ExtractedItem.id)
                 .options(selectinload(Reminder.extracted_item), selectinload(Reminder.user))
                 .where(Reminder.sent.is_(False))
                 .where(func.coalesce(Reminder.snoozed_until, Reminder.remind_at) <= now)
+                .where(ExtractedItem.deleted_at.is_(None))
             )
             result = await session.execute(stmt)
             due_reminders = result.scalars().all()
@@ -245,11 +382,13 @@ async def process_due_reminders() -> None:
                         # In-app reminders stay unread until the user marks them read.
                         pass
 
-                    await PushService.send_user_notification(
+                    await send_notification(
                         db=session,
                         user_id=reminder.user_id,
                         title="LifeSync Reminder",
                         body=f"{reminder.extracted_item.title} is due soon.",
+                        notification_type=NotificationType.reminder,
+                        channels=[NotificationChannel.in_app, NotificationChannel.web_push],
                         data={
                             "reminder_id": str(reminder.id),
                             "item_id": str(reminder.extracted_item_id),
@@ -289,6 +428,7 @@ def start_scheduler() -> None:
         day=1,
         hour=8,
         minute=0,
+        timezone=SCHEDULER_TIMEZONE,
         id="monthly_reports_job",
         replace_existing=True,
     )
@@ -297,6 +437,7 @@ def start_scheduler() -> None:
         trigger="cron",
         hour=int(os.getenv("UTILITY_DAILY_CHECK_HOUR", "7")),
         minute=0,
+        timezone=SCHEDULER_TIMEZONE,
         id="daily_utility_check",
         replace_existing=True,
         misfire_grace_time=3600,
@@ -306,11 +447,34 @@ def start_scheduler() -> None:
         trigger="cron",
         hour=int(os.getenv("UTILITY_DAILY_CHECK_HOUR", "7")),
         minute=5,
+        timezone=SCHEDULER_TIMEZONE,
         id="medication_refill_reminders",
         replace_existing=True,
         misfire_grace_time=3600,
     )
-    scheduler.add_job(run_grocery_sync_job, "cron", hour=10, minute=30, timezone="Asia/Karachi", id="daily_grocery_price_sync", replace_existing=True, misfire_grace_time=3600)
+    scheduler.add_job(run_grocery_sync_job, "cron", hour=10, minute=30, timezone=SCHEDULER_TIMEZONE, id="daily_grocery_price_sync", replace_existing=True, misfire_grace_time=3600)
+    scheduler.add_job(
+        cleanup_ai_response_logs,
+        "cron",
+        day_of_week="sun",
+        hour=2,
+        minute=30,
+        timezone=SCHEDULER_TIMEZONE,
+        id="weekly_ai_response_log_cleanup",
+        replace_existing=True,
+        misfire_grace_time=3600,
+    )
+    scheduler.add_job(
+        run_weekly_extraction_eval_job,
+        "cron",
+        day_of_week="sun",
+        hour=4,
+        minute=0,
+        timezone=SCHEDULER_TIMEZONE,
+        id="weekly_extraction_accuracy_eval",
+        replace_existing=True,
+        misfire_grace_time=3600,
+    )
     scheduler.start()
     logger.info("Reminder scheduler started")
 

@@ -93,7 +93,7 @@ export function AIAssistant() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.95 }}
             transition={{ duration: 0.2 }}
-            className="fixed bottom-20 right-6 z-50 w-[380px] shadow-2xl"
+            className="fixed bottom-28 right-3 z-50 w-[calc(100vw-1.5rem)] max-w-[380px] shadow-2xl md:bottom-20 md:right-6"
           >
             <Card className="flex flex-col h-[500px] border-border/50 bg-background/95 backdrop-blur-xl overflow-hidden">
               <div className="p-4 border-b bg-primary/5 flex items-center justify-between">
@@ -191,7 +191,7 @@ export function AIAssistant() {
 
       <Button
         size="icon"
-        className="fixed bottom-6 right-6 h-14 w-14 rounded-full shadow-xl hover:shadow-2xl transition-all duration-300 z-50"
+        className="fixed bottom-24 right-4 h-12 w-12 rounded-full shadow-xl hover:shadow-2xl transition-all duration-300 z-50 md:bottom-6 md:right-6 md:h-14 md:w-14"
         onClick={() => setIsOpen(!isOpen)}
       >
         {isOpen ? <X className="w-6 h-6" /> : <MessageSquare className="w-6 h-6" />}

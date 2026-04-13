@@ -222,6 +222,7 @@ async def sync_gmail(
             doc_title=title,
             raw_text=raw_text,
             source=DocumentSource.gmail,
+            sender_email=str(email.get("from") or "").strip() or None,
         )
         processed_count += 1
         

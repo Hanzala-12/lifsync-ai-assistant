@@ -172,15 +172,18 @@ class GmailService:
                 headers = payload.get('headers', [])
                 
                 subject = "No Subject"
+                sender = ""
                 for header in headers:
                     if header['name'].lower() == 'subject':
                         subject = header['value']
-                        break
+                    if header['name'].lower() == 'from':
+                        sender = header['value']
                 
                 body = GmailService._extract_body(payload)
                 
                 extracted_emails.append({
                     "subject": subject,
+                    "from": sender,
                     "body": body,
                     "raw_text": f"{subject}\n\n{body}"
                 })

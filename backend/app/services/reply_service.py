@@ -108,6 +108,7 @@ class ReplyService:
             select(ExtractedItem).where(
                 ExtractedItem.id == item_id,
                 ExtractedItem.user_id == user_id,
+                ExtractedItem.deleted_at.is_(None),
             )
         )
         item = result.scalar_one_or_none()

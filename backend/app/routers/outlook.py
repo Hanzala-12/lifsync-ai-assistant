@@ -169,6 +169,7 @@ async def sync_outlook(
             doc_title=(email.get("subject") or "Untitled Email").strip() or "Untitled Email",
             raw_text=email.get("raw_text") or "",
             source=DocumentSource.outlook,
+            sender_email=str(email.get("from") or "").strip() or None,
         )
         processed_count += 1
 

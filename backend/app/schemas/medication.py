@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 _ALLOWED_FREQUENCIES = {
     "once_daily",
@@ -125,6 +125,7 @@ class MedicationSummaryResponse(BaseModel):
     overdue_count: int
     spend_this_month_pkr: float
     spend_last_month_pkr: float
+    last_synced_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
 class MedicationChartDataset(BaseModel):
@@ -136,6 +137,7 @@ class MedicationChartDataset(BaseModel):
 class MedicationChartResponse(BaseModel):
     labels: list[str]
     datasets: list[MedicationChartDataset]
+    last_synced_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
 class MedicationListResponse(BaseModel):
@@ -143,6 +145,7 @@ class MedicationListResponse(BaseModel):
     total: int
     page: int
     pages: int
+    last_synced_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
 class FillListResponse(BaseModel):
@@ -150,6 +153,7 @@ class FillListResponse(BaseModel):
     total: int
     page: int
     pages: int
+    last_synced_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
 class DueMedicationItem(BaseModel):
@@ -165,3 +169,4 @@ class DueMedicationListResponse(BaseModel):
     total: int
     page: int
     pages: int
+    last_synced_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

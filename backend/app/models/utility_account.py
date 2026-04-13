@@ -23,10 +23,12 @@ class UtilityAccount(Base, TimestampMixin):
     reference_number: Mapped[str] = mapped_column(String(60), nullable=False)
     nickname: Mapped[str | None] = mapped_column(String(100), nullable=True)
     property_label: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    billing_cycle: Mapped[str] = mapped_column(String(20), nullable=False, default="monthly", server_default="monthly")
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
     budget_limit: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
     split_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
     last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
 
     bills: Mapped[list["UtilityBill"]] = relationship(
         "UtilityBill",

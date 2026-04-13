@@ -10,11 +10,12 @@ from uuid import UUID
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import JSONResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.models.extracted_item import ExtractedItem
+from app.models.reminder import Reminder
 from app.models.user import User
 from app.models.utility_account import UtilityAccount
 from app.models.utility_bill import UtilityBill
@@ -24,6 +25,7 @@ from app.schemas.utility import (
     UtilityAccountCreate,
     UtilityAccountResponse,
     UtilityAccountUpdate,
+    UtilityBillMarkPaidRequest,
 )
 from app.services.audit_service import enqueue_audit_event
 from app.services.auth_service import AuthService
@@ -312,25 +314,38 @@ async def get_taxonomy():
     }
 
 
-@router.get("/accounts", response_model=list[UtilityAccountResponse])
+@router.get("/accounts", response_model=dict[str, object])
 async def list_accounts(
     category: str | None = Query(None),
     property: str | None = Query(None),
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(AuthService.get_current_user),
 ):
-    stmt = select(UtilityAccount).where(UtilityAccount.user_id == user.id)
+    filters = [UtilityAccount.user_id == user.id, UtilityAccount.deleted_at.is_(None)]
 
     if category:
-        stmt = stmt.where(UtilityAccount.category == category)
+        filters.append(UtilityAccount.category == category)
     if property:
-        stmt = stmt.where(UtilityAccount.property_label == property)
+        filters.append(UtilityAccount.property_label == property)
 
-    stmt = stmt.order_by(UtilityAccount.category.asc(), UtilityAccount.created_at.desc())
+    offset = (page - 1) * limit
+    count_stmt = select(func.count()).select_from(UtilityAccount).where(*filters)
+    stmt = (
+        select(UtilityAccount)
+        .where(*filters)
+        .order_by(UtilityAccount.category.asc(), UtilityAccount.created_at.desc())
+        .offset(offset)
+        .limit(limit)
+    )
+
     result = await db.execute(stmt)
+    count_result = await db.execute(count_stmt)
+    total = int(count_result.scalar_one() or 0)
     accounts = result.scalars().all()
 
-    payload = []
+    payload: list[dict] = []
     for account in accounts:
         latest_bill = await _get_latest_bill_for_account(account.id, db)
         payload.append(
@@ -340,7 +355,13 @@ async def list_accounts(
                 latest_new_bill=_is_recent_new_bill(latest_bill),
             )
         )
-    return payload
+    return {
+        "items": payload,
+        "page": page,
+        "limit": limit,
+        "total": total,
+        "last_synced_at": datetime.now(timezone.utc).isoformat(),
+    }
 
 
 @router.post("/accounts", response_model=UtilityAccountResponse)
@@ -357,6 +378,7 @@ async def create_account(
             reference_number=body.reference_number,
             nickname=body.nickname,
             property_label=body.property_label,
+            billing_cycle=body.billing_cycle,
             budget_limit=body.budget_limit,
             split_count=body.split_count,
             db=db,
@@ -402,7 +424,11 @@ async def update_account(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(AuthService.get_current_user),
 ):
-    stmt = select(UtilityAccount).where(UtilityAccount.id == account_id, UtilityAccount.user_id == user.id)
+    stmt = select(UtilityAccount).where(
+        UtilityAccount.id == account_id,
+        UtilityAccount.user_id == user.id,
+        UtilityAccount.deleted_at.is_(None),
+    )
     result = await db.execute(stmt)
     account = result.scalar_one_or_none()
     if not account:
@@ -428,15 +454,45 @@ async def delete_account(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(AuthService.get_current_user),
 ):
-    stmt = select(UtilityAccount).where(UtilityAccount.id == account_id, UtilityAccount.user_id == user.id)
+    stmt = select(UtilityAccount).where(
+        UtilityAccount.id == account_id,
+        UtilityAccount.user_id == user.id,
+        UtilityAccount.deleted_at.is_(None),
+    )
     result = await db.execute(stmt)
     account = result.scalar_one_or_none()
     if not account:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Account not found.")
 
-    await db.delete(account)
+    account.deleted_at = datetime.now(timezone.utc)
+    account.is_active = False
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.patch("/accounts/{account_id}/restore", response_model=UtilityAccountResponse)
+async def restore_account(
+    account_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(AuthService.get_current_user),
+):
+    stmt = select(UtilityAccount).where(
+        UtilityAccount.id == account_id,
+        UtilityAccount.user_id == user.id,
+        UtilityAccount.deleted_at.is_not(None),
+    )
+    result = await db.execute(stmt)
+    account = result.scalar_one_or_none()
+    if not account:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Account not found.")
+
+    account.deleted_at = None
+    account.is_active = True
+    await db.commit()
+    await db.refresh(account)
+
+    latest_bill = await _get_latest_bill_for_account(account.id, db)
+    return serialize_account(account, latest_bill=latest_bill)
 
 
 @router.post("/accounts/{account_id}/fetch", response_model=ManualFetchResponse)
@@ -446,7 +502,11 @@ async def fetch_now(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(AuthService.get_current_user),
 ):
-    stmt = select(UtilityAccount).where(UtilityAccount.id == account_id, UtilityAccount.user_id == user.id)
+    stmt = select(UtilityAccount).where(
+        UtilityAccount.id == account_id,
+        UtilityAccount.user_id == user.id,
+        UtilityAccount.deleted_at.is_(None),
+    )
     result = await db.execute(stmt)
     account = result.scalar_one_or_none()
     if not account:
@@ -527,7 +587,11 @@ async def export_history(
 ):
     content = await export_bill_history(account_id=account_id, user_id=user.id, format=format, db=db)
 
-    account_stmt = select(UtilityAccount).where(UtilityAccount.id == account_id, UtilityAccount.user_id == user.id)
+    account_stmt = select(UtilityAccount).where(
+        UtilityAccount.id == account_id,
+        UtilityAccount.user_id == user.id,
+        UtilityAccount.deleted_at.is_(None),
+    )
     account_result = await db.execute(account_stmt)
     account = account_result.scalar_one_or_none()
     if not account:
@@ -555,6 +619,7 @@ async def export_single_bill(
             UtilityBill.id == bill_id,
             UtilityBill.user_id == user.id,
             UtilityAccount.user_id == user.id,
+            UtilityAccount.deleted_at.is_(None),
         )
     )
     result = await db.execute(stmt)
@@ -634,6 +699,7 @@ async def export_single_bill_snapshot_pdf(
             UtilityBill.id == bill_id,
             UtilityBill.user_id == user.id,
             UtilityAccount.user_id == user.id,
+            UtilityAccount.deleted_at.is_(None),
         )
     )
     result = await db.execute(stmt)
@@ -661,6 +727,7 @@ async def download_original_bill(
             UtilityBill.id == bill_id,
             UtilityBill.user_id == user.id,
             UtilityAccount.user_id == user.id,
+            UtilityAccount.deleted_at.is_(None),
         )
     )
     result = await db.execute(stmt)
@@ -705,6 +772,7 @@ async def download_original_bill_pdf(
             UtilityBill.id == bill_id,
             UtilityBill.user_id == user.id,
             UtilityAccount.user_id == user.id,
+            UtilityAccount.deleted_at.is_(None),
         )
     )
     result = await db.execute(stmt)
@@ -755,27 +823,69 @@ async def download_original_bill_pdf(
 @router.patch("/bills/{bill_id}/mark-paid")
 async def mark_bill_paid(
     bill_id: UUID,
+    request: UtilityBillMarkPaidRequest | None = None,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(AuthService.get_current_user),
 ):
-    bill_stmt = select(UtilityBill).where(UtilityBill.id == bill_id, UtilityBill.user_id == user.id)
+    bill_stmt = (
+        select(UtilityBill)
+        .join(UtilityAccount, UtilityBill.utility_account_id == UtilityAccount.id)
+        .where(
+            UtilityBill.id == bill_id,
+            UtilityBill.user_id == user.id,
+            UtilityAccount.user_id == user.id,
+            UtilityAccount.deleted_at.is_(None),
+        )
+    )
     bill_result = await db.execute(bill_stmt)
     bill = bill_result.scalar_one_or_none()
     if not bill:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Account not found.")
 
+    now = datetime.now(timezone.utc)
     bill.bill_status = "paid"
+    paid_at_value = request.paid_at if request else None
+    paid_amount_value = request.paid_amount_pkr if request else None
+    bill.paid_at = paid_at_value or now
+    if paid_amount_value is not None:
+        bill.paid_amount_pkr = Decimal(str(paid_amount_value))
+    elif bill.payable_amount is not None:
+        bill.paid_amount_pkr = bill.payable_amount
 
     if bill.extracted_item_id:
-        item_stmt = select(ExtractedItem).where(ExtractedItem.id == bill.extracted_item_id, ExtractedItem.user_id == user.id)
+        item_stmt = select(ExtractedItem).where(
+            ExtractedItem.id == bill.extracted_item_id,
+            ExtractedItem.user_id == user.id,
+            ExtractedItem.deleted_at.is_(None),
+        )
         item_result = await db.execute(item_stmt)
         item = item_result.scalar_one_or_none()
         if item:
             item.is_resolved = True
-            item.resolved_at = datetime.now(timezone.utc)
+            item.resolved_at = now
+            item.completed_at = now
+
+        reminder_stmt = select(Reminder).where(
+            Reminder.user_id == user.id,
+            Reminder.extracted_item_id == bill.extracted_item_id,
+            Reminder.sent.is_(False),
+        )
+        reminder_result = await db.execute(reminder_stmt)
+        for reminder in reminder_result.scalars().all():
+            reminder.sent = True
+            reminder.sent_at = now
 
     await db.commit()
-    return {"success": True}
+    await db.refresh(bill)
+    return {
+        "success": True,
+        "bill": serialize_bill(
+            bill,
+            split_count=1,
+            provider_id=None,
+            reference_number=None,
+        ),
+    }
 
 
 @router.get("/analytics")

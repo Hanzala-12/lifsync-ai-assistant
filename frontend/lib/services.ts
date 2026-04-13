@@ -1,6 +1,35 @@
-import { apiRequest, withQuery } from "@/lib/api";
+import { API_BASE_URL, ApiError, apiRequest, withQuery } from "@/lib/api";
 
 export type DocumentSource = "gmail" | "outlook" | "upload" | "manual" | "whatsapp";
+
+export type ExtractionProgressStage = "upload" | "ocr" | "classify" | "ai_analysis" | "review";
+
+export type ExtractionProgressEvent = {
+  stage: ExtractionProgressStage;
+  message: string;
+  ocr_quality?: string;
+  ocr_confidence?: number | null;
+  items_extracted?: number;
+  requires_confirmation_count?: number;
+  chunk_count?: number;
+  token_estimate?: number;
+  page_count?: number;
+  document_type?: string;
+};
+
+export type DocumentProcessingResult = {
+  document_id: string;
+  items_extracted: number;
+  messages_parsed?: number;
+  page_count?: number;
+  token_estimate?: number;
+  chunk_count?: number;
+  ocr_quality?: string | null;
+  ocr_confidence?: number | null;
+  extraction_status?: string;
+  document_type?: string;
+  requires_confirmation_count?: number;
+};
 
 export type DocumentItem = {
   id: string;
@@ -8,8 +37,16 @@ export type DocumentItem = {
   title: string;
   raw_text: string;
   source: DocumentSource;
+  document_type: string;
   original_filename: string | null;
   ai_processed: boolean;
+  extraction_status: string;
+  extraction_error: string | null;
+  page_count: number | null;
+  token_estimate: number | null;
+  chunk_count: number | null;
+  ocr_confidence: number | null;
+  ocr_quality: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -26,12 +63,42 @@ export type Item = {
   currency: string;
   entity_name: string | null;
   urgency: string;
+  confidence: number;
+  source_text: string | null;
+  is_grounded: boolean | null;
+  grounding_reason: string | null;
+  requires_confirmation: boolean;
+  confirmed_at: string | null;
   final_urgency: string;
   is_duplicate: boolean;
   duplicate_of: string | null;
   is_resolved: boolean;
   resolved_at: string | null;
+  completed_at: string | null;
   created_at: string;
+};
+
+export type AppNotification = {
+  id: string;
+  user_id: string;
+  title: string;
+  body: string;
+  type: "system" | "reminder" | "utility_new_bill" | "utility_overdue" | "budget_alert" | "medication_refill";
+  read_at: string | null;
+  created_at: string;
+};
+
+export type NotificationList = {
+  items: AppNotification[];
+  total: number;
+  page: number;
+  limit: number;
+  unread_count: number;
+};
+
+export type DemoStatus = {
+  active: boolean;
+  counts: Record<string, number>;
 };
 
 export type ItemsSummary = {
@@ -159,6 +226,8 @@ export type UtilityBill = {
   bill_status: string;
   new_bill: boolean;
   split_share: number | null;
+  paid_at: string | null;
+  paid_amount_pkr: number | null;
   fetched_at: string;
 };
 
@@ -171,6 +240,7 @@ export type UtilityAccount = {
   reference_number: string;
   nickname: string | null;
   property_label: string | null;
+  billing_cycle: "monthly" | "bimonthly" | "quarterly";
   is_active: boolean;
   budget_limit: number | null;
   split_count: number;
@@ -186,6 +256,36 @@ export type UtilityAnalytics = {
   by_category: Record<string, number>;
   monthly_trend: Array<{ month: string; total: number }>;
   clustered_due_dates: Array<{ date: string; total: number }>;
+  accounts_count: number;
+};
+
+export type DashboardUpcomingItem = {
+  kind: "task" | "bill" | "medication" | "alert";
+  id: string;
+  title: string;
+  subtitle: string | null;
+  due_date: string | null;
+  status: "overdue" | "due_soon" | "upcoming";
+  amount_pkr: number | null;
+  path: string;
+};
+
+export type DashboardUpcomingResponse = {
+  items: DashboardUpcomingItem[];
+  counts: {
+    overdue: number;
+    due_soon: number;
+    upcoming: number;
+  };
+  last_synced_at?: string;
+};
+
+export type PaginatedListResponse<T> = {
+  items: T[];
+  page: number;
+  limit: number;
+  total: number;
+  last_synced_at?: string;
 };
 
 export type IntegrationStatus = {
@@ -194,7 +294,7 @@ export type IntegrationStatus = {
 };
 
 export function listDocuments(page: number, limit = 20) {
-  return apiRequest<{ items: DocumentItem[] }>(withQuery("/api/documents/", { page, limit }));
+  return apiRequest<PaginatedListResponse<DocumentItem>>(withQuery("/api/documents/", { page, limit }));
 }
 
 export function getDocument(id: string) {
@@ -205,45 +305,236 @@ export function deleteDocument(id: string) {
   return apiRequest<void>(`/api/documents/${id}`, { method: "DELETE" });
 }
 
+export function restoreDocument(id: string) {
+  return apiRequest<DocumentItem>(`/api/documents/${id}/restore`, { method: "PATCH" });
+}
+
 export function uploadDocument(file: File) {
   const form = new FormData();
   form.append("file", file);
-  return apiRequest<{ document_id: string; items_extracted: number }>("/api/documents/upload", {
+  return apiRequest<{ document_id: string; items_extracted: number; page_count?: number; token_estimate?: number; chunk_count?: number; ocr_quality?: string | null }>("/api/documents/upload", {
     method: "POST",
     body: form,
   });
 }
 
+async function streamDocumentProcessingRequest(
+  path: string,
+  body: FormData | Record<string, unknown>,
+  onProgress?: (event: ExtractionProgressEvent) => void,
+): Promise<DocumentProcessingResult> {
+  const token = typeof window !== "undefined" ? localStorage.getItem("lifesync_token") : null;
+
+  const headers = new Headers();
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+  if (!(body instanceof FormData)) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method: "POST",
+    headers,
+    body: body instanceof FormData ? body : JSON.stringify(body),
+  });
+
+  if (!response.ok) {
+    let details: unknown = null;
+    try {
+      details = await response.json();
+    } catch {
+      try {
+        details = await response.text();
+      } catch {
+        details = null;
+      }
+    }
+    const detailField = (details as { detail?: unknown } | null)?.detail;
+    const structuredDetail =
+      typeof detailField === "object" && detailField !== null
+        ? (detailField as { message?: unknown })
+        : null;
+    const message =
+      (typeof detailField === "string" ? detailField : null) ||
+      (typeof structuredDetail?.message === "string" ? structuredDetail.message : null) ||
+      (typeof details === "string" ? details : `Request failed with status ${response.status}`);
+    throw new ApiError(message, response.status, details);
+  }
+
+  if (!response.body) {
+    throw new ApiError("Streaming response body is empty", 500, null);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let finalResult: DocumentProcessingResult | null = null;
+
+  const parsePayload = (raw: string): unknown => {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return { message: raw };
+    }
+  };
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) {
+      break;
+    }
+
+    buffer += decoder.decode(value, { stream: true });
+
+    while (true) {
+      const boundaryIndex = buffer.indexOf("\n\n");
+      if (boundaryIndex === -1) {
+        break;
+      }
+
+      const block = buffer.slice(0, boundaryIndex).trim();
+      buffer = buffer.slice(boundaryIndex + 2);
+      if (!block) {
+        continue;
+      }
+
+      let eventName = "message";
+      const dataParts: string[] = [];
+
+      for (const line of block.split("\n")) {
+        if (line.startsWith("event:")) {
+          eventName = line.slice(6).trim();
+          continue;
+        }
+        if (line.startsWith("data:")) {
+          dataParts.push(line.slice(5).trim());
+        }
+      }
+
+      const payloadText = dataParts.join("\n");
+      const payload = parsePayload(payloadText) as Record<string, unknown>;
+
+      if (eventName === "progress") {
+        onProgress?.(payload as unknown as ExtractionProgressEvent);
+        continue;
+      }
+
+      if (eventName === "result") {
+        finalResult = payload as unknown as DocumentProcessingResult;
+        continue;
+      }
+
+      if (eventName === "error") {
+        const status = Number(payload.status || 500);
+        const detail = payload.detail ?? payload;
+        const detailRecord = typeof detail === "object" && detail !== null ? (detail as Record<string, unknown>) : null;
+        const message =
+          typeof detail === "string"
+            ? detail
+            : String(detailRecord?.message || payload.message || "Streaming request failed");
+        throw new ApiError(message, status, { detail });
+      }
+    }
+  }
+
+  if (!finalResult) {
+    throw new ApiError("Streaming request completed without a result", 500, null);
+  }
+
+  return finalResult;
+}
+
+export async function streamUploadDocument(
+  file: File,
+  onProgress?: (event: ExtractionProgressEvent) => void,
+) {
+  const form = new FormData();
+  form.append("file", file);
+  return streamDocumentProcessingRequest("/api/documents/upload/stream", form, onProgress);
+}
+
 export function submitTextDocument(title: string, rawText: string) {
-  return apiRequest<{ document_id: string; items_extracted: number }>("/api/documents/text", {
+  return apiRequest<{ document_id: string; items_extracted: number; page_count?: number; token_estimate?: number; chunk_count?: number; ocr_quality?: string | null }>("/api/documents/text", {
     method: "POST",
     body: { title, raw_text: rawText },
   });
 }
 
+export async function streamTextDocument(
+  title: string,
+  rawText: string,
+  onProgress?: (event: ExtractionProgressEvent) => void,
+) {
+  return streamDocumentProcessingRequest(
+    "/api/documents/text/stream",
+    {
+      title,
+      raw_text: rawText,
+    },
+    onProgress,
+  );
+}
+
 export function uploadWhatsApp(file: File) {
   const form = new FormData();
   form.append("file", file);
-  return apiRequest<{ document_id: string; items_extracted: number; messages_parsed: number }>("/api/documents/whatsapp", {
+  return apiRequest<{ document_id: string; items_extracted: number; messages_parsed: number; page_count?: number; token_estimate?: number; chunk_count?: number; ocr_quality?: string | null }>("/api/documents/whatsapp", {
     method: "POST",
     body: form,
   });
+}
+
+export async function streamWhatsAppUpload(
+  file: File,
+  onProgress?: (event: ExtractionProgressEvent) => void,
+) {
+  const form = new FormData();
+  form.append("file", file);
+  return streamDocumentProcessingRequest("/api/documents/whatsapp/stream", form, onProgress);
 }
 
 export function listItems(params: {
   type?: string;
   urgency?: string;
   resolved?: boolean | "";
+  requires_confirmation?: boolean;
   include_duplicates?: boolean;
+  page?: number;
+  limit?: number;
 }) {
-  return apiRequest<{ items: Item[] }>(
+  return apiRequest<PaginatedListResponse<Item>>(
     withQuery("/api/items/", {
       type: params.type,
       urgency: params.urgency,
       resolved: params.resolved === "" ? undefined : params.resolved,
+      requires_confirmation: params.requires_confirmation,
       include_duplicates: params.include_duplicates,
+      page: params.page,
+      limit: params.limit,
     })
   );
+}
+
+export function bulkConfirmItems(itemIds: string[]) {
+  return apiRequest<{ updated: number; item_ids: string[] }>("/api/items/bulk/confirm", {
+    method: "PATCH",
+    body: { item_ids: itemIds },
+  });
+}
+
+export function bulkRejectItems(itemIds: string[]) {
+  return apiRequest<{ updated: number; item_ids: string[] }>("/api/items/bulk/reject", {
+    method: "PATCH",
+    body: { item_ids: itemIds },
+  });
+}
+
+export function bulkUpdateItemsDueDate(itemIds: string[], dueDate: string | null) {
+  return apiRequest<{ updated: number; item_ids: string[] }>("/api/items/bulk/due-date", {
+    method: "PATCH",
+    body: { item_ids: itemIds, due_date: dueDate },
+  });
 }
 
 export function getItemsSummary() {
@@ -257,20 +548,38 @@ export function updateItem(id: string, payload: Partial<Pick<Item, "is_resolved"
   });
 }
 
+export function markItemDone(id: string) {
+  return apiRequest<Item>(`/api/items/${id}/mark-done`, {
+    method: "PATCH",
+  });
+}
+
+export function confirmItem(id: string) {
+  return apiRequest<Item>(`/api/items/${id}/confirm`, {
+    method: "PATCH",
+  });
+}
+
 export function deleteItem(id: string) {
   return apiRequest<void>(`/api/items/${id}`, { method: "DELETE" });
 }
 
-export function listReminders(unreadOnly = false) {
-  return apiRequest<Reminder[]>(withQuery("/api/reminders/", { unread_only: unreadOnly }));
+export function restoreItem(id: string) {
+  return apiRequest<Item>(`/api/items/${id}/restore`, { method: "PATCH" });
+}
+
+export function listReminders(unreadOnly = false, page = 1, limit = 100) {
+  return apiRequest<PaginatedListResponse<Reminder>>(
+    withQuery("/api/reminders/", { unread_only: unreadOnly, page, limit })
+  );
 }
 
 export function markReminderRead(id: string) {
   return apiRequest<Reminder>(`/api/reminders/${id}/read`, { method: "PUT" });
 }
 
-export function listSentReplies() {
-  return apiRequest<SentReply[]>("/api/replies/");
+export function listSentReplies(page = 1, limit = 100) {
+  return apiRequest<PaginatedListResponse<SentReply>>(withQuery("/api/replies/", { page, limit }));
 }
 
 export function globalSearch(query: string, limit = 12) {
@@ -331,8 +640,25 @@ export function getUtilityTaxonomy() {
   return apiRequest<UtilityTaxonomy>("/api/utility/taxonomy");
 }
 
-export function listUtilityAccounts() {
-  return apiRequest<UtilityAccount[]>("/api/utility/accounts");
+export function listUtilityAccounts(page = 1, limit = 100) {
+  return apiRequest<PaginatedListResponse<UtilityAccount>>(withQuery("/api/utility/accounts", { page, limit }));
+}
+
+export function updateUtilityAccount(
+  id: string,
+  payload: Partial<{
+    nickname: string | null;
+    property_label: string | null;
+    billing_cycle: "monthly" | "bimonthly" | "quarterly" | null;
+    budget_limit: number | null;
+    split_count: number | null;
+    is_active: boolean;
+  }>
+) {
+  return apiRequest<UtilityAccount>(`/api/utility/accounts/${id}`, {
+    method: "PATCH",
+    body: payload,
+  });
 }
 
 export function createUtilityAccount(payload: {
@@ -341,6 +667,7 @@ export function createUtilityAccount(payload: {
   reference_number: string;
   nickname?: string | null;
   property_label?: string | null;
+  billing_cycle?: "monthly" | "bimonthly" | "quarterly" | null;
   budget_limit?: number | null;
   split_count?: number;
 }) {
@@ -354,20 +681,29 @@ export function deleteUtilityAccount(id: string) {
   return apiRequest<void>(`/api/utility/accounts/${id}`, { method: "DELETE" });
 }
 
+export function restoreUtilityAccount(id: string) {
+  return apiRequest<UtilityAccount>(`/api/utility/accounts/${id}/restore`, { method: "PATCH" });
+}
+
 export function fetchUtilityNow(id: string) {
   return apiRequest<{ success: boolean; new_bill: boolean; bill: UtilityBill | null; error: string | null }>(`/api/utility/accounts/${id}/fetch`, {
     method: "POST",
   });
 }
 
-export function markUtilityBillPaid(billId: string) {
-  return apiRequest<{ success: boolean }>(`/api/utility/bills/${billId}/mark-paid`, {
+export function markUtilityBillPaid(billId: string, payload?: { paid_at?: string | null; paid_amount_pkr?: number | null }) {
+  return apiRequest<{ success: boolean; bill?: UtilityBill }>(`/api/utility/bills/${billId}/mark-paid`, {
     method: "PATCH",
+    body: payload,
   });
 }
 
 export function getUtilityAnalytics() {
   return apiRequest<UtilityAnalytics>("/api/utility/analytics");
+}
+
+export function getDashboardUpcoming() {
+  return apiRequest<DashboardUpcomingResponse>("/api/dashboard/upcoming");
 }
 
 export function downloadUtilityBillPdf(billId: string) {
@@ -386,4 +722,28 @@ export function downloadUtilityOriginalBillPdf(billId: string) {
   return apiRequest<Blob>(`/api/utility/bills/${billId}/original-pdf`, {
     responseType: "blob",
   });
+}
+
+export function listNotifications(page = 1, limit = 20) {
+  return apiRequest<NotificationList>(withQuery("/api/notifications/", { page, limit }));
+}
+
+export function markNotificationRead(id: string) {
+  return apiRequest<AppNotification>(`/api/notifications/${id}/read`, { method: "PATCH" });
+}
+
+export function markNotificationsReadAll() {
+  return apiRequest<{ updated: number }>("/api/notifications/read-all", { method: "PATCH" });
+}
+
+export function getDemoStatus() {
+  return apiRequest<DemoStatus>("/api/demo/status");
+}
+
+export function seedDemoData() {
+  return apiRequest<DemoStatus & { seeded: boolean }>("/api/demo/seed", { method: "POST" });
+}
+
+export function clearDemoData() {
+  return apiRequest<DemoStatus & { deleted: Record<string, number> }>("/api/demo/clear", { method: "DELETE" });
 }

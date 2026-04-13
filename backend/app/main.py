@@ -9,22 +9,29 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from prometheus_fastapi_instrumentator import Instrumentator
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from slowapi.middleware import SlowAPIMiddleware
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from structlog.contextvars import bind_contextvars, clear_contextvars
 
 from app.core.env_validation import validate_required_env_vars
 from app.core.logging import configure_logging
+from app.core.rate_limit import limiter
 from app.database import get_db
 from app.routers import (
     assistant,
     auth,
+    dashboard,
+    demo,
     documents,
     fuel,
     gmail,
     groceries,
     items,
     medication,
+    notifications,
     ops,
     outlook,
     push,
@@ -62,6 +69,9 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+app.add_middleware(SlowAPIMiddleware)
 
 
 @app.middleware("http")
@@ -73,11 +83,16 @@ async def request_context_middleware(request: Request, call_next):
     response.headers["X-Request-ID"] = request_id
     return response
 
-frontend_url = os.getenv("FRONTEND_URL", "http://localhost:5173")
+def _allowed_frontend_origins() -> list[str]:
+    raw = os.getenv("FRONTEND_URL", "http://localhost:5173")
+    origins = [origin.strip() for origin in raw.split(",") if origin.strip()]
+    if origins:
+        return origins
+    return ["http://localhost:5173"]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:5174", "http://127.0.0.1:5174", "http://localhost:5175"],
+    allow_origins=_allowed_frontend_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -98,6 +113,8 @@ async def metrics_auth_middleware(request: Request, call_next):
 
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
 app.include_router(documents.router, prefix="/api/documents", tags=["documents"])
+app.include_router(dashboard.router, prefix="/api/dashboard", tags=["dashboard"])
+app.include_router(demo.router, prefix="/api/demo", tags=["demo"])
 app.include_router(gmail.router, prefix="/api/gmail", tags=["gmail"])
 app.include_router(outlook.router, prefix="/api/outlook", tags=["outlook"])
 app.include_router(assistant.router, prefix="/api/assistant", tags=["assistant"])
@@ -106,6 +123,7 @@ app.include_router(reminders.router, prefix="/api/reminders", tags=["reminders"]
 app.include_router(replies.router, prefix="/api/replies", tags=["replies"])
 app.include_router(reports.router, prefix="/api/reports", tags=["reports"])
 app.include_router(push.router, prefix="/api/push", tags=["push"])
+app.include_router(notifications.router, prefix="/api/notifications", tags=["notifications"])
 app.include_router(search.router, prefix="/api/search", tags=["search"])
 app.include_router(utility_router, prefix="/api/utility", tags=["utility"])
 app.include_router(fuel.router, prefix="/api/fuel", tags=["fuel"])

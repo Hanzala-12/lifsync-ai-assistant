@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
+import { useMutation } from "@tanstack/react-query";
 import {
   AlertCircle,
   CheckCircle2,
@@ -22,6 +23,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api";
+import { formatCurrencyPKR, formatDatePK, formatDateTimePK } from "@/lib/format";
 import {
   createUtilityAccount,
   deleteUtilityAccount,
@@ -32,9 +34,11 @@ import {
   getUtilityTaxonomy,
   listUtilityAccounts,
   markUtilityBillPaid,
+  restoreUtilityAccount,
   UtilityAccount,
   UtilityAnalytics,
   UtilityTaxonomy,
+  updateUtilityAccount,
 } from "@/lib/services";
 
 const iconMap: Record<string, ComponentType<{ className?: string }>> = {
@@ -45,6 +49,9 @@ const iconMap: Record<string, ComponentType<{ className?: string }>> = {
 };
 
 const categoryOrder = ["Electricity", "Gas", "Internet", "Water"];
+const providerCycleDefaults: Record<string, "monthly" | "bimonthly" | "quarterly"> = {
+  IESCO: "bimonthly",
+};
 
 const selectClassName =
   "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background " +
@@ -55,6 +62,7 @@ type AccountFormState = {
   reference_number: string;
   nickname: string;
   property_label: string;
+  billing_cycle: "monthly" | "bimonthly" | "quarterly";
   budget_limit: string;
   split_count: string;
 };
@@ -63,6 +71,7 @@ const initialFormState: AccountFormState = {
   reference_number: "",
   nickname: "",
   property_label: "",
+  billing_cycle: "monthly",
   budget_limit: "",
   split_count: "1",
 };
@@ -71,38 +80,21 @@ function toCurrency(value: number | null | undefined) {
   if (value == null) {
     return "N/A";
   }
-
-  return new Intl.NumberFormat("en-PK", {
-    style: "currency",
-    currency: "PKR",
-    maximumFractionDigits: 0,
-  }).format(value);
+  return formatCurrencyPKR(value);
 }
 
 function getDueDateLabel(dueDate: string | null) {
   if (!dueDate) {
     return "No due date";
   }
-
-  return new Date(dueDate).toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
+  return formatDatePK(dueDate);
 }
 
 function getDateTimeLabel(value: string | null) {
   if (!value) {
     return "Not checked yet";
   }
-
-  return new Date(value).toLocaleString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  return formatDateTimePK(value);
 }
 
 function getBillSignature(account: UtilityAccount) {
@@ -140,20 +132,76 @@ export function UtilityAccounts() {
   const [refreshingId, setRefreshingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [markingBillId, setMarkingBillId] = useState<string | null>(null);
+  const [paymentDrafts, setPaymentDrafts] = useState<Record<string, { amount: string; paidAt: string }>>({});
   const [downloadingOriginalPdfBillId, setDownloadingOriginalPdfBillId] = useState<string | null>(null);
   const [downloadingSnapshotBillId, setDownloadingSnapshotBillId] = useState<string | null>(null);
   const [viewingAccountId, setViewingAccountId] = useState<string | null>(null);
+  const addAccountFormRef = useRef<HTMLDivElement | null>(null);
 
-  const [selectedCategory, setSelectedCategory] = useState("");
   const [selectedProvider, setSelectedProvider] = useState("");
+  const [pendingAccountId, setPendingAccountId] = useState<string | null>(null);
   const [form, setForm] = useState<AccountFormState>(initialFormState);
+
+  const markPaidMutation = useMutation<
+    { success: boolean },
+    unknown,
+    { billId: string; amount: string; paidAt: string },
+    { previousAccounts: UtilityAccount[] }
+  >({
+    mutationFn: async ({ billId, amount, paidAt }) => {
+      return markUtilityBillPaid(billId, {
+        paid_amount_pkr: amount ? Number(amount) : undefined,
+        paid_at: paidAt ? `${paidAt}T00:00:00Z` : undefined,
+      });
+    },
+    onMutate: ({ billId, amount, paidAt }) => {
+      const optimisticPaidAt = paidAt ? `${paidAt}T00:00:00Z` : new Date().toISOString();
+      const optimisticAmount = amount ? Number(amount) : null;
+
+      setMarkingBillId(billId);
+      setAccounts((prev) =>
+        prev.map((account) => {
+          if (!account.latest_bill || account.latest_bill.id !== billId) {
+            return account;
+          }
+          return {
+            ...account,
+            latest_bill: {
+              ...account.latest_bill,
+              bill_status: "paid",
+              paid_at: optimisticPaidAt,
+              paid_amount_pkr: optimisticAmount ?? account.latest_bill.payable_amount,
+            },
+          };
+        })
+      );
+      window.dispatchEvent(new CustomEvent("lifesync:outstanding-updated", { detail: { delta: -1 } }));
+      return { previousAccounts: accounts };
+    },
+    onError: (error, _variables, context) => {
+      if (context?.previousAccounts) {
+        setAccounts(context.previousAccounts);
+      }
+      window.dispatchEvent(new CustomEvent("lifesync:outstanding-updated", { detail: { delta: 1 } }));
+      const message = error instanceof ApiError ? error.message : "Failed to update bill";
+      toast.error(message);
+    },
+    onSuccess: async (_result, variables) => {
+      closeMarkPaidDraft(variables.billId);
+      toast.success("Bill marked as paid.");
+      await refreshAccountsAndAnalytics();
+    },
+    onSettled: () => {
+      setMarkingBillId(null);
+    },
+  });
 
   const seenBillsRef = useRef<Record<string, string>>({});
   const initializedBillMapRef = useRef(false);
 
-  const selectedCategoryData = selectedCategory ? taxonomy[selectedCategory] : undefined;
   const viewingAccount = useMemo(() => accounts.find((account) => account.id === viewingAccountId) || null, [accounts, viewingAccountId]);
   const viewingBill = viewingAccount?.latest_bill || null;
+  const pendingAccount = useMemo(() => accounts.find((account) => account.id === pendingAccountId) || null, [accounts, pendingAccountId]);
 
   const groupedAccounts = useMemo(() => {
     const grouped: Record<string, UtilityAccount[]> = {};
@@ -165,6 +213,11 @@ export function UtilityAccounts() {
     }
     return grouped;
   }, [accounts]);
+
+  const paidAccounts = useMemo(
+    () => accounts.filter((account) => account.latest_bill?.bill_status === "paid"),
+    [accounts]
+  );
 
   const categories = useMemo(() => {
     const known = categoryOrder.filter((category) => taxonomy[category] || groupedAccounts[category]?.length);
@@ -180,6 +233,16 @@ export function UtilityAccounts() {
 
     return [...known, ...remaining];
   }, [taxonomy, groupedAccounts]);
+
+  const providerOptions = useMemo(() => {
+    const flattened: Array<{ id: string; name: string; region: string; category: string }> = [];
+    for (const [categoryName, categoryData] of Object.entries(taxonomy)) {
+      for (const provider of categoryData.providers || []) {
+        flattened.push({ ...provider, category: categoryName });
+      }
+    }
+    return flattened.sort((a, b) => a.name.localeCompare(b.name));
+  }, [taxonomy]);
 
   const upcomingDueTotal = useMemo(() => {
     return (analytics?.upcoming_due || []).reduce((sum, due) => sum + (due.amount || 0), 0);
@@ -243,7 +306,7 @@ export function UtilityAccounts() {
         listUtilityAccounts(),
         getUtilityAnalytics(),
       ]);
-      const nextAccounts = accountsResponse || [];
+      const nextAccounts = accountsResponse.items || [];
       setTaxonomy(taxonomyResponse.taxonomy || {});
       setAccounts(nextAccounts);
       setAnalytics(analyticsResponse);
@@ -262,7 +325,7 @@ export function UtilityAccounts() {
 
     try {
       const [accountsResponse, analyticsResponse] = await Promise.all([listUtilityAccounts(), getUtilityAnalytics()]);
-      const nextAccounts = accountsResponse || [];
+      const nextAccounts = accountsResponse.items || [];
       setAccounts(nextAccounts);
       announceBillArrivals(nextAccounts, detectArrivals);
       setAnalytics(analyticsResponse);
@@ -280,8 +343,16 @@ export function UtilityAccounts() {
   }, []);
 
   useEffect(() => {
-    setSelectedProvider("");
-  }, [selectedCategory]);
+    setForm((prev) => {
+      if (!selectedProvider) {
+        return prev;
+      }
+      return {
+        ...prev,
+        billing_cycle: providerCycleDefaults[selectedProvider] || "monthly",
+      };
+    });
+  }, [selectedProvider]);
 
   useEffect(() => {
     const intervalId = window.setInterval(() => {
@@ -298,40 +369,92 @@ export function UtilityAccounts() {
   async function handleCreateAccount(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!selectedCategory || !selectedProvider) {
-      toast.error("Select a category and provider first.");
+    const provider = providerOptions.find((entry) => entry.id === selectedProvider);
+    if (!provider || !form.reference_number.trim()) {
+      toast.error("Select a provider and enter a reference number.");
       return;
     }
 
     try {
       setIsSubmitting(true);
       const payload = {
-        category: selectedCategory,
+        category: provider.category,
         provider_id: selectedProvider,
         reference_number: form.reference_number.trim(),
-        nickname: form.nickname.trim() || null,
-        property_label: form.property_label.trim() || null,
-        budget_limit: form.budget_limit ? Number(form.budget_limit) : null,
-        split_count: Number(form.split_count || 1),
+        nickname: null,
+        property_label: null,
+        billing_cycle: form.billing_cycle,
+        budget_limit: null,
+        split_count: 1,
       };
 
       const response = await createUtilityAccount(payload);
       if ("status" in response) {
-        toast.success(response.message || "Account saved. Bill will sync later.");
+        toast.success(response.message || "Step 1 complete. Account created.");
       } else {
-        toast.success("Utility account saved.");
+        toast.success("Step 1 complete. Account created.");
       }
 
-      setSelectedCategory("");
-      setSelectedProvider("");
-      setForm(initialFormState);
       await refreshAccountsAndAnalytics();
+      const created = accounts
+        .filter(
+          (account) =>
+            account.provider_id === provider.id &&
+            account.reference_number.trim() === form.reference_number.trim()
+        )
+        .sort((a, b) => b.id.localeCompare(a.id))[0];
+
+      if (created) {
+        setPendingAccountId(created.id);
+      } else {
+        const refreshed = await listUtilityAccounts();
+        const fallback = (refreshed.items || [])
+          .filter(
+            (account) =>
+              account.provider_id === provider.id &&
+              account.reference_number.trim() === form.reference_number.trim()
+          )
+          .sort((a, b) => b.id.localeCompare(a.id))[0];
+        setPendingAccountId(fallback?.id || null);
+      }
     } catch (error) {
       const message = error instanceof ApiError ? error.message : "Failed to save utility account";
       toast.error(message);
     } finally {
       setIsSubmitting(false);
     }
+  }
+
+  async function handleSaveStepTwoDetails(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!pendingAccountId) {
+      return;
+    }
+
+    try {
+      setIsSubmitting(true);
+      await updateUtilityAccount(pendingAccountId, {
+        nickname: form.nickname.trim() || null,
+        property_label: form.property_label.trim() || null,
+        billing_cycle: form.billing_cycle,
+        budget_limit: form.budget_limit ? Number(form.budget_limit) : null,
+        split_count: Number(form.split_count || 1),
+      });
+      toast.success("Step 2 saved. Account details updated.");
+      setPendingAccountId(null);
+      setSelectedProvider("");
+      setForm(initialFormState);
+      await refreshAccountsAndAnalytics();
+    } catch (error) {
+      const message = error instanceof ApiError ? error.message : "Failed to save account details";
+      toast.error(message);
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  function scrollToAddAccountForm() {
+    addAccountFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   async function handleFetchNow(accountId: string) {
@@ -361,10 +484,28 @@ export function UtilityAccounts() {
     try {
       setDeletingId(accountId);
       await deleteUtilityAccount(accountId);
-      toast.success("Account removed.");
+      setAccounts((prev) => prev.filter((account) => account.id !== accountId));
       if (viewingAccountId === accountId) {
         setViewingAccountId(null);
       }
+      toast.success("Account removed.", {
+        duration: 5000,
+        action: {
+          label: "Undo",
+          onClick: () => {
+            void (async () => {
+              try {
+                await restoreUtilityAccount(accountId);
+                toast.success("Account restored.");
+                await refreshAccountsAndAnalytics();
+              } catch (error) {
+                const message = error instanceof ApiError ? error.message : "Failed to restore account";
+                toast.error(message);
+              }
+            })();
+          },
+        },
+      });
       await refreshAccountsAndAnalytics();
     } catch (error) {
       const message = error instanceof ApiError ? error.message : "Failed to delete account";
@@ -374,18 +515,27 @@ export function UtilityAccounts() {
     }
   }
 
-  async function handleMarkBillPaid(billId: string) {
-    try {
-      setMarkingBillId(billId);
-      await markUtilityBillPaid(billId);
-      toast.success("Bill marked as paid.");
-      await refreshAccountsAndAnalytics();
-    } catch (error) {
-      const message = error instanceof ApiError ? error.message : "Failed to update bill";
-      toast.error(message);
-    } finally {
-      setMarkingBillId(null);
-    }
+  function openMarkPaidDraft(billId: string, defaultAmount: number | null) {
+    const today = new Date().toISOString().slice(0, 10);
+    setPaymentDrafts((prev) => ({
+      ...prev,
+      [billId]: {
+        amount: defaultAmount != null ? String(Math.round(defaultAmount)) : "",
+        paidAt: today,
+      },
+    }));
+  }
+
+  function closeMarkPaidDraft(billId: string) {
+    setPaymentDrafts((prev) => {
+      const next = { ...prev };
+      delete next[billId];
+      return next;
+    });
+  }
+
+  function handleMarkBillPaid(billId: string, amount: string, paidAt: string) {
+    markPaidMutation.mutate({ billId, amount, paidAt });
   }
 
   function handleOpenOriginalBill(account: UtilityAccount) {
@@ -499,125 +649,166 @@ export function UtilityAccounts() {
         </Card>
       </div>
 
-      <Card className="border-border/50 shadow-sm">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Plus className="w-4 h-4" /> Add Utility Account
-          </CardTitle>
-          <CardDescription>Choose a category and provider, then save your reference details.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form className="grid gap-4 md:grid-cols-2" onSubmit={handleCreateAccount}>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Category</label>
-              <select
-                className={selectClassName}
-                value={selectedCategory}
-                onChange={(event) => setSelectedCategory(event.target.value)}
-              >
-                <option value="">Select category</option>
-                {categories.map((category) => (
-                  <option key={category} value={category}>
-                    {taxonomy[category]?.label || category}
-                  </option>
-                ))}
-              </select>
-            </div>
+      <div ref={addAccountFormRef}>
+        <Card className="border-border/50 shadow-sm">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Plus className="w-4 h-4" /> Add Utility Account
+            </CardTitle>
+            <CardDescription>
+              Step 1: provider + reference creates account immediately. Step 2: expand inline for optional details.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form className="grid gap-4 md:grid-cols-2" onSubmit={handleCreateAccount}>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Provider (Step 1)</label>
+                <select
+                  className={selectClassName}
+                  value={selectedProvider}
+                  onChange={(event) => setSelectedProvider(event.target.value)}
+                >
+                  <option value="">Select provider</option>
+                  {providerOptions.map((provider) => (
+                    <option key={provider.id} value={provider.id}>
+                      {provider.name} ({provider.category})
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Provider</label>
-              <select
-                className={selectClassName}
-                value={selectedProvider}
-                onChange={(event) => setSelectedProvider(event.target.value)}
-                disabled={!selectedCategoryData}
-              >
-                <option value="">Select provider</option>
-                {(selectedCategoryData?.providers || []).map((provider) => (
-                  <option key={provider.id} value={provider.id}>
-                    {provider.name} ({provider.region})
-                  </option>
-                ))}
-              </select>
-            </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Reference Number (Step 1)</label>
+                <Input
+                  value={form.reference_number}
+                  onChange={(event) => setForm((prev) => ({ ...prev, reference_number: event.target.value }))}
+                  placeholder="As shown on your utility bill"
+                  required
+                />
+                {selectedProvider === "IESCO" ? (
+                  <p className="text-xs text-muted-foreground">Smart default: IESCO billing cycle is set to bi-monthly.</p>
+                ) : null}
+              </div>
 
-            <div className="space-y-2 md:col-span-2">
-              <label className="text-sm font-medium">Reference Number</label>
-              <Input
-                value={form.reference_number}
-                onChange={(event) => setForm((prev) => ({ ...prev, reference_number: event.target.value }))}
-                placeholder="As shown on your utility bill"
-                required
-              />
-            </div>
+              <div className="md:col-span-2 flex justify-end">
+                <Button type="submit" disabled={isSubmitting || !selectedProvider || !form.reference_number.trim()}>
+                  {isSubmitting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+                  Create account (Step 1)
+                </Button>
+              </div>
+            </form>
 
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Nickname</label>
-              <Input
-                value={form.nickname}
-                onChange={(event) => setForm((prev) => ({ ...prev, nickname: event.target.value }))}
-                placeholder="Home, Office, etc."
-              />
-            </div>
+            {pendingAccount ? (
+              <form className="mt-4 grid gap-4 md:grid-cols-2 rounded-lg border border-primary/30 bg-primary/5 p-4" onSubmit={handleSaveStepTwoDetails}>
+                <div className="md:col-span-2 text-sm text-muted-foreground">
+                  Step 2: Complete optional details for <span className="font-medium text-foreground">{pendingAccount.provider_name} ({pendingAccount.reference_number})</span>.
+                </div>
 
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Property Label</label>
-              <Input
-                value={form.property_label}
-                onChange={(event) => setForm((prev) => ({ ...prev, property_label: event.target.value }))}
-                placeholder="Apartment, Building, Unit"
-              />
-            </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Nickname</label>
+                  <Input
+                    value={form.nickname}
+                    onChange={(event) => setForm((prev) => ({ ...prev, nickname: event.target.value }))}
+                    placeholder="Home, Office, etc."
+                  />
+                </div>
 
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Budget Limit (PKR)</label>
-              <Input
-                type="number"
-                min={0}
-                value={form.budget_limit}
-                onChange={(event) => setForm((prev) => ({ ...prev, budget_limit: event.target.value }))}
-                placeholder="Optional"
-              />
-            </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Property Label</label>
+                  <Input
+                    value={form.property_label}
+                    onChange={(event) => setForm((prev) => ({ ...prev, property_label: event.target.value }))}
+                    placeholder="Apartment, Building, Unit"
+                  />
+                </div>
 
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Split Count</label>
-              <Input
-                type="number"
-                min={1}
-                max={20}
-                value={form.split_count}
-                onChange={(event) => setForm((prev) => ({ ...prev, split_count: event.target.value }))}
-              />
-            </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Billing Cycle</label>
+                  <select
+                    className={selectClassName}
+                    value={form.billing_cycle}
+                    onChange={(event) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        billing_cycle: event.target.value as "monthly" | "bimonthly" | "quarterly",
+                      }))
+                    }
+                  >
+                    <option value="monthly">Monthly</option>
+                    <option value="bimonthly">Bi-monthly</option>
+                    <option value="quarterly">Quarterly</option>
+                  </select>
+                </div>
 
-            <div className="md:col-span-2 flex justify-end">
-              <Button type="submit" disabled={isSubmitting || !selectedCategory || !selectedProvider}>
-                {isSubmitting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
-                Save Account
-              </Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Budget Limit (PKR)</label>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={form.budget_limit}
+                    onChange={(event) => setForm((prev) => ({ ...prev, budget_limit: event.target.value }))}
+                    placeholder="Optional"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Split Count</label>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={form.split_count}
+                    onChange={(event) => setForm((prev) => ({ ...prev, split_count: event.target.value }))}
+                  />
+                </div>
+
+                <div className="md:col-span-2 flex justify-end gap-2">
+                  <Button type="button" variant="ghost" onClick={() => setPendingAccountId(null)} disabled={isSubmitting}>
+                    Skip for now
+                  </Button>
+                  <Button type="submit" disabled={isSubmitting}>
+                    {isSubmitting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+                    Save details (Step 2)
+                  </Button>
+                </div>
+              </form>
+            ) : null}
+          </CardContent>
+        </Card>
+      </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {accounts.length === 0 ? (
           <Card className="border-border/50 shadow-sm md:col-span-2">
-            <CardContent className="p-6 text-sm text-muted-foreground">No utility accounts yet. Add your first account above.</CardContent>
+            <CardContent className="p-8">
+              <div className="flex flex-col items-center gap-3 text-center">
+                <div className="w-12 h-12 rounded-full bg-primary/10 text-primary flex items-center justify-center">
+                  <Zap className="w-5 h-5" />
+                </div>
+                <p className="text-sm font-medium">No utility accounts yet</p>
+                <p className="text-sm text-muted-foreground max-w-md">
+                  Add your first electricity, gas, water, or internet account to start bill tracking and reminders.
+                </p>
+                <Button type="button" onClick={scrollToAddAccountForm}>
+                  <Plus className="w-4 h-4 mr-2" /> Add utility account
+                </Button>
+              </div>
+            </CardContent>
           </Card>
         ) : (
           categories.flatMap((category) => {
             const categoryAccounts = groupedAccounts[category] || [];
-            if (categoryAccounts.length === 0) {
+            const unpaidCategoryAccounts = categoryAccounts.filter((account) => account.latest_bill?.bill_status !== "paid");
+            if (unpaidCategoryAccounts.length === 0) {
               return [];
             }
 
-            return categoryAccounts.map((account) => {
+            return unpaidCategoryAccounts.map((account) => {
               const categoryIconName = taxonomy[account.category]?.icon || "zap";
               const Icon = iconMap[categoryIconName] || Zap;
               const hasIssue = account.latest_bill?.bill_status === "overdue";
               const latestBill = account.latest_bill;
+              const paymentDraft = latestBill ? paymentDrafts[latestBill.id] : undefined;
 
               return (
                 <Card key={account.id} className="border-border/50 shadow-sm hover:shadow-md transition-shadow">
@@ -638,7 +829,11 @@ export function UtilityAccounts() {
                           <Zap className="w-3 h-3" /> New Bill
                         </Badge>
                       ) : null}
-                      {hasIssue ? (
+                      {latestBill?.bill_status === "paid" ? (
+                        <Badge variant="secondary" className="gap-1 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 border-none shrink-0 animate-in zoom-in-95 duration-300">
+                          <CheckCircle2 className="w-3 h-3" /> Paid
+                        </Badge>
+                      ) : hasIssue ? (
                         <Badge variant="destructive" className="gap-1 shrink-0">
                           <AlertCircle className="w-3 h-3" /> Overdue
                         </Badge>
@@ -672,13 +867,14 @@ export function UtilityAccounts() {
                       <div className="text-sm text-muted-foreground">
                         <span className="font-medium text-foreground">{account.category}</span>
                         {account.property_label ? ` • ${account.property_label}` : ""}
+                        {account.billing_cycle ? ` • ${account.billing_cycle}` : ""}
                       </div>
                       <div className="flex flex-wrap gap-2">
                         {latestBill && latestBill.bill_status !== "paid" ? (
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => handleMarkBillPaid(latestBill.id)}
+                            onClick={() => openMarkPaidDraft(latestBill.id, latestBill.payable_amount)}
                             disabled={markingBillId === latestBill.id}
                           >
                             {markingBillId === latestBill.id ? <Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" /> : null}
@@ -726,6 +922,60 @@ export function UtilityAccounts() {
                         </Button>
                       </div>
                     </div>
+
+                    {latestBill && paymentDraft ? (
+                      <div className="mt-3 rounded-lg border p-3 bg-background/70">
+                        <p className="text-xs font-medium text-muted-foreground mb-2">Confirm payment details</p>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <Input
+                            type="number"
+                            min={0}
+                            value={paymentDraft.amount}
+                            onChange={(event) =>
+                              setPaymentDrafts((prev) => ({
+                                ...prev,
+                                [latestBill.id]: {
+                                  ...prev[latestBill.id],
+                                  amount: event.target.value,
+                                },
+                              }))
+                            }
+                            placeholder="Paid amount (PKR)"
+                          />
+                          <Input
+                            type="date"
+                            value={paymentDraft.paidAt}
+                            onChange={(event) =>
+                              setPaymentDrafts((prev) => ({
+                                ...prev,
+                                [latestBill.id]: {
+                                  ...prev[latestBill.id],
+                                  paidAt: event.target.value,
+                                },
+                              }))
+                            }
+                          />
+                          <div className="flex gap-2">
+                            <Button
+                              size="sm"
+                              onClick={() => handleMarkBillPaid(latestBill.id, paymentDraft.amount, paymentDraft.paidAt)}
+                              disabled={markingBillId === latestBill.id}
+                            >
+                              {markingBillId === latestBill.id ? <Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" /> : null}
+                              Confirm
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => closeMarkPaidDraft(latestBill.id)}
+                              disabled={markingBillId === latestBill.id}
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                    ) : null}
                   </CardContent>
                 </Card>
               );
@@ -733,6 +983,29 @@ export function UtilityAccounts() {
           })
         )}
       </div>
+
+      {paidAccounts.length > 0 ? (
+        <Card className="border-border/50 shadow-sm">
+          <CardHeader>
+            <CardTitle>Paid This Month</CardTitle>
+            <CardDescription>Recently settled utility bills.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {paidAccounts.map((account) => (
+              <div key={account.id} className="rounded-lg border p-3 bg-secondary/20 flex items-center justify-between gap-3">
+                <div>
+                  <p className="font-medium">{account.nickname || account.provider_name}</p>
+                  <p className="text-xs text-muted-foreground">{account.latest_bill?.billing_month || "Current cycle"}</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-sm font-semibold text-emerald-700">{toCurrency(account.latest_bill?.paid_amount_pkr ?? account.latest_bill?.payable_amount)}</p>
+                  <p className="text-xs text-muted-foreground">Paid: {getDueDateLabel(account.latest_bill?.paid_at ?? null)}</p>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      ) : null}
 
       <Dialog
         open={Boolean(viewingAccount && viewingBill)}
@@ -742,7 +1015,7 @@ export function UtilityAccounts() {
           }
         }}
       >
-        <DialogContent className="sm:max-w-xl">
+        <DialogContent className="h-[100dvh] w-[100vw] max-w-none rounded-none overflow-y-auto sm:h-auto sm:max-w-xl sm:rounded-lg">
           <DialogHeader>
             <DialogTitle>Bill Details</DialogTitle>
             <DialogDescription>

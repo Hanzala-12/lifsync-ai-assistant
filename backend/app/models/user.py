@@ -11,13 +11,17 @@ from app.database import Base, TimestampMixin
 if TYPE_CHECKING:
     from app.models.document import Document
     from app.models.extracted_item import ExtractedItem
+    from app.models.extraction_correction import ExtractionCorrection
     from app.models.fuel_log import FuelLog
     from app.models.medication import Medication
     from app.models.medication_fill import MedicationFill
     from app.models.monthly_report import MonthlyReport
+    from app.models.notification import Notification
     from app.models.push_subscription import PushSubscription
     from app.models.reminder import Reminder
     from app.models.sent_reply import SentReply
+    from app.models.user_ai_context import UserAIContext
+    from app.models.user_known_sender import UserKnownSender
     from app.models.vehicle import Vehicle
 
 
@@ -34,10 +38,15 @@ class User(Base, TimestampMixin):
     outlook_access_token: Mapped[str | None] = mapped_column(Text, nullable=True)
     outlook_refresh_token: Mapped[str | None] = mapped_column(Text, nullable=True)
     outlook_connected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    anomaly_explanation: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     documents: Mapped[list["Document"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    ai_context: Mapped["UserAIContext | None"] = relationship(back_populates="user", uselist=False, cascade="all, delete-orphan")
+    known_senders: Mapped[list["UserKnownSender"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    extraction_corrections: Mapped[list["ExtractionCorrection"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     extracted_items: Mapped[list["ExtractedItem"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     reminders: Mapped[list["Reminder"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    notifications: Mapped[list["Notification"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     sent_replies: Mapped[list["SentReply"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     monthly_reports: Mapped[list["MonthlyReport"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     push_subscriptions: Mapped[list["PushSubscription"]] = relationship(back_populates="user", cascade="all, delete-orphan")

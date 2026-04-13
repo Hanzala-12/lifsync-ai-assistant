@@ -1,6 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { formatDistanceToNow } from "date-fns";
 import { Search as SearchIcon, FileText, Package, Zap, BellRing } from "lucide-react";
 import { toast } from "sonner";
 
@@ -9,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ApiError } from "@/lib/api";
+import { formatDatePK, formatDateTimePK } from "@/lib/format";
 import { globalSearch, SearchResult } from "@/lib/services";
 
 export function Search() {
@@ -131,7 +131,7 @@ export function Search() {
                     </div>
                     <div className="flex items-center gap-4 shrink-0">
                       <Badge variant="outline" className="hidden sm:inline-flex uppercase">Document</Badge>
-                      <span className="text-xs text-muted-foreground">{formatDistanceToNow(new Date(doc.created_at), { addSuffix: true })}</span>
+                      <span className="text-xs text-muted-foreground">{formatDatePK(doc.created_at)}</span>
                     </div>
                   </CardContent>
                 </Card>
@@ -170,7 +170,7 @@ export function Search() {
                       </div>
                       <div className="min-w-0">
                         <h4 className="font-semibold truncate">{reminder.item_title || "Reminder"}</h4>
-                        <p className="text-xs text-muted-foreground mt-0.5 truncate">{new Date(reminder.snoozed_until || reminder.remind_at).toLocaleString()}</p>
+                        <p className="text-xs text-muted-foreground mt-0.5 truncate">{formatDateTimePK(reminder.snoozed_until || reminder.remind_at)}</p>
                       </div>
                     </div>
                     <div className="flex items-center gap-4 shrink-0">

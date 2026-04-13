@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { formatCurrencyPKR, formatDatePK } from "@/lib/format";
 import { MonthlySpendChart } from "@/src/components/charts/MonthlySpendChart";
 import {
   useCreateMedication,
@@ -16,6 +17,7 @@ import {
   useMedicationChart,
   useMedications,
   useMedicationSummary,
+  useUpdateMedication,
 } from "@/hooks/useMedications";
 import { ApiError } from "@/lib/api";
 
@@ -34,14 +36,7 @@ const FREQUENCY_OPTIONS = [
 ];
 
 function formatPKR(value: number | null | undefined) {
-  if (value == null) {
-    return "PKR 0";
-  }
-  return new Intl.NumberFormat("en-PK", {
-    style: "currency",
-    currency: "PKR",
-    maximumFractionDigits: 0,
-  }).format(value);
+  return formatCurrencyPKR(value);
 }
 
 function getRefillStatusBadge(status: string) {
@@ -70,8 +65,24 @@ function refillHint(daysUntil: number | null, status: string) {
   return `Refill in ${daysUntil} day(s)`;
 }
 
+function getMedicationSmartDefaults(name: string) {
+  const normalized = name.toLowerCase();
+  if (normalized.includes("insulin")) {
+    return { frequency: "twice_daily", quantityPerFill: "14", daysSupply: "14" };
+  }
+  if (normalized.includes("antibiotic")) {
+    return { frequency: "twice_daily", quantityPerFill: "14", daysSupply: "7" };
+  }
+  if (normalized.includes("vitamin")) {
+    return { frequency: "once_daily", quantityPerFill: "30", daysSupply: "30" };
+  }
+  return { frequency: "once_daily", quantityPerFill: "30", daysSupply: "30" };
+}
+
 export function MedicationPage() {
   const [addModalOpen, setAddModalOpen] = useState(false);
+  const [addStep, setAddStep] = useState<1 | 2>(1);
+  const [newMedicationId, setNewMedicationId] = useState<string | null>(null);
   const [fillModalOpen, setFillModalOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [selectedMedicationId, setSelectedMedicationId] = useState<string | null>(null);
@@ -104,6 +115,7 @@ export function MedicationPage() {
   const fillsQuery = useFills(selectedMedicationId, fillsPage, 20);
 
   const createMedicationMutation = useCreateMedication();
+  const updateMedicationMutation = useUpdateMedication();
   const logFillMutation = useLogFill();
 
   const nextRefillPreview = useMemo(() => {
@@ -114,11 +126,16 @@ export function MedicationPage() {
     }
     const base = new Date(`${dateValue}T00:00:00`);
     base.setDate(base.getDate() + Math.max(0, daysSupply - 3));
-    return base.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+    return formatDatePK(base);
   }, [fillForm.days_supply, fillForm.fill_date]);
 
   async function reloadAll() {
     await Promise.all([medicationsQuery.reload(), summaryQuery.reload(), chartQuery.reload()]);
+  }
+
+  function openAddMedicationModal() {
+    resetAddFlow();
+    setAddModalOpen(true);
   }
 
   function openLogRefillModal(medicationId: string) {
@@ -144,27 +161,44 @@ export function MedicationPage() {
     setHistoryOpen(true);
   }
 
-  async function handleCreateMedication(event: FormEvent<HTMLFormElement>) {
+  function resetAddFlow() {
+    setAddStep(1);
+    setNewMedicationId(null);
+    setMedForm({
+      name: "",
+      dosage: "",
+      frequency: "once_daily",
+      quantity_per_fill: "30",
+      days_supply: "30",
+      cost_per_fill_pkr: "",
+      pharmacy_name: "",
+      notes: "",
+    });
+  }
+
+  async function handleCreateMedicationStepOne(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     try {
-      await createMedicationMutation.mutate({
+      const defaults = getMedicationSmartDefaults(medForm.name);
+      const created = await createMedicationMutation.mutate({
         name: medForm.name,
         dosage: medForm.dosage,
-        frequency: medForm.frequency,
-        quantity_per_fill: Number(medForm.quantity_per_fill),
-        days_supply: Number(medForm.days_supply),
-        cost_per_fill_pkr: medForm.cost_per_fill_pkr ? Number(medForm.cost_per_fill_pkr) : null,
-        pharmacy_name: medForm.pharmacy_name || null,
-        notes: medForm.notes || null,
+        frequency: defaults.frequency,
+        quantity_per_fill: Number(defaults.quantityPerFill),
+        days_supply: Number(defaults.daysSupply),
+        cost_per_fill_pkr: null,
+        pharmacy_name: null,
+        notes: null,
       });
-      toast.success("Medication added.");
-      setAddModalOpen(false);
+      toast.success("Step 1 complete. Medication created.");
+      setNewMedicationId(created.id);
+      setAddStep(2);
       setMedForm({
-        name: "",
-        dosage: "",
-        frequency: "once_daily",
-        quantity_per_fill: "30",
-        days_supply: "30",
+        name: created.name,
+        dosage: created.dosage,
+        frequency: defaults.frequency,
+        quantity_per_fill: defaults.quantityPerFill,
+        days_supply: defaults.daysSupply,
         cost_per_fill_pkr: "",
         pharmacy_name: "",
         notes: "",
@@ -172,6 +206,31 @@ export function MedicationPage() {
       await reloadAll();
     } catch (error) {
       const message = error instanceof ApiError ? error.message : "Failed to add medication";
+      toast.error(message);
+    }
+  }
+
+  async function handleSaveMedicationStepTwo(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!newMedicationId) {
+      return;
+    }
+
+    try {
+      await updateMedicationMutation.mutate(newMedicationId, {
+        frequency: medForm.frequency,
+        quantity_per_fill: Number(medForm.quantity_per_fill),
+        days_supply: Number(medForm.days_supply),
+        cost_per_fill_pkr: medForm.cost_per_fill_pkr ? Number(medForm.cost_per_fill_pkr) : null,
+        pharmacy_name: medForm.pharmacy_name || null,
+        notes: medForm.notes || null,
+      });
+      toast.success("Step 2 saved. Medication details updated.");
+      setAddModalOpen(false);
+      resetAddFlow();
+      await reloadAll();
+    } catch (error) {
+      const message = error instanceof ApiError ? error.message : "Failed to save medication details";
       toast.error(message);
     }
   }
@@ -212,7 +271,7 @@ export function MedicationPage() {
           <h1 className="text-3xl font-bold tracking-tight">Medication Tracker</h1>
           <p className="text-muted-foreground mt-1">Track prescriptions, refill schedules, and monthly medication costs.</p>
         </div>
-        <Button onClick={() => setAddModalOpen(true)}>
+        <Button onClick={openAddMedicationModal}>
           <Plus className="w-4 h-4 mr-2" /> Add medication
         </Button>
       </div>
@@ -258,8 +317,21 @@ export function MedicationPage() {
         {medicationsQuery.isLoading ? (
           <p className="text-sm text-muted-foreground">Loading medications...</p>
         ) : medicationsQuery.data.length === 0 ? (
-          <Card className="border-border/50 shadow-sm">
-            <CardContent className="pt-6 text-sm text-muted-foreground">No medications yet. Add your first medication to start tracking.</CardContent>
+          <Card className="border-dashed border-2 border-primary/30 bg-primary/5 shadow-sm">
+            <CardContent className="pt-8 pb-8">
+              <div className="flex flex-col items-center gap-3 text-center">
+                <div className="w-12 h-12 rounded-full bg-primary/10 text-primary flex items-center justify-center">
+                  <Pill className="w-5 h-5" />
+                </div>
+                <p className="text-base font-semibold">No medications yet</p>
+                <p className="text-sm text-muted-foreground max-w-md">
+                  Add your first medication to track refill timing and monthly pharmacy spend.
+                </p>
+                <Button type="button" onClick={openAddMedicationModal}>
+                  <Plus className="w-4 h-4 mr-2" /> Add first medication
+                </Button>
+              </div>
+            </CardContent>
           </Card>
         ) : (
           medicationsQuery.data.map((medication) => (
@@ -308,60 +380,85 @@ export function MedicationPage() {
         </CardContent>
       </Card>
 
-      <Dialog open={addModalOpen} onOpenChange={setAddModalOpen}>
-        <DialogContent className="sm:max-w-md">
+      <Dialog
+        open={addModalOpen}
+        onOpenChange={(open) => {
+          setAddModalOpen(open);
+          if (!open) {
+            resetAddFlow();
+          }
+        }}
+      >
+        <DialogContent className="h-[100dvh] w-[100vw] max-w-none rounded-none overflow-y-auto sm:h-auto sm:max-w-md sm:rounded-lg">
           <DialogHeader>
             <DialogTitle>Add medication</DialogTitle>
-            <DialogDescription>Save your prescription details to track refills and costs.</DialogDescription>
+            <DialogDescription>
+              {addStep === 1
+                ? "Step 1: enter 2 fields to create immediately."
+                : "Step 2: expand and save optional details."}
+            </DialogDescription>
           </DialogHeader>
-          <form className="space-y-3" onSubmit={handleCreateMedication}>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Medication name</label>
-              <Input value={medForm.name} onChange={(event) => setMedForm((prev) => ({ ...prev, name: event.target.value }))} required />
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Dosage</label>
-              <Input value={medForm.dosage} onChange={(event) => setMedForm((prev) => ({ ...prev, dosage: event.target.value }))} required />
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Frequency</label>
-              <select className={selectClassName} value={medForm.frequency} onChange={(event) => setMedForm((prev) => ({ ...prev, frequency: event.target.value }))}>
-                {FREQUENCY_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>{option.label}</option>
-                ))}
-              </select>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
+          {addStep === 1 ? (
+            <form className="space-y-3" onSubmit={handleCreateMedicationStepOne}>
               <div className="space-y-2">
-                <label className="text-sm font-medium">Quantity per fill</label>
-                <Input type="number" min="1" value={medForm.quantity_per_fill} onChange={(event) => setMedForm((prev) => ({ ...prev, quantity_per_fill: event.target.value }))} required />
+                <label className="text-sm font-medium">Medication name (Step 1)</label>
+                <Input value={medForm.name} onChange={(event) => setMedForm((prev) => ({ ...prev, name: event.target.value }))} required />
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium">Days supply</label>
-                <Input type="number" min="1" value={medForm.days_supply} onChange={(event) => setMedForm((prev) => ({ ...prev, days_supply: event.target.value }))} required />
+                <label className="text-sm font-medium">Dosage (Step 1)</label>
+                <Input value={medForm.dosage} onChange={(event) => setMedForm((prev) => ({ ...prev, dosage: event.target.value }))} required />
               </div>
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Estimated cost (optional)</label>
-              <Input type="number" min="0" step="0.01" value={medForm.cost_per_fill_pkr} onChange={(event) => setMedForm((prev) => ({ ...prev, cost_per_fill_pkr: event.target.value }))} />
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Pharmacy (optional)</label>
-              <Input value={medForm.pharmacy_name} onChange={(event) => setMedForm((prev) => ({ ...prev, pharmacy_name: event.target.value }))} />
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Notes (optional)</label>
-              <textarea className="min-h-[80px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={medForm.notes} onChange={(event) => setMedForm((prev) => ({ ...prev, notes: event.target.value }))} />
-            </div>
-            <DialogFooter>
-              <Button type="submit" disabled={createMedicationMutation.isLoading}>Save medication</Button>
-            </DialogFooter>
-          </form>
+              <DialogFooter>
+                <Button type="submit" disabled={createMedicationMutation.isLoading}>
+                  Create medication (Step 1)
+                </Button>
+              </DialogFooter>
+            </form>
+          ) : (
+            <form className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-3" onSubmit={handleSaveMedicationStepTwo}>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Frequency</label>
+                <select className={selectClassName} value={medForm.frequency} onChange={(event) => setMedForm((prev) => ({ ...prev, frequency: event.target.value }))}>
+                  {FREQUENCY_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>{option.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Quantity per fill</label>
+                  <Input type="number" min="1" value={medForm.quantity_per_fill} onChange={(event) => setMedForm((prev) => ({ ...prev, quantity_per_fill: event.target.value }))} required />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Days supply</label>
+                  <Input type="number" min="1" value={medForm.days_supply} onChange={(event) => setMedForm((prev) => ({ ...prev, days_supply: event.target.value }))} required />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Estimated cost (optional)</label>
+                <Input type="number" min="0" step="0.01" value={medForm.cost_per_fill_pkr} onChange={(event) => setMedForm((prev) => ({ ...prev, cost_per_fill_pkr: event.target.value }))} />
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Pharmacy (optional)</label>
+                <Input value={medForm.pharmacy_name} onChange={(event) => setMedForm((prev) => ({ ...prev, pharmacy_name: event.target.value }))} />
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Notes (optional)</label>
+                <textarea className="min-h-[80px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={medForm.notes} onChange={(event) => setMedForm((prev) => ({ ...prev, notes: event.target.value }))} />
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="ghost" onClick={() => { setAddModalOpen(false); resetAddFlow(); }}>
+                  Finish with defaults
+                </Button>
+                <Button type="submit" disabled={updateMedicationMutation.isLoading}>Save details (Step 2)</Button>
+              </DialogFooter>
+            </form>
+          )}
         </DialogContent>
       </Dialog>
 
       <Dialog open={fillModalOpen} onOpenChange={setFillModalOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="h-[100dvh] w-[100vw] max-w-none rounded-none overflow-y-auto sm:h-auto sm:max-w-md sm:rounded-lg">
           <DialogHeader>
             <DialogTitle>Log refill</DialogTitle>
             <DialogDescription>
@@ -419,32 +516,51 @@ export function MedicationPage() {
             ) : fillsQuery.data.length === 0 ? (
               <p className="text-sm text-muted-foreground">No refill history yet.</p>
             ) : (
-              <div className="overflow-x-auto rounded-lg border">
-                <table className="w-full text-sm">
-                  <thead className="bg-secondary/40 text-left">
-                    <tr>
-                      <th className="px-4 py-3 font-medium">Date</th>
-                      <th className="px-4 py-3 font-medium">Qty</th>
-                      <th className="px-4 py-3 font-medium">Days</th>
-                      <th className="px-4 py-3 font-medium">Cost</th>
-                      <th className="px-4 py-3 font-medium">Pharmacy</th>
-                      <th className="px-4 py-3 font-medium">Next refill</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {fillsQuery.data.map((fill) => (
-                      <tr key={fill.id} className="border-t hover:bg-secondary/20">
-                        <td className="px-4 py-3">{fill.fill_date}</td>
-                        <td className="px-4 py-3">{fill.quantity}</td>
-                        <td className="px-4 py-3">{fill.days_supply}</td>
-                        <td className="px-4 py-3">{formatPKR(fill.cost_pkr)}</td>
-                        <td className="px-4 py-3">{fill.pharmacy_name || "-"}</td>
-                        <td className="px-4 py-3">{fill.next_refill_date}</td>
+              <>
+                <div className="space-y-2 md:hidden">
+                  {fillsQuery.data.map((fill) => (
+                    <div key={fill.id} className="rounded-lg border p-3 bg-secondary/10 space-y-2 text-sm">
+                      <div className="flex items-center justify-between">
+                        <span className="font-medium">{formatDatePK(fill.fill_date)}</span>
+                        <span className="text-xs text-muted-foreground">{formatPKR(fill.cost_pkr)}</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
+                        <span>Qty: {fill.quantity}</span>
+                        <span>Days: {fill.days_supply}</span>
+                        <span>Pharmacy: {fill.pharmacy_name || "-"}</span>
+                        <span>Next: {formatDatePK(fill.next_refill_date)}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="hidden md:block overflow-x-auto rounded-lg border">
+                  <table className="w-full text-sm">
+                    <thead className="bg-secondary/40 text-left">
+                      <tr>
+                        <th className="px-4 py-3 font-medium">Date</th>
+                        <th className="px-4 py-3 font-medium">Qty</th>
+                        <th className="px-4 py-3 font-medium">Days</th>
+                        <th className="px-4 py-3 font-medium">Cost</th>
+                        <th className="px-4 py-3 font-medium">Pharmacy</th>
+                        <th className="px-4 py-3 font-medium">Next refill</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {fillsQuery.data.map((fill) => (
+                        <tr key={fill.id} className="border-t hover:bg-secondary/20">
+                          <td className="px-4 py-3">{formatDatePK(fill.fill_date)}</td>
+                          <td className="px-4 py-3">{fill.quantity}</td>
+                          <td className="px-4 py-3">{fill.days_supply}</td>
+                          <td className="px-4 py-3">{formatPKR(fill.cost_pkr)}</td>
+                          <td className="px-4 py-3">{fill.pharmacy_name || "-"}</td>
+                          <td className="px-4 py-3">{formatDatePK(fill.next_refill_date)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
           <SheetFooter className="border-t">

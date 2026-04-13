@@ -1,5 +1,5 @@
 import { useState, useCallback, type ChangeEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { UploadCloud, File, X, CheckCircle2, MessageSquareText, Type } from "lucide-react";
 import { useDropzone } from "react-dropzone";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,9 +8,33 @@ import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { toast } from "sonner";
 import { ApiError } from "@/lib/api";
-import { submitTextDocument, uploadDocument, uploadWhatsApp } from "@/lib/services";
+import {
+  type ExtractionProgressEvent,
+  streamTextDocument,
+  streamUploadDocument,
+  streamWhatsAppUpload,
+} from "@/lib/services";
 
 type UploadMode = "file" | "text" | "whatsapp";
+
+const STAGE_ORDER = ["upload", "ocr", "classify", "ai_analysis", "review"] as const;
+type UploadStage = (typeof STAGE_ORDER)[number];
+
+const STAGE_LABELS: Record<UploadStage, string> = {
+  upload: "Upload",
+  ocr: "OCR",
+  classify: "Classify",
+  ai_analysis: "AI Analysis",
+  review: "Review",
+};
+
+const STAGE_PROGRESS: Record<UploadStage, number> = {
+  upload: 15,
+  ocr: 35,
+  classify: 55,
+  ai_analysis: 80,
+  review: 95,
+};
 
 export function Upload() {
   const navigate = useNavigate();
@@ -20,6 +44,116 @@ export function Upload() {
   const [whatsAppFile, setWhatsAppFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [stageMessage, setStageMessage] = useState("");
+  const [activeStage, setActiveStage] = useState<UploadStage | null>(null);
+  const [completedStages, setCompletedStages] = useState<UploadStage[]>([]);
+  const [reviewSummary, setReviewSummary] = useState("");
+  const [duplicateDocumentId, setDuplicateDocumentId] = useState<string | null>(null);
+
+  function getStructuredErrorPayload(error: unknown): {
+    code?: string;
+    message?: string;
+    action?: string;
+    action_url?: string;
+    recoverable?: boolean;
+    existing_document_id?: string;
+  } | null {
+    if (!(error instanceof ApiError) || !error.details || typeof error.details !== "object") {
+      return null;
+    }
+
+    const raw = error.details as { detail?: unknown } & Record<string, unknown>;
+    const detail = raw.detail;
+    const source = typeof detail === "object" && detail !== null
+      ? (detail as Record<string, unknown>)
+      : raw;
+
+    return {
+      code: typeof source.code === "string" ? source.code : undefined,
+      message: typeof source.message === "string" ? source.message : undefined,
+      action: typeof source.action === "string" ? source.action : undefined,
+      action_url: typeof source.action_url === "string" ? source.action_url : undefined,
+      recoverable: typeof source.recoverable === "boolean" ? source.recoverable : undefined,
+      existing_document_id: typeof source.existing_document_id === "string" ? source.existing_document_id : undefined,
+    };
+  }
+
+  function showActionableError(error: unknown, fallbackMessage: string, retry?: () => void) {
+    const structured = getStructuredErrorPayload(error);
+    const message = structured?.message || (error instanceof ApiError ? error.message : fallbackMessage);
+
+    if (structured?.action && structured?.action_url) {
+      toast.error(message, {
+        action: {
+          label: structured.action,
+          onClick: () => navigate(structured.action_url || "/upload"),
+        },
+      });
+      return;
+    }
+
+    if (structured?.action && retry) {
+      toast.error(message, {
+        action: {
+          label: structured.action,
+          onClick: retry,
+        },
+      });
+      return;
+    }
+
+    toast.error(message);
+  }
+
+  function getDuplicateDocumentId(error: unknown): string | null {
+    const structured = getStructuredErrorPayload(error);
+    if (structured?.existing_document_id) {
+      return structured.existing_document_id;
+    }
+
+    if (!(error instanceof ApiError) || error.status !== 409 || !error.details || typeof error.details !== "object") {
+      return null;
+    }
+
+    const payload = error.details as { detail?: { existing_document_id?: string }; existing_document_id?: string };
+    if (payload.detail && typeof payload.detail === "object" && typeof payload.detail.existing_document_id === "string") {
+      return payload.detail.existing_document_id;
+    }
+
+    if (typeof payload.existing_document_id === "string") {
+      return payload.existing_document_id;
+    }
+
+    return null;
+  }
+
+  function resetPipelineTimeline() {
+    setActiveStage(null);
+    setCompletedStages([]);
+    setReviewSummary("");
+  }
+
+  function applyProgressEvent(event: ExtractionProgressEvent, fileIndex: number, totalFiles: number) {
+    const stage = event.stage;
+    if (!STAGE_ORDER.includes(stage)) {
+      return;
+    }
+
+    const stageIndex = STAGE_ORDER.indexOf(stage);
+    const doneStages = STAGE_ORDER.slice(0, stageIndex);
+
+    setActiveStage(stage);
+    setCompletedStages((prev) => Array.from(new Set([...prev, ...doneStages])));
+    setStageMessage(event.message || STAGE_LABELS[stage]);
+
+    const perFileProgress = STAGE_PROGRESS[stage] / Math.max(1, totalFiles);
+    const baseProgress = (fileIndex / Math.max(1, totalFiles)) * 100;
+    setProgress(Math.min(99, Math.round(baseProgress + perFileProgress)));
+
+    if (stage === "review" && typeof event.requires_confirmation_count === "number") {
+      setReviewSummary(`${event.requires_confirmation_count} item(s) placed in review state.`);
+    }
+  }
 
   const onDrop = useCallback((acceptedFiles: File[]) => {
     setFiles((prev) => [...prev, ...acceptedFiles]);
@@ -38,14 +172,30 @@ export function Upload() {
     }
 
     try {
+      setDuplicateDocumentId(null);
       setUploading(true);
-      setProgress(10);
+      setProgress(0);
+      resetPipelineTimeline();
+      setStageMessage("Uploading files...");
 
-      // Backend processes one upload per request.
       let lastDocumentId = "";
       for (const [index, file] of files.entries()) {
-        const result = await uploadDocument(file);
+        if (files.length > 1) {
+          resetPipelineTimeline();
+          setStageMessage(`Processing file ${index + 1} of ${files.length}...`);
+        }
+
+        const result = await streamUploadDocument(file, (event) =>
+          applyProgressEvent(event, index, files.length),
+        );
+
         lastDocumentId = result.document_id;
+
+        setCompletedStages([...STAGE_ORDER]);
+        setActiveStage("review");
+        if (typeof result.requires_confirmation_count === "number") {
+          setReviewSummary(`${result.requires_confirmation_count} item(s) placed in review state.`);
+        }
         setProgress(Math.round(((index + 1) / files.length) * 100));
       }
 
@@ -55,10 +205,23 @@ export function Upload() {
         navigate(`/documents/${lastDocumentId}`);
       }
     } catch (error) {
-      const message = error instanceof ApiError ? error.message : "Upload failed";
-      toast.error(message);
+      const duplicateId = getDuplicateDocumentId(error);
+      if (duplicateId) {
+        setDuplicateDocumentId(duplicateId);
+        toast.error("Already uploaded. Open the existing document instead.", {
+          action: {
+            label: "Open existing",
+            onClick: () => navigate(`/documents/${duplicateId}`),
+          },
+        });
+        return;
+      }
+      showActionableError(error, "Upload failed", () => {
+        void handleFileUpload();
+      });
     } finally {
       setUploading(false);
+      setStageMessage("");
     }
   }
 
@@ -68,19 +231,31 @@ export function Upload() {
       return;
     }
     try {
+      setDuplicateDocumentId(null);
       setUploading(true);
-      setProgress(40);
-      const result = await submitTextDocument("Pasted Text", rawText.trim());
+      setProgress(0);
+      resetPipelineTimeline();
+      setStageMessage("Processing text with AI...");
+      const result = await streamTextDocument("Pasted Text", rawText.trim(), (event) =>
+        applyProgressEvent(event, 0, 1),
+      );
       setProgress(100);
+      setCompletedStages([...STAGE_ORDER]);
+      setActiveStage("review");
+      if (typeof result.requires_confirmation_count === "number") {
+        setReviewSummary(`${result.requires_confirmation_count} item(s) placed in review state.`);
+      }
       toast.success(`Text processed. Extracted ${result.items_extracted} items.`);
       setRawText("");
       navigate(`/documents/${result.document_id}`);
     } catch (error) {
-      const message = error instanceof ApiError ? error.message : "Text processing failed";
-      toast.error(message);
+      showActionableError(error, "Text processing failed", () => {
+        void handleTextUpload();
+      });
     } finally {
       setUploading(false);
       setProgress(0);
+      setStageMessage("");
     }
   }
 
@@ -90,19 +265,42 @@ export function Upload() {
       return;
     }
     try {
+      setDuplicateDocumentId(null);
       setUploading(true);
-      setProgress(40);
-      const result = await uploadWhatsApp(whatsAppFile);
+      setProgress(0);
+      resetPipelineTimeline();
+      setStageMessage("Parsing chat and running AI extraction...");
+      const result = await streamWhatsAppUpload(whatsAppFile, (event) =>
+        applyProgressEvent(event, 0, 1),
+      );
       setProgress(100);
+      setCompletedStages([...STAGE_ORDER]);
+      setActiveStage("review");
+      if (typeof result.requires_confirmation_count === "number") {
+        setReviewSummary(`${result.requires_confirmation_count} item(s) placed in review state.`);
+      }
       toast.success(`Parsed ${result.messages_parsed} messages.`);
       setWhatsAppFile(null);
       navigate(`/documents/${result.document_id}`);
     } catch (error) {
-      const message = error instanceof ApiError ? error.message : "WhatsApp upload failed";
-      toast.error(message);
+      const duplicateId = getDuplicateDocumentId(error);
+      if (duplicateId) {
+        setDuplicateDocumentId(duplicateId);
+        toast.error("Already uploaded. Open the existing document instead.", {
+          action: {
+            label: "Open existing",
+            onClick: () => navigate(`/documents/${duplicateId}`),
+          },
+        });
+        return;
+      }
+      showActionableError(error, "WhatsApp upload failed", () => {
+        void handleWhatsAppUpload();
+      });
     } finally {
       setUploading(false);
       setProgress(0);
+      setStageMessage("");
     }
   }
 
@@ -196,6 +394,17 @@ export function Upload() {
         </Card>
       ) : null}
 
+      {duplicateDocumentId ? (
+        <Card className="border-amber-500/40 bg-amber-500/10">
+          <CardContent className="pt-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <p className="text-sm text-amber-800">This file already exists in your account.</p>
+            <Button asChild variant="secondary">
+              <Link to={`/documents/${duplicateDocumentId}`}>Open existing document</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      ) : null}
+
       {(mode !== "file" || files.length > 0) && (
         <Card className="border-border/50 shadow-sm">
           <CardHeader className="pb-3">
@@ -230,18 +439,59 @@ export function Upload() {
               </div>
             ) : null}
 
-            {uploading && (
+            {(uploading || activeStage || completedStages.length > 0) && (
               <div className="space-y-2 pt-2">
                 <div className="flex justify-between text-sm">
-                  <span className="font-medium">Uploading...</span>
+                  <span className="font-medium">{stageMessage || "Uploading..."}</span>
                   <span className="text-muted-foreground">{progress}%</span>
                 </div>
                 <Progress value={progress} className="h-2" />
+                <div className="rounded-lg border bg-background p-3">
+                  <p className="text-xs font-medium text-muted-foreground">Pipeline</p>
+                  <div className="mt-2 space-y-1.5">
+                    {STAGE_ORDER.map((stage) => {
+                      const isDone = completedStages.includes(stage);
+                      const isActive = activeStage === stage;
+                      const dotClass = isDone
+                        ? "bg-emerald-500"
+                        : isActive
+                          ? "bg-primary"
+                          : "bg-muted";
+
+                      return (
+                        <div key={stage} className="flex items-center justify-between text-xs">
+                          <div className="flex items-center gap-2">
+                            <span className={`inline-block h-2.5 w-2.5 rounded-full ${dotClass}`} />
+                            <span className={isDone ? "text-emerald-700" : isActive ? "text-foreground font-medium" : "text-muted-foreground"}>
+                              {STAGE_LABELS[stage]}
+                            </span>
+                          </div>
+                          {isDone ? <span className="text-emerald-700">Done</span> : isActive ? <span>In progress</span> : <span className="text-muted-foreground">Pending</span>}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {reviewSummary ? <p className="mt-2 text-xs text-muted-foreground">{reviewSummary}</p> : null}
+                </div>
               </div>
             )}
 
             <div className="pt-4 flex justify-end gap-3 border-t">
-              <Button variant="outline" onClick={() => { setFiles([]); setRawText(""); setWhatsAppFile(null); }} disabled={uploading}>Clear</Button>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setFiles([]);
+                  setRawText("");
+                  setWhatsAppFile(null);
+                  setDuplicateDocumentId(null);
+                  setProgress(0);
+                  setStageMessage("");
+                  resetPipelineTimeline();
+                }}
+                disabled={uploading}
+              >
+                Clear
+              </Button>
               <Button onClick={currentAction} disabled={uploading || progress === 100}>
                 {uploading ? "Processing..." : mode === "file" ? "Upload Files" : mode === "text" ? "Process Text" : "Upload Chat"}
               </Button>

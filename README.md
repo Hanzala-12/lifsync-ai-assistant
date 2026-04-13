@@ -10,44 +10,54 @@ This repository is designed as a portfolio-grade project that demonstrates produ
 - Multi-source ingestion: file upload, Gmail, Outlook, and WhatsApp exports.
 - AI-assisted extraction of actionable items from unstructured text.
 - Unified dashboard for urgency, overdue work, and module-level summaries.
+- Demo mode, in-app notifications, and streaming progress feedback for AI workflows.
 - Utility Bill Tracker with provider support, due-date intelligence, and scheduled checks.
 - Fuel Log module with vehicle management, spend trends, anomaly detection, and efficiency insights.
 - Medication Tracker with refill lifecycle management, due/overdue status, and automated reminder dispatch.
 - Scheduled background jobs for reminders, utility checks, medication reminders, grocery sync, and monthly reporting.
 
-## What Was Recently Implemented
+## April 2026 Release Update
 
-### Fuel Log Module
+### AI extraction reliability and safety
 
-- Backend data model for vehicles and fuel logs.
-- Full API surface for vehicle CRUD, fuel logging, monthly spend charting, and efficiency trend analytics.
-- Monthly anomaly detection in spend patterns.
-- Frontend route and page at `/fuel` with:
-	- summary cards,
-	- anomaly banner,
-	- vehicle-aware charts,
-	- fuel log history,
-	- add-vehicle and add-log flows.
+- Strict extraction output schemas and validation-first parsing pipeline.
+- Repair-loop handling for malformed AI output (no silent drops on parse failures).
+- AI response audit trail (`ai_response_log`) with retention cleanup job.
+- Grounding verification for extracted fields against source text.
+- Confidence and source-text tracking on extracted items.
+- Long-document token budgeting, chunking, and deduped merge handling.
+- OCR quality scoring (`high`/`medium`/`low`) with quality metadata persisted on documents.
 
-### Medication Tracker Module
+### Workflow and product UX upgrades
 
-- Backend data model for medications and refill logs.
-- API endpoints for medication CRUD, refill history, due list, summary, and chart data.
-- Refill status computation (`ok`, `due_soon`, `overdue`) with refill buffer logic.
-- Daily scheduler job for refill reminders with idempotency guard (`reminder_sent`).
-- Frontend route and page at `/medications` with:
-	- medication list and status badges,
-	- refill logging workflow,
-	- fill history drawer,
-	- monthly spend chart,
-	- due/overdue indicators.
+- Demo mode with seed/clear endpoints and empty-state dashboard call-to-action.
+- Streaming extraction progress (SSE): Upload -> OCR -> Classify -> AI Analysis -> Review.
+- Bulk review actions for extracted items (confirm, reject, due-date update).
+- Soft delete and restore support across documents/items/utility accounts.
+- Offline banner and stale-data indicators across module pages.
+- Enhanced utility, fuel, and medication workflows with Pakistani date/currency formatting.
+- In-app notifications center with unread tracking and mark-read/mark-all endpoints.
 
-### Dashboard Integration
+### Billing/task completion loop
 
-- Extended summary payload to include:
-	- `fuel`: monthly spend + anomaly flag/message,
-	- `medications`: active count, due count, overdue count, monthly spend.
-- Added dashboard cards linking directly to Fuel and Medication workflows.
+- Utility bill mark-paid endpoint and UI flow with outstanding-count updates.
+- Extracted item mark-done endpoint and optimistic UI completion handling.
+- Utility and task completion data persisted with timestamps for reporting and reminders.
+
+### Infrastructure and operations
+
+- Rate limiting on sensitive AI/upload endpoints.
+- Retry/backoff wrapper for AI provider calls.
+- CORS restricted by configured frontend origin.
+- Structured logging with request/user correlation and Sentry integration.
+- Readiness/liveness endpoints and compose healthcheck coverage.
+- APScheduler SQLAlchemy job store and recurring operational jobs.
+
+### CI and engineering quality
+
+- CI pipeline expanded with lint/type/test/audit gates.
+- Pre-commit hooks for static quality and secret hygiene.
+- Database schema upgrades expanded via Alembic revisions for v4 features.
 
 ## Technology Stack
 
@@ -127,13 +137,17 @@ VITE_API_URL=http://localhost:8000
 ## Key Frontend Routes
 
 - `/dashboard`
+- `/upload`
 - `/utility`
 - `/fuel`
 - `/medications`
 - `/groceries`
 - `/documents`
 - `/items`
+- `/mail`
+- `/replies`
 - `/search`
+- `/settings`
 
 ## Configuration
 
@@ -179,6 +193,13 @@ Scheduler and operations:
 - `ADMIN_EMAIL` (required for `/api/ops/job-health`)
 
 ## Quality Gates
+
+Install backend developer tooling first if you want to run the full backend checks locally:
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
+```
 
 Backend:
 

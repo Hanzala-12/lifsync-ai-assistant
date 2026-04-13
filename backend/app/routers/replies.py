@@ -1,5 +1,7 @@
-from fastapi import APIRouter, Depends
-from sqlalchemy import select
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -10,7 +12,6 @@ from app.schemas.reply import (
     ReplyDraftResponse,
     ReplySendRequest,
     ReplySendResponse,
-    SentReplyResponse,
 )
 from app.services.auth_service import AuthService
 from app.services.reply_service import ReplyService
@@ -63,14 +64,26 @@ async def send_reply(
     }
 
 
-@router.get("/", response_model=list[SentReplyResponse])
+@router.get("/", response_model=dict[str, object])
 async def list_sent_replies(
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(AuthService.get_current_user),
 ):
+    offset = (page - 1) * limit
+    total_result = await db.execute(select(func.count()).select_from(SentReply).where(SentReply.user_id == user.id))
     result = await db.execute(
         select(SentReply)
         .where(SentReply.user_id == user.id)
         .order_by(SentReply.sent_at.desc())
+        .offset(offset)
+        .limit(limit)
     )
-    return result.scalars().all()
+    return {
+        "items": result.scalars().all(),
+        "page": page,
+        "limit": limit,
+        "total": int(total_result.scalar_one() or 0),
+        "last_synced_at": datetime.now(timezone.utc).isoformat(),
+    }

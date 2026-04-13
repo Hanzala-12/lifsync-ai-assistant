@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.fuel_log import FuelLog
+from app.models.user import User
 from app.models.vehicle import Vehicle
 from app.schemas.fuel import (
     FuelChartResponse,
@@ -21,6 +22,7 @@ from app.schemas.fuel import (
     VehicleResponse,
     VehicleUpdate,
 )
+from app.services.ai_service import AIService
 
 
 def _to_decimal(value: float | Decimal) -> Decimal:
@@ -359,12 +361,30 @@ async def get_fuel_summary(db: AsyncSession, user_id: UUID, vehicle_id: UUID | N
     previous_values = [monthly_spend[key] for key in previous_month_keys if monthly_spend[key] > 0]
     anomaly_detected = False
     anomaly_message: str | None = None
+    rolling_average = Decimal("0")
     if previous_values:
         rolling_average = sum(previous_values) / Decimal(len(previous_values))
         if rolling_average > 0 and total_spend_this_month > (rolling_average * Decimal("1.20")):
             anomaly_detected = True
-            pct = round(float(((total_spend_this_month - rolling_average) / rolling_average) * 100), 2)
-            anomaly_message = f"Fuel spend is {pct}% above your 3-month average"
+
+    user = await db.get(User, user_id)
+    if anomaly_detected:
+        if user and user.anomaly_explanation:
+            anomaly_message = user.anomaly_explanation
+        else:
+            anomaly_message = await AIService.explain_anomaly(
+                {
+                    "domain": "fuel_spend",
+                    "vehicle_scope": str(vehicle_id) if vehicle_id is not None else "all_vehicles",
+                    "current_month_total": round(float(total_spend_this_month), 2),
+                    "rolling_three_month_average": round(float(rolling_average), 2),
+                    "months_evaluated": previous_month_keys,
+                }
+            )
+
+    if user and user.anomaly_explanation != anomaly_message:
+        user.anomaly_explanation = anomaly_message
+        await db.commit()
 
     return FuelSummaryResponse(
         total_spend_this_month=round(float(total_spend_this_month), 2),

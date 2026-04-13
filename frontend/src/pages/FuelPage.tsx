@@ -1,5 +1,6 @@
 import { FormEvent, useMemo, useState } from "react";
 import { AlertTriangle, CarFront, Plus } from "lucide-react";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -9,8 +10,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { MonthlySpendChart } from "@/src/components/charts/MonthlySpendChart";
 import { EfficiencyTrendChart } from "@/src/components/charts/EfficiencyTrendChart";
-import { useAddFuelLog, useCreateVehicle, useEfficiencyTrend, useFuelChart, useFuelLogs, useFuelSummary, useVehicles } from "@/hooks/useFuel";
+import { useAddFuelLog, useCreateVehicle, useEfficiencyTrend, useFuelChart, useFuelLogs, useFuelSummary, useUpdateVehicle, useVehicles } from "@/hooks/useFuel";
 import { ApiError } from "@/lib/api";
+import { formatCurrencyPKR, formatDatePK } from "@/lib/format";
 
 const selectClassName =
   "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background " +
@@ -18,20 +20,29 @@ const selectClassName =
   "focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
 
 function formatPKR(value: number | null | undefined) {
-  if (value == null) {
-    return "PKR 0";
+  return formatCurrencyPKR(value);
+}
+
+function suggestFuelTypeFromName(name: string): "petrol" | "diesel" | "cng" | "electric" {
+  const normalized = name.toLowerCase();
+  if (normalized.includes("ev") || normalized.includes("electric") || normalized.includes("tesla")) {
+    return "electric";
   }
-  return new Intl.NumberFormat("en-PK", {
-    style: "currency",
-    currency: "PKR",
-    maximumFractionDigits: 0,
-  }).format(value);
+  if (normalized.includes("diesel")) {
+    return "diesel";
+  }
+  if (normalized.includes("cng")) {
+    return "cng";
+  }
+  return "petrol";
 }
 
 export function FuelPage() {
   const [selectedVehicleId, setSelectedVehicleId] = useState<string>("all");
   const [logsPage, setLogsPage] = useState(1);
   const [vehicleModalOpen, setVehicleModalOpen] = useState(false);
+  const [vehicleStep, setVehicleStep] = useState<1 | 2>(1);
+  const [newVehicleId, setNewVehicleId] = useState<string | null>(null);
   const [logModalOpen, setLogModalOpen] = useState(false);
 
   const [vehicleForm, setVehicleForm] = useState({
@@ -64,6 +75,7 @@ export function FuelPage() {
   const efficiencyQuery = useEfficiencyTrend(activeVehicleId);
 
   const createVehicleMutation = useCreateVehicle();
+  const updateVehicleMutation = useUpdateVehicle();
   const addLogMutation = useAddFuelLog();
 
   const livePricePerLitre = useMemo(() => {
@@ -83,6 +95,8 @@ export function FuelPage() {
     return points[points.length - 1].avg_km_per_litre;
   }, [efficiencyQuery.data]);
 
+  const showVehicleEmptyState = !vehiclesQuery.isLoading && vehicles.length === 0;
+
   async function reloadAll() {
     await Promise.all([
       vehiclesQuery.reload(),
@@ -93,22 +107,57 @@ export function FuelPage() {
     ]);
   }
 
-  async function handleCreateVehicle(event: FormEvent<HTMLFormElement>) {
+  function resetVehicleFlow() {
+    setVehicleStep(1);
+    setNewVehicleId(null);
+    setVehicleForm({
+      name: "",
+      fuel_type: "petrol",
+      license_plate: "",
+    });
+  }
+
+  function openVehicleModal() {
+    resetVehicleFlow();
+    setVehicleModalOpen(true);
+  }
+
+  async function handleCreateVehicleStepOne(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     try {
       const created = await createVehicleMutation.mutate({
         name: vehicleForm.name,
         fuel_type: vehicleForm.fuel_type,
-        license_plate: vehicleForm.license_plate || null,
+        license_plate: null,
       });
-      toast.success("Vehicle added successfully.");
-      setVehicleModalOpen(false);
-      setVehicleForm({ name: "", fuel_type: "petrol", license_plate: "" });
+      toast.success("Step 1 complete. Vehicle created.");
+      setVehicleStep(2);
+      setNewVehicleId(created.id);
       setSelectedVehicleId(created.id);
       setLogForm((prev) => ({ ...prev, vehicle_id: created.id }));
       await reloadAll();
     } catch (error) {
       const message = error instanceof ApiError ? error.message : "Failed to add vehicle";
+      toast.error(message);
+    }
+  }
+
+  async function handleSaveVehicleStepTwo(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!newVehicleId) {
+      return;
+    }
+
+    try {
+      await updateVehicleMutation.mutate(newVehicleId, {
+        license_plate: vehicleForm.license_plate || null,
+      });
+      toast.success("Step 2 saved. Vehicle details updated.");
+      setVehicleModalOpen(false);
+      resetVehicleFlow();
+      await reloadAll();
+    } catch (error) {
+      const message = error instanceof ApiError ? error.message : "Failed to save vehicle details";
       toast.error(message);
     }
   }
@@ -162,7 +211,7 @@ export function FuelPage() {
           <p className="text-muted-foreground mt-1">Track spend, efficiency, and monthly fuel trends per vehicle.</p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => setVehicleModalOpen(true)}>
+          <Button variant="outline" onClick={openVehicleModal}>
             <Plus className="w-4 h-4 mr-2" /> Add vehicle
           </Button>
           <Button onClick={() => setLogModalOpen(true)} disabled={!vehicles.length}>
@@ -180,174 +229,252 @@ export function FuelPage() {
         </Card>
       ) : null}
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card className="border-border/50 shadow-sm">
-          <CardContent className="pt-6">
-            <p className="text-xs uppercase text-muted-foreground">This month spend</p>
-            <p className="text-2xl font-bold mt-1">{formatPKR(summaryQuery.data?.total_spend_this_month)}</p>
-          </CardContent>
-        </Card>
-        <Card className="border-border/50 shadow-sm">
-          <CardContent className="pt-6">
-            <p className="text-xs uppercase text-muted-foreground">Avg price per litre</p>
-            <p className="text-2xl font-bold mt-1">{formatPKR(summaryQuery.data?.avg_price_per_litre_this_month)}</p>
-          </CardContent>
-        </Card>
-        <Card className="border-border/50 shadow-sm">
-          <CardContent className="pt-6">
-            <p className="text-xs uppercase text-muted-foreground">Efficiency</p>
-            <p className="text-2xl font-bold mt-1">{latestEfficiency ? `${latestEfficiency.toFixed(2)} km/L` : "N/A"}</p>
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card className="border-border/50 shadow-sm">
-        <CardContent className="pt-6 space-y-3">
-          <label className="text-sm font-medium">Vehicle</label>
-          <select
-            className={selectClassName}
-            value={selectedVehicleId}
-            onChange={(event) => {
-              setSelectedVehicleId(event.target.value);
-              setLogsPage(1);
-            }}
-          >
-            <option value="all">All vehicles</option>
-            {vehicles.map((vehicle) => (
-              <option key={vehicle.id} value={vehicle.id}>
-                {vehicle.name} ({vehicle.fuel_type})
-              </option>
-            ))}
-          </select>
-        </CardContent>
-      </Card>
-
-      <Card className="border-border/50 shadow-sm">
-        <CardHeader>
-          <CardTitle>6-month spend trend</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {chartQuery.isLoading ? (
-            <p className="text-sm text-muted-foreground">Loading chart...</p>
-          ) : (
-            <MonthlySpendChart labels={chartQuery.data?.labels || []} datasets={chartQuery.data?.datasets || []} />
-          )}
-        </CardContent>
-      </Card>
-
-      <Card className="border-border/50 shadow-sm">
-        <CardHeader>
-          <CardTitle>Efficiency trend</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {efficiencyQuery.isLoading ? (
-            <p className="text-sm text-muted-foreground">Loading efficiency...</p>
-          ) : (
-            <EfficiencyTrendChart data={efficiencyQuery.data} />
-          )}
-        </CardContent>
-      </Card>
-
-      <Card className="border-border/50 shadow-sm">
-        <CardHeader>
-          <CardTitle>Fuel log history</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {!activeVehicleId ? (
-            <p className="text-sm text-muted-foreground">Add a vehicle to start tracking fuel logs.</p>
-          ) : logsQuery.isLoading ? (
-            <p className="text-sm text-muted-foreground">Loading logs...</p>
-          ) : logsQuery.data.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No logs yet for the selected vehicle.</p>
-          ) : (
-            <>
-              <div className="overflow-x-auto rounded-lg border">
-                <table className="w-full text-sm">
-                  <thead className="bg-secondary/40 text-left">
-                    <tr>
-                      <th className="px-4 py-3 font-medium">Date</th>
-                      <th className="px-4 py-3 font-medium">Litres</th>
-                      <th className="px-4 py-3 font-medium">Amount</th>
-                      <th className="px-4 py-3 font-medium">Price/L</th>
-                      <th className="px-4 py-3 font-medium">Odometer</th>
-                      <th className="px-4 py-3 font-medium">Efficiency</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {logsQuery.data.map((log) => (
-                      <tr key={log.id} className="border-t hover:bg-secondary/20">
-                        <td className="px-4 py-3">{log.log_date}</td>
-                        <td className="px-4 py-3">{log.litres.toFixed(2)}</td>
-                        <td className="px-4 py-3">{formatPKR(log.amount_pkr)}</td>
-                        <td className="px-4 py-3">{formatPKR(log.price_per_litre)}</td>
-                        <td className="px-4 py-3">{log.odometer_km ?? "-"}</td>
-                        <td className="px-4 py-3">{log.efficiency_km_per_litre ? `${log.efficiency_km_per_litre.toFixed(2)} km/L` : "-"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+      {showVehicleEmptyState ? (
+        <Card className="border-dashed border-2 border-primary/30 bg-primary/5 shadow-sm">
+          <CardContent className="pt-8 pb-8">
+            <div className="flex flex-col items-center gap-3 text-center">
+              <div className="w-12 h-12 rounded-full bg-primary/10 text-primary flex items-center justify-center">
+                <CarFront className="w-5 h-5" />
               </div>
-              <div className="flex items-center justify-end gap-2 mt-3">
-                <Button variant="outline" size="sm" onClick={() => setLogsPage((prev) => Math.max(1, prev - 1))} disabled={logsPage <= 1}>
-                  Previous
+              <h2 className="text-lg font-semibold">No vehicles yet</h2>
+              <p className="text-sm text-muted-foreground max-w-md">
+                Add your first vehicle to start tracking fill-ups, fuel spend, and efficiency trends.
+              </p>
+              <div className="flex flex-wrap justify-center gap-2 pt-1">
+                <Button onClick={openVehicleModal}>
+                  <Plus className="w-4 h-4 mr-2" /> Add first vehicle
                 </Button>
-                <Badge variant="outline">Page {logsQuery.pages ? logsPage : 0} / {logsQuery.pages}</Badge>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setLogsPage((prev) => prev + 1)}
-                  disabled={logsQuery.pages === 0 || logsPage >= logsQuery.pages}
-                >
-                  Next
+                <Button variant="outline" asChild>
+                  <Link to="/upload">Upload fuel receipt</Link>
                 </Button>
               </div>
-            </>
-          )}
-        </CardContent>
-      </Card>
-
-      <Dialog open={vehicleModalOpen} onOpenChange={setVehicleModalOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Add vehicle</DialogTitle>
-            <DialogDescription>Create a vehicle profile for tracking fuel spend.</DialogDescription>
-          </DialogHeader>
-          <form className="space-y-3" onSubmit={handleCreateVehicle}>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Vehicle name</label>
-              <Input value={vehicleForm.name} onChange={(event) => setVehicleForm((prev) => ({ ...prev, name: event.target.value }))} required />
             </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Fuel type</label>
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <Card className="border-border/50 shadow-sm">
+              <CardContent className="pt-6">
+                <p className="text-xs uppercase text-muted-foreground">This month spend</p>
+                <p className="text-2xl font-bold mt-1">{formatPKR(summaryQuery.data?.total_spend_this_month)}</p>
+              </CardContent>
+            </Card>
+            <Card className="border-border/50 shadow-sm">
+              <CardContent className="pt-6">
+                <p className="text-xs uppercase text-muted-foreground">Avg price per litre</p>
+                <p className="text-2xl font-bold mt-1">{formatPKR(summaryQuery.data?.avg_price_per_litre_this_month)}</p>
+              </CardContent>
+            </Card>
+            <Card className="border-border/50 shadow-sm">
+              <CardContent className="pt-6">
+                <p className="text-xs uppercase text-muted-foreground">Efficiency</p>
+                <p className="text-2xl font-bold mt-1">{latestEfficiency ? `${latestEfficiency.toFixed(2)} km/L` : "N/A"}</p>
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card className="border-border/50 shadow-sm">
+            <CardContent className="pt-6 space-y-3">
+              <label className="text-sm font-medium">Vehicle</label>
               <select
                 className={selectClassName}
-                value={vehicleForm.fuel_type}
-                onChange={(event) =>
-                  setVehicleForm((prev) => ({ ...prev, fuel_type: event.target.value as "petrol" | "diesel" | "cng" | "electric" }))
-                }
+                value={selectedVehicleId}
+                onChange={(event) => {
+                  setSelectedVehicleId(event.target.value);
+                  setLogsPage(1);
+                }}
               >
-                <option value="petrol">Petrol</option>
-                <option value="diesel">Diesel</option>
-                <option value="cng">CNG</option>
-                <option value="electric">Electric</option>
+                <option value="all">All vehicles</option>
+                {vehicles.map((vehicle) => (
+                  <option key={vehicle.id} value={vehicle.id}>
+                    {vehicle.name} ({vehicle.fuel_type})
+                  </option>
+                ))}
               </select>
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">License plate (optional)</label>
-              <Input value={vehicleForm.license_plate} onChange={(event) => setVehicleForm((prev) => ({ ...prev, license_plate: event.target.value }))} />
-            </div>
-            <DialogFooter>
-              <Button type="submit" disabled={createVehicleMutation.isLoading}>
-                <CarFront className="w-4 h-4 mr-2" />
-                Save vehicle
-              </Button>
-            </DialogFooter>
-          </form>
+            </CardContent>
+          </Card>
+
+          <Card className="border-border/50 shadow-sm">
+            <CardHeader>
+              <CardTitle>6-month spend trend</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {chartQuery.isLoading ? (
+                <p className="text-sm text-muted-foreground">Loading chart...</p>
+              ) : (
+                <MonthlySpendChart labels={chartQuery.data?.labels || []} datasets={chartQuery.data?.datasets || []} />
+              )}
+            </CardContent>
+          </Card>
+
+          <Card className="border-border/50 shadow-sm">
+            <CardHeader>
+              <CardTitle>Efficiency trend</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {efficiencyQuery.isLoading ? (
+                <p className="text-sm text-muted-foreground">Loading efficiency...</p>
+              ) : (
+                <EfficiencyTrendChart data={efficiencyQuery.data} />
+              )}
+            </CardContent>
+          </Card>
+
+          <Card className="border-border/50 shadow-sm">
+            <CardHeader>
+              <CardTitle>Fuel log history</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {!activeVehicleId ? (
+                <p className="text-sm text-muted-foreground">Add a vehicle to start tracking fuel logs.</p>
+              ) : logsQuery.isLoading ? (
+                <p className="text-sm text-muted-foreground">Loading logs...</p>
+              ) : logsQuery.data.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No logs yet for the selected vehicle.</p>
+              ) : (
+                <>
+                  <div className="space-y-2 md:hidden">
+                    {logsQuery.data.map((log) => (
+                      <div key={log.id} className="rounded-lg border p-3 bg-secondary/10 space-y-2 text-sm">
+                        <div className="flex items-center justify-between">
+                          <span className="font-medium">{formatDatePK(log.log_date)}</span>
+                          <span className="text-xs text-muted-foreground">{formatPKR(log.amount_pkr)}</span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
+                          <span>Litres: {log.litres.toFixed(2)}</span>
+                          <span>Price/L: {formatPKR(log.price_per_litre)}</span>
+                          <span>Odometer: {log.odometer_km ?? "-"}</span>
+                          <span>Efficiency: {log.efficiency_km_per_litre ? `${log.efficiency_km_per_litre.toFixed(2)} km/L` : "-"}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="hidden md:block overflow-x-auto rounded-lg border">
+                    <table className="w-full text-sm">
+                      <thead className="bg-secondary/40 text-left">
+                        <tr>
+                          <th className="px-4 py-3 font-medium">Date</th>
+                          <th className="px-4 py-3 font-medium">Litres</th>
+                          <th className="px-4 py-3 font-medium">Amount</th>
+                          <th className="px-4 py-3 font-medium">Price/L</th>
+                          <th className="px-4 py-3 font-medium">Odometer</th>
+                          <th className="px-4 py-3 font-medium">Efficiency</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {logsQuery.data.map((log) => (
+                          <tr key={log.id} className="border-t hover:bg-secondary/20">
+                            <td className="px-4 py-3">{formatDatePK(log.log_date)}</td>
+                            <td className="px-4 py-3">{log.litres.toFixed(2)}</td>
+                            <td className="px-4 py-3">{formatPKR(log.amount_pkr)}</td>
+                            <td className="px-4 py-3">{formatPKR(log.price_per_litre)}</td>
+                            <td className="px-4 py-3">{log.odometer_km ?? "-"}</td>
+                            <td className="px-4 py-3">{log.efficiency_km_per_litre ? `${log.efficiency_km_per_litre.toFixed(2)} km/L` : "-"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="flex items-center justify-end gap-2 mt-3">
+                    <Button variant="outline" size="sm" onClick={() => setLogsPage((prev) => Math.max(1, prev - 1))} disabled={logsPage <= 1}>
+                      Previous
+                    </Button>
+                    <Badge variant="outline">Page {logsQuery.pages ? logsPage : 0} / {logsQuery.pages}</Badge>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setLogsPage((prev) => prev + 1)}
+                      disabled={logsQuery.pages === 0 || logsPage >= logsQuery.pages}
+                    >
+                      Next
+                    </Button>
+                  </div>
+                </>
+              )}
+            </CardContent>
+          </Card>
+        </>
+      )}
+
+      <Dialog
+        open={vehicleModalOpen}
+        onOpenChange={(open) => {
+          setVehicleModalOpen(open);
+          if (!open) {
+            resetVehicleFlow();
+          }
+        }}
+      >
+        <DialogContent className="h-[100dvh] w-[100vw] max-w-none rounded-none overflow-y-auto sm:h-auto sm:max-w-md sm:rounded-lg">
+          <DialogHeader>
+            <DialogTitle>Add vehicle</DialogTitle>
+            <DialogDescription>
+              {vehicleStep === 1
+                ? "Step 1: enter 2 fields to create immediately."
+                : "Step 2: expand and save optional details."}
+            </DialogDescription>
+          </DialogHeader>
+          {vehicleStep === 1 ? (
+            <form className="space-y-3" onSubmit={handleCreateVehicleStepOne}>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Vehicle name (Step 1)</label>
+                <Input
+                  value={vehicleForm.name}
+                  onChange={(event) =>
+                    setVehicleForm((prev) => ({
+                      ...prev,
+                      name: event.target.value,
+                      fuel_type: suggestFuelTypeFromName(event.target.value),
+                    }))
+                  }
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Fuel type (Step 1)</label>
+                <select
+                  className={selectClassName}
+                  value={vehicleForm.fuel_type}
+                  onChange={(event) =>
+                    setVehicleForm((prev) => ({ ...prev, fuel_type: event.target.value as "petrol" | "diesel" | "cng" | "electric" }))
+                  }
+                >
+                  <option value="petrol">Petrol</option>
+                  <option value="diesel">Diesel</option>
+                  <option value="cng">CNG</option>
+                  <option value="electric">Electric</option>
+                </select>
+              </div>
+              <DialogFooter>
+                <Button type="submit" disabled={createVehicleMutation.isLoading}>
+                  <CarFront className="w-4 h-4 mr-2" />
+                  Create vehicle (Step 1)
+                </Button>
+              </DialogFooter>
+            </form>
+          ) : (
+            <form className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-3" onSubmit={handleSaveVehicleStepTwo}>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">License plate (optional)</label>
+                <Input value={vehicleForm.license_plate} onChange={(event) => setVehicleForm((prev) => ({ ...prev, license_plate: event.target.value }))} />
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="ghost" onClick={() => { setVehicleModalOpen(false); resetVehicleFlow(); }}>
+                  Finish with defaults
+                </Button>
+                <Button type="submit" disabled={updateVehicleMutation.isLoading}>
+                  Save details (Step 2)
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
         </DialogContent>
       </Dialog>
 
       <Dialog open={logModalOpen} onOpenChange={setLogModalOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="h-[100dvh] w-[100vw] max-w-none rounded-none overflow-y-auto sm:h-auto sm:max-w-md sm:rounded-lg">
           <DialogHeader>
             <DialogTitle>Add fuel log</DialogTitle>
             <DialogDescription>Enter your latest fill-up details.</DialogDescription>

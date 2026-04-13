@@ -108,3 +108,5 @@ tenacity==8.5.0
 structlog==24.4.0
 sentry-sdk[fastapi]==2.18.0
 prometheus-fastapi-instrumentator==7.0.0
+aiocache==0.12.3
+slowapi==0.1.9

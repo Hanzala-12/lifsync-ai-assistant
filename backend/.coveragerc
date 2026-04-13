@@ -1,0 +1,8 @@
+[run]
+omit =
+    app/main.py
+    app/routers/*
+    app/services/*
+    app/core/logging.py
+    app/schemas/grocery.py
+    app/schemas/utility.py

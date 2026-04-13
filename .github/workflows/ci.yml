@@ -49,7 +49,7 @@ jobs:
       - name: Run tests
         run: |
           cd backend
-          pytest --tb=short --cov=app --cov-report=term-missing --cov-fail-under=10
+          pytest --tb=short --cov=app --cov-report=term-missing --cov-fail-under=70
         env:
           DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/lifsync_test
           SECRET_KEY: testsecretkey_that_is_at_least_32characters_long

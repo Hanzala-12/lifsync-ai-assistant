@@ -1,14 +1,26 @@
 import { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, Clock3, MoreHorizontal, Search, Trash2 } from "lucide-react";
-import { format } from "date-fns";
+import { useMutation } from "@tanstack/react-query";
+import { AlertTriangle, Clock3, MoreHorizontal, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { ApiError } from "@/lib/api";
-import { deleteItem, Item, listItems, updateItem } from "@/lib/services";
+import { formatCurrencyPKR, formatDatePK } from "@/lib/format";
+import {
+  bulkConfirmItems,
+  bulkRejectItems,
+  bulkUpdateItemsDueDate,
+  confirmItem,
+  deleteItem,
+  Item,
+  listItems,
+  markItemDone,
+  updateItem,
+} from "@/lib/services";
 
 export function Items() {
   const [isLoading, setIsLoading] = useState(true);
@@ -19,6 +31,51 @@ export function Items() {
   const [resolvedFilter, setResolvedFilter] = useState<"" | "true" | "false">("false");
   const [includeDuplicates, setIncludeDuplicates] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [selectedReviewItemIds, setSelectedReviewItemIds] = useState<string[]>([]);
+  const [bulkDueDate, setBulkDueDate] = useState("");
+  const [bulkUpdating, setBulkUpdating] = useState(false);
+
+  const toggleResolvedMutation = useMutation<
+    Item,
+    unknown,
+    { item: Item; nextResolved: boolean },
+    { previousItems: Item[]; nextResolved: boolean }
+  >({
+    mutationFn: async ({ item, nextResolved }) => {
+      return nextResolved ? markItemDone(item.id) : updateItem(item.id, { is_resolved: false });
+    },
+    onMutate: ({ item, nextResolved }) => {
+      setUpdatingId(item.id);
+      setItems((prev) =>
+        prev.map((entry) =>
+          entry.id === item.id
+            ? {
+                ...entry,
+                is_resolved: nextResolved,
+              }
+            : entry
+        )
+      );
+      window.dispatchEvent(new CustomEvent("lifesync:outstanding-updated", { detail: { delta: nextResolved ? -1 : 1 } }));
+      return { previousItems: items, nextResolved };
+    },
+    onError: (error, _variables, context) => {
+      if (context?.previousItems) {
+        setItems(context.previousItems);
+      }
+      if (context) {
+        window.dispatchEvent(new CustomEvent("lifesync:outstanding-updated", { detail: { delta: context.nextResolved ? 1 : -1 } }));
+      }
+      const message = error instanceof ApiError ? error.message : "Failed to update item";
+      toast.error(message);
+    },
+    onSuccess: (updated) => {
+      setItems((prev) => prev.map((entry) => (entry.id === updated.id ? updated : entry)));
+    },
+    onSettled: () => {
+      setUpdatingId(null);
+    },
+  });
 
   async function loadItems() {
     try {
@@ -28,8 +85,10 @@ export function Items() {
         urgency: urgencyFilter || undefined,
         resolved: resolvedFilter === "" ? "" : resolvedFilter === "true",
         include_duplicates: includeDuplicates,
+        limit: 100,
       });
       setItems(payload.items);
+      setSelectedReviewItemIds((prev) => prev.filter((id) => payload.items.some((item) => item.id === id)));
     } catch (error) {
       const message = error instanceof ApiError ? error.message : "Failed to load items";
       toast.error(message);
@@ -59,12 +118,23 @@ export function Items() {
   const totalAmount = filteredItems.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
 
   async function toggleResolved(item: Item) {
+    if (!item.is_resolved && item.requires_confirmation) {
+      toast.error("Confirm this item first. It is currently unverified.");
+      return;
+    }
+
+    const nextResolved = !item.is_resolved;
+    toggleResolvedMutation.mutate({ item, nextResolved });
+  }
+
+  async function confirmReview(item: Item) {
     try {
       setUpdatingId(item.id);
-      const updated = await updateItem(item.id, { is_resolved: !item.is_resolved });
+      const updated = await confirmItem(item.id);
       setItems((prev) => prev.map((entry) => (entry.id === updated.id ? updated : entry)));
+      toast.success("Item confirmed.");
     } catch (error) {
-      const message = error instanceof ApiError ? error.message : "Failed to update item";
+      const message = error instanceof ApiError ? error.message : "Failed to confirm item";
       toast.error(message);
     } finally {
       setUpdatingId(null);
@@ -87,6 +157,82 @@ export function Items() {
       toast.error(message);
     } finally {
       setUpdatingId(null);
+    }
+  }
+
+  const reviewItems = filteredItems.filter((item) => item.requires_confirmation);
+
+  function toggleReviewSelection(itemId: string) {
+    setSelectedReviewItemIds((prev) => {
+      if (prev.includes(itemId)) {
+        return prev.filter((entry) => entry !== itemId);
+      }
+      return [...prev, itemId];
+    });
+  }
+
+  async function handleBulkConfirm() {
+    if (selectedReviewItemIds.length === 0) {
+      return;
+    }
+    try {
+      setBulkUpdating(true);
+      await bulkConfirmItems(selectedReviewItemIds);
+      setItems((prev) =>
+        prev.map((item) =>
+          selectedReviewItemIds.includes(item.id)
+            ? { ...item, requires_confirmation: false, confirmed_at: new Date().toISOString() }
+            : item
+        )
+      );
+      setSelectedReviewItemIds([]);
+      toast.success("Selected review items confirmed.");
+    } catch (error) {
+      const message = error instanceof ApiError ? error.message : "Failed to confirm selected items";
+      toast.error(message);
+    } finally {
+      setBulkUpdating(false);
+    }
+  }
+
+  async function handleBulkReject() {
+    if (selectedReviewItemIds.length === 0) {
+      return;
+    }
+    try {
+      setBulkUpdating(true);
+      await bulkRejectItems(selectedReviewItemIds);
+      setItems((prev) => prev.filter((item) => !selectedReviewItemIds.includes(item.id)));
+      setSelectedReviewItemIds([]);
+      toast.success("Selected review items rejected.");
+    } catch (error) {
+      const message = error instanceof ApiError ? error.message : "Failed to reject selected items";
+      toast.error(message);
+    } finally {
+      setBulkUpdating(false);
+    }
+  }
+
+  async function handleBulkDueDate() {
+    if (selectedReviewItemIds.length === 0) {
+      return;
+    }
+    try {
+      setBulkUpdating(true);
+      await bulkUpdateItemsDueDate(selectedReviewItemIds, bulkDueDate || null);
+      setItems((prev) =>
+        prev.map((item) =>
+          selectedReviewItemIds.includes(item.id)
+            ? { ...item, due_date: bulkDueDate || null }
+            : item
+        )
+      );
+      toast.success("Bulk due date update applied.");
+    } catch (error) {
+      const message = error instanceof ApiError ? error.message : "Failed to update due dates";
+      toast.error(message);
+    } finally {
+      setBulkUpdating(false);
     }
   }
 
@@ -153,9 +299,22 @@ export function Items() {
           </label>
         </div>
         <div className="text-sm font-medium text-muted-foreground px-2">
-          Total Amount: <span className="text-foreground">PKR {totalAmount.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+          Total Amount: <span className="text-foreground">{formatCurrencyPKR(totalAmount)}</span>
         </div>
       </div>
+
+      {reviewItems.length > 0 ? (
+        <div className="flex items-center justify-end gap-2">
+          <Button variant="outline" size="sm" onClick={() => setSelectedReviewItemIds(reviewItems.map((item) => item.id))}>
+            Select all review items
+          </Button>
+          {selectedReviewItemIds.length > 0 ? (
+            <Button variant="ghost" size="sm" onClick={() => setSelectedReviewItemIds([])}>
+              Clear
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {isLoading ? (
@@ -164,13 +323,37 @@ export function Items() {
           <p className="text-sm text-muted-foreground">No items found for current filters.</p>
         ) : (
           filteredItems.map((item) => (
-          <Card key={item.id} className="border-border/50 shadow-sm hover:shadow-md transition-shadow group">
+          <Card key={item.id} className={`border-border/50 shadow-sm hover:shadow-md transition-all group ${item.is_resolved ? "opacity-60" : ""}`}>
             <CardContent className="p-5">
               <div className="flex justify-between items-start mb-4">
                 <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary group-hover:scale-110 transition-transform">
                   <Clock3 className="w-5 h-5" />
                 </div>
                 <div className="flex items-center gap-2">
+                  {item.requires_confirmation ? (
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4"
+                      checked={selectedReviewItemIds.includes(item.id)}
+                      onChange={() => toggleReviewSelection(item.id)}
+                    />
+                  ) : null}
+                  {item.is_grounded === false ? (
+                    <TooltipProvider>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Badge variant="destructive" className="gap-1">
+                            <AlertTriangle className="w-3 h-3" /> Unverified
+                          </Badge>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          {item.grounding_reason || "This extraction could not be fully grounded to source text and requires confirmation."}
+                        </TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+                  ) : null}
+                  <Badge variant="outline">{Math.round((item.confidence || 0) * 100)}% confidence</Badge>
+                  {item.requires_confirmation ? <Badge variant="outline">Pending review</Badge> : null}
                   {urgencyBadge(item)}
                   <Button variant="ghost" size="icon" className="h-8 w-8 -mr-2 -mt-2 opacity-0 group-hover:opacity-100 transition-opacity">
                   <MoreHorizontal className="w-4 h-4" />
@@ -184,21 +367,35 @@ export function Items() {
               </div>
               <div className="space-y-2 pt-4 border-t border-border/50">
                 <div className="text-sm text-muted-foreground">
-                  Due: {item.due_date ? format(new Date(item.due_date), "PPP") : "No due date"}
+                  Due: {item.due_date ? formatDatePK(item.due_date) : "No due date"}
                 </div>
                 <div className="text-sm font-medium">
-                  {item.amount != null ? `${item.currency} ${Number(item.amount).toLocaleString()}` : "No amount"}
+                  {item.amount != null ? formatCurrencyPKR(Number(item.amount)) : "No amount"}
                 </div>
+                {item.source_text ? (
+                  <div className="text-xs text-muted-foreground line-clamp-2">Source: {item.source_text}</div>
+                ) : null}
                 <div className="flex items-center gap-2 pt-1">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => toggleResolved(item)}
-                    disabled={updatingId === item.id}
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                    {item.is_resolved ? "Undo" : "Resolve"}
-                  </Button>
+                  <label className="inline-flex items-center gap-2 text-sm font-medium">
+                    <input
+                      type="checkbox"
+                      checked={item.is_resolved}
+                      onChange={() => toggleResolved(item)}
+                      disabled={updatingId === item.id}
+                      className="h-4 w-4"
+                    />
+                    {item.is_resolved ? "Done" : "Mark done"}
+                  </label>
+                  {item.requires_confirmation ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => confirmReview(item)}
+                      disabled={updatingId === item.id}
+                    >
+                      Confirm
+                    </Button>
+                  ) : null}
                   <Button
                     variant="ghost"
                     size="sm"
@@ -214,6 +411,31 @@ export function Items() {
           </Card>
         ))) }
       </div>
+
+      {selectedReviewItemIds.length > 0 ? (
+        <Card className="sticky bottom-3 z-20 border-primary/30 bg-background/95 backdrop-blur">
+          <CardContent className="p-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-medium">{selectedReviewItemIds.length} review item(s) selected</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="date"
+                className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                value={bulkDueDate}
+                onChange={(event) => setBulkDueDate(event.target.value)}
+              />
+              <Button variant="outline" size="sm" onClick={handleBulkDueDate} disabled={bulkUpdating}>
+                Bulk edit due date
+              </Button>
+              <Button variant="secondary" size="sm" onClick={handleBulkConfirm} disabled={bulkUpdating}>
+                Bulk confirm
+              </Button>
+              <Button variant="destructive" size="sm" onClick={handleBulkReject} disabled={bulkUpdating}>
+                Bulk reject
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
     </div>
   );
 }

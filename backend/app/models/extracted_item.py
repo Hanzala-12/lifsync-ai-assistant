@@ -4,7 +4,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, Numeric, String, Text
+from sqlalchemy import Boolean, Date, DateTime, Enum, Float, ForeignKey, Numeric, String, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -12,6 +12,7 @@ from app.database import Base, TimestampMixin
 
 if TYPE_CHECKING:
     from app.models.document import Document
+    from app.models.extraction_correction import ExtractionCorrection
     from app.models.reminder import Reminder
     from app.models.sent_reply import SentReply
     from app.models.user import User
@@ -64,15 +65,24 @@ class ExtractedItem(Base, TimestampMixin):
     context_priority: Mapped[str] = mapped_column(String(16), nullable=False, default="medium", server_default="medium")
     priority_reason: Mapped[str | None] = mapped_column(String(100), nullable=True)
     final_urgency: Mapped[str] = mapped_column(String(16), nullable=False, default="low", server_default="low")
+    confidence: Mapped[float] = mapped_column(Float, nullable=False, default=0.5, server_default="0.5")
+    source_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_grounded: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=True, server_default="true")
+    grounding_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    requires_confirmation: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     is_duplicate: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     duplicate_of: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("extracted_items.id", ondelete="SET NULL"), nullable=True)
     is_resolved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
 
     document: Mapped["Document"] = relationship(back_populates="extracted_items")
     user: Mapped["User"] = relationship(back_populates="extracted_items")
     reminders: Mapped[list["Reminder"]] = relationship(back_populates="extracted_item", cascade="all, delete-orphan")
     sent_replies: Mapped[list["SentReply"]] = relationship(back_populates="extracted_item", cascade="all, delete-orphan")
+    corrections: Mapped[list["ExtractionCorrection"]] = relationship(back_populates="extracted_item", cascade="all, delete-orphan")
     duplicate_parent: Mapped["ExtractedItem | None"] = relationship(remote_side=[id], foreign_keys=[duplicate_of])
 
     @staticmethod

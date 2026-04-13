@@ -4,8 +4,8 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useAuth } from '@/hooks/useAuth';
+import { formatDatePK, formatDateTimePK } from '@/lib/format';
 import { getGmailStatus, getGmailAuthUrl, syncGmail, listDocuments, DocumentItem } from '@/lib/services';
-import { format, isToday, isYesterday } from 'date-fns';
 
 export function Mail() {
   const { user } = useAuth();
@@ -78,10 +78,7 @@ export function Mail() {
   }
 
   const formatEmailDate = (dateString: string) => {
-    const date = new Date(dateString);
-    if (isToday(date)) return format(date, 'h:mm a');
-    if (isYesterday(date)) return 'Yesterday';
-    return format(date, 'MMM d');
+    return formatDatePK(dateString);
   };
 
   const getSenderName = (doc: DocumentItem) => {
@@ -305,7 +302,7 @@ export function Mail() {
                       </div>
                     </div>
                     <div className="text-[12px] text-muted-foreground flex items-center gap-3">
-                       {format(new Date(selectedEmail.created_at), "MMM d, yyyy, h:mm a")}
+                        {formatDateTimePK(selectedEmail.created_at)}
                        <Button variant="ghost" size="icon" className="h-6 w-6"><Star className="w-4 h-4" /></Button>
                        <Button variant="ghost" size="icon" className="h-6 w-6"><MoreVertical className="w-4 h-4" /></Button>
                     </div>

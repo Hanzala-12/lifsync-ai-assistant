@@ -1,5 +1,11 @@
+import logging
+import os
 import re
 from collections import Counter
+
+from dotenv import load_dotenv
+
+logger = logging.getLogger(__name__)
 
 WHATSAPP_LINE_PATTERN = re.compile(r"\[(\d{2}/\d{2}/\d{4}), (\d{2}:\d{2}:\d{2})\] ([^:]+): (.+)")
 
@@ -53,3 +59,21 @@ class WhatsAppService:
     @staticmethod
     def build_combined_text(messages: list[dict[str, str]]) -> str:
         return "\n".join(f"From {msg['sender']} on {msg['date']}: {msg['message']}" for msg in messages)
+
+    @staticmethod
+    async def send_whatsapp(phone_number: str, message: str) -> bool:
+        """Stub for future WhatsApp delivery integration."""
+        load_dotenv()
+        token = os.getenv("WHATSAPP_TOKEN", "").strip()
+        phone_id = os.getenv("WHATSAPP_PHONE_ID", "").strip()
+
+        if not token or not phone_id:
+            logger.warning("WhatsApp delivery skipped because WHATSAPP_TOKEN/WHATSAPP_PHONE_ID are not configured")
+            return False
+
+        logger.info(
+            "WhatsApp stub called for phone=%s using phone_id=%s; integration endpoint is not wired yet",
+            phone_number,
+            phone_id,
+        )
+        return True

@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, Loader2, Mail, ShieldCheck, Smartphone } from "lucide-react";
-import { format } from "date-fns";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 
@@ -10,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/hooks/useAuth";
 import { ApiError } from "@/lib/api";
+import { formatDatePK, formatDateTimePK } from "@/lib/format";
 import {
   getGmailAuthUrl,
   getGmailStatus,
@@ -33,7 +33,7 @@ function formatConnectedAt(value: string | null) {
   if (!value) {
     return "Not connected yet";
   }
-  return format(new Date(value), "PPP p");
+  return formatDateTimePK(value);
 }
 
 export function Settings() {
@@ -275,7 +275,7 @@ export function Settings() {
               </div>
               <div className="flex items-center justify-between border rounded-lg p-3 bg-secondary/20">
                 <span className="text-muted-foreground">Account Created</span>
-                <span className="font-medium">{user?.created_at ? format(new Date(user.created_at), "PPP") : "Unknown"}</span>
+                <span className="font-medium">{user?.created_at ? formatDatePK(user.created_at) : "Unknown"}</span>
               </div>
             </CardContent>
           </Card>

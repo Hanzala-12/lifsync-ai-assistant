@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { CalendarDays, MapPin, ShoppingBasket, TrendingUp } from "lucide-react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { formatCurrencyPKR, formatDatePK } from "@/lib/format";
 
 type RateItem = {
   name: string;
@@ -81,11 +82,7 @@ const RATE_LISTS: ProvinceRateList[] = [
 ];
 
 function formatPKR(value: number) {
-  return new Intl.NumberFormat("en-PK", {
-    style: "currency",
-    currency: "PKR",
-    maximumFractionDigits: 0,
-  }).format(value);
+  return formatCurrencyPKR(value);
 }
 
 function midpoint(item: RateItem) {
@@ -168,7 +165,7 @@ export function Groceries() {
             <p className="text-xs uppercase tracking-wide text-muted-foreground inline-flex items-center gap-2">
               <CalendarDays className="h-3.5 w-3.5" /> Updated
             </p>
-            <p className="mt-2 text-2xl font-semibold">{current.updatedAt}</p>
+            <p className="mt-2 text-2xl font-semibold">{formatDatePK(current.updatedAt)}</p>
           </CardContent>
         </Card>
 

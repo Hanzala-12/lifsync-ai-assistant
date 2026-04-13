@@ -99,6 +99,7 @@ class ReportService:
             select(ExtractedItem).where(
                 and_(
                     ExtractedItem.user_id == user_id,
+                    ExtractedItem.deleted_at.is_(None),
                     ExtractedItem.created_at >= start,
                     ExtractedItem.created_at < end,
                     ExtractedItem.amount.is_not(None),

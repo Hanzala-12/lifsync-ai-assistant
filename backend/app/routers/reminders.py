@@ -1,9 +1,8 @@
 import logging
 import uuid
-from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -52,8 +51,13 @@ async def _fetch_reminder_or_404(
 ) -> Reminder:
     stmt = (
         select(Reminder)
+        .join(ExtractedItem, Reminder.extracted_item_id == ExtractedItem.id)
         .options(selectinload(Reminder.extracted_item))
-        .where(Reminder.id == reminder_id, Reminder.user_id == current_user.id)
+        .where(
+            Reminder.id == reminder_id,
+            Reminder.user_id == current_user.id,
+            ExtractedItem.deleted_at.is_(None),
+        )
     )
     result = await db.execute(stmt)
     reminder = result.scalar_one_or_none()
@@ -62,18 +66,21 @@ async def _fetch_reminder_or_404(
     return reminder
 
 
-@router.get("/", response_model=list[ReminderResponse])
+@router.get("/", response_model=dict[str, object])
 async def list_reminders(
     unread_only: bool = False,
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=100),
     current_user: User = Depends(AuthService.get_current_user),
     db: AsyncSession = Depends(get_db),
-) -> Sequence[ReminderResponse]:
+) -> dict[str, object]:
     logger.info(f"Listing reminders for user {current_user.id}")
     now = datetime.now(timezone.utc)
     stmt = (
         select(Reminder)
+        .join(ExtractedItem, Reminder.extracted_item_id == ExtractedItem.id)
         .options(selectinload(Reminder.extracted_item))
-        .where(Reminder.user_id == current_user.id)
+        .where(Reminder.user_id == current_user.id, ExtractedItem.deleted_at.is_(None))
     )
 
     if unread_only:
@@ -81,11 +88,30 @@ async def list_reminders(
             Reminder.sent.is_(False),
             func.coalesce(Reminder.snoozed_until, Reminder.remind_at) <= now,
         )
-    stmt = stmt.order_by(func.coalesce(Reminder.snoozed_until, Reminder.remind_at).asc())
+    offset = (page - 1) * limit
+    total_stmt = select(func.count()).select_from(Reminder).where(Reminder.user_id == current_user.id)
+    if unread_only:
+        total_stmt = total_stmt.where(
+            Reminder.sent.is_(False),
+            func.coalesce(Reminder.snoozed_until, Reminder.remind_at) <= now,
+        )
+
+    stmt = (
+        stmt.order_by(func.coalesce(Reminder.snoozed_until, Reminder.remind_at).asc())
+        .offset(offset)
+        .limit(limit)
+    )
     
     result = await db.execute(stmt)
+    total_result = await db.execute(total_stmt)
     reminders = result.scalars().all()
-    return [_serialize_reminder(reminder) for reminder in reminders]
+    return {
+        "items": [_serialize_reminder(reminder) for reminder in reminders],
+        "page": page,
+        "limit": limit,
+        "total": int(total_result.scalar_one() or 0),
+        "last_synced_at": datetime.now(timezone.utc).isoformat(),
+    }
 
 
 @router.post("/", response_model=ReminderResponse, status_code=status.HTTP_201_CREATED)
@@ -105,7 +131,8 @@ async def create_reminder(
     # Check if item exists and belongs to user
     stmt = select(ExtractedItem).where(
         ExtractedItem.id == request.extracted_item_id,
-        ExtractedItem.user_id == current_user.id
+        ExtractedItem.user_id == current_user.id,
+        ExtractedItem.deleted_at.is_(None),
     )
     result = await db.execute(stmt)
     item = result.scalar_one_or_none()

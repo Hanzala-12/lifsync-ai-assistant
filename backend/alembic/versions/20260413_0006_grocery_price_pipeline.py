@@ -1,7 +1,7 @@
 """grocery price pipeline schema
 
-Revision ID: 20260413_0006
-Revises: 20260412_0005
+Revision ID: 20260413_0018
+Revises: 20260413_0017
 Create Date: 2026-04-13 10:10:00
 """
 
@@ -13,13 +13,18 @@ from sqlalchemy.dialects import postgresql
 
 
 # revision identifiers, used by Alembic.
-revision: str = "20260413_0006"
-down_revision: Union[str, None] = "20260412_0005"
+revision: str = "20260413_0018"
+down_revision: Union[str, None] = "20260413_0017"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    if "grocery_price_rates" in inspector.get_table_names():
+        return
+
     op.execute('CREATE EXTENSION IF NOT EXISTS "pgcrypto";')
 
     op.create_table(
@@ -56,6 +61,11 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    if "grocery_price_rates" not in inspector.get_table_names():
+        return
+
     op.drop_index("ix_grocery_price_rates_province", table_name="grocery_price_rates")
     op.drop_index("ix_grocery_price_rates_source_report_date", table_name="grocery_price_rates")
     op.drop_table("grocery_price_rates")

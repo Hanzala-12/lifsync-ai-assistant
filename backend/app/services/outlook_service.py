@@ -101,7 +101,7 @@ class OutlookService:
         url = "https://graph.microsoft.com/v1.0/me/messages"
         params = {
             "$top": max_results,
-            "$select": "subject,body,receivedDateTime",
+            "$select": "subject,body,from,receivedDateTime",
             "$orderby": "receivedDateTime desc",
         }
         headers = {
@@ -120,6 +120,11 @@ class OutlookService:
         for msg in messages:
             subject = (msg.get("subject") or "No Subject").strip() or "No Subject"
             body_obj = msg.get("body") or {}
+            from_obj = msg.get("from") or {}
+            email_obj = from_obj.get("emailAddress") if isinstance(from_obj, dict) else {}
+            sender = ""
+            if isinstance(email_obj, dict):
+                sender = str(email_obj.get("address") or "").strip()
             content = body_obj.get("content") or ""
             content_type = str(body_obj.get("contentType") or "").lower()
             body_text = OutlookService._strip_html(content) if content_type == "html" else content.strip()
@@ -127,6 +132,7 @@ class OutlookService:
             extracted.append(
                 {
                     "subject": subject,
+                    "from": sender,
                     "body": body_text,
                     "raw_text": f"{subject}\n\n{body_text}",
                 }

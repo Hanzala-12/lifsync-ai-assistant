@@ -8,11 +8,12 @@ from typing import Literal
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.rate_limit import limiter
 from app.database import get_db
 from app.models.extracted_item import ExtractedItem
 from app.models.user import User
@@ -96,8 +97,10 @@ def _extract_openrouter_reply(response_data: dict) -> str:
 
 
 @router.post("/chat", response_model=AssistantChatResponse)
+@limiter.limit("20/hour")
 async def chat_with_assistant(
-    request: AssistantChatRequest,
+    request: Request,
+    payload: AssistantChatRequest,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(AuthService.get_current_user),
 ):
@@ -113,6 +116,7 @@ async def chat_with_assistant(
         select(ExtractedItem)
         .where(
             ExtractedItem.user_id == user.id,
+            ExtractedItem.deleted_at.is_(None),
             ExtractedItem.is_resolved.is_(False),
         )
         .order_by(ExtractedItem.due_date.asc().nulls_last(), ExtractedItem.created_at.desc())
@@ -143,10 +147,10 @@ async def chat_with_assistant(
     )
 
     contents = []
-    for message in request.conversation_history[-20:]:
+    for message in payload.conversation_history[-20:]:
         gemini_role = "model" if message.role == "assistant" else "user"
         contents.append({"role": gemini_role, "parts": [{"text": message.content}]})
-    contents.append({"role": "user", "parts": [{"text": request.message}]})
+    contents.append({"role": "user", "parts": [{"text": payload.message}]})
 
     env_path = Path(__file__).resolve().parents[2] / ".env"
     load_dotenv(dotenv_path=env_path, override=True)
@@ -188,7 +192,7 @@ async def chat_with_assistant(
                 headers["HTTP-Referer"] = referer
 
             history_messages = []
-            for message in request.conversation_history[-20:]:
+            for message in payload.conversation_history[-20:]:
                 history_messages.append(
                     {
                         "role": "assistant" if message.role == "assistant" else "user",
@@ -201,7 +205,7 @@ async def chat_with_assistant(
                 "messages": [
                     {"role": "system", "content": system_prompt},
                     *history_messages,
-                    {"role": "user", "content": request.message},
+                    {"role": "user", "content": payload.message},
                 ],
                 "temperature": 0.2,
             }

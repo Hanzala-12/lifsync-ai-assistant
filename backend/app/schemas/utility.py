@@ -15,6 +15,7 @@ class UtilityAccountCreate(BaseModel):
     reference_number: str
     nickname: Optional[str] = None
     property_label: Optional[str] = None
+    billing_cycle: Optional[str] = None
     budget_limit: Optional[float] = None
     split_count: int = 1
 
@@ -55,10 +56,21 @@ class UtilityAccountCreate(BaseModel):
             raise ValueError("split_count must be between 1 and 20")
         return v
 
+    @field_validator("billing_cycle")
+    @classmethod
+    def valid_billing_cycle(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        normalized = v.strip().lower()
+        if normalized not in {"monthly", "bimonthly", "quarterly"}:
+            raise ValueError("billing_cycle must be one of: monthly, bimonthly, quarterly")
+        return normalized
+
 
 class UtilityAccountUpdate(BaseModel):
     nickname: Optional[str] = None
     property_label: Optional[str] = None
+    billing_cycle: Optional[str] = None
     budget_limit: Optional[float] = None
     split_count: Optional[int] = None
     is_active: Optional[bool] = None
@@ -77,6 +89,16 @@ class UtilityAccountUpdate(BaseModel):
             raise ValueError("split_count must be between 1 and 20")
         return v
 
+    @field_validator("billing_cycle")
+    @classmethod
+    def valid_billing_cycle(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        normalized = v.strip().lower()
+        if normalized not in {"monthly", "bimonthly", "quarterly"}:
+            raise ValueError("billing_cycle must be one of: monthly, bimonthly, quarterly")
+        return normalized
+
 
 class BillResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -94,6 +116,8 @@ class BillResponse(BaseModel):
     bill_status: str
     new_bill: bool
     split_share: Optional[float]
+    paid_at: Optional[datetime]
+    paid_amount_pkr: Optional[float]
     fetched_at: datetime
 
 
@@ -108,6 +132,7 @@ class UtilityAccountResponse(BaseModel):
     reference_number: str
     nickname: Optional[str]
     property_label: Optional[str]
+    billing_cycle: str
     is_active: bool
     budget_limit: Optional[float]
     split_count: int
@@ -129,3 +154,8 @@ class BillComparisonItem(BaseModel):
     units_consumed: Optional[int]
     pct_change_amount: Optional[float]
     pct_change_units: Optional[float]
+
+
+class UtilityBillMarkPaidRequest(BaseModel):
+    paid_at: Optional[datetime] = None
+    paid_amount_pkr: Optional[float] = None

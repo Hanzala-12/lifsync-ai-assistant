@@ -1,5 +1,11 @@
 const rawBaseUrl = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 export const API_BASE_URL = rawBaseUrl.replace(/\/$/, "");
+const DEFAULT_API_TIMEOUT_MS = 15000;
+export const DATA_UPDATED_EVENT = "lifesync:data-updated";
+const configuredTimeout = Number(import.meta.env.VITE_API_TIMEOUT_MS);
+const API_TIMEOUT_MS = Number.isFinite(configuredTimeout) && configuredTimeout > 0
+  ? configuredTimeout
+  : DEFAULT_API_TIMEOUT_MS;
 
 export class ApiError extends Error {
   status: number;
@@ -38,6 +44,20 @@ function buildRequestBody(body: unknown): BodyInit | undefined {
   return JSON.stringify(body);
 }
 
+function emitDataUpdated(path: string, lastSyncedAt?: string) {
+  if (typeof window === "undefined") {
+    return;
+  }
+  window.dispatchEvent(
+    new CustomEvent(DATA_UPDATED_EVENT, {
+      detail: {
+        path,
+        last_synced_at: lastSyncedAt || new Date().toISOString(),
+      },
+    })
+  );
+}
+
 export async function apiRequest<T = unknown>(
   path: string,
   options: ApiRequestOptions = {}
@@ -54,11 +74,29 @@ export async function apiRequest<T = unknown>(
     requestHeaders.set("Content-Type", "application/json");
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...rest,
-    headers: requestHeaders,
-    body: buildRequestBody(body),
-  });
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...rest,
+      headers: requestHeaders,
+      body: buildRequestBody(body),
+      signal: controller.signal,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw new ApiError(
+        `Request timed out after ${Math.round(API_TIMEOUT_MS / 1000)}s`,
+        408,
+        null
+      );
+    }
+    throw error;
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
 
   if (!response.ok) {
     let details: unknown = null;
@@ -77,26 +115,44 @@ export async function apiRequest<T = unknown>(
       window.dispatchEvent(new CustomEvent("lifesync:unauthorized"));
     }
 
+    const detailField = (details as { detail?: unknown } | null)?.detail;
+    const structuredDetail =
+      typeof detailField === "object" && detailField !== null
+        ? (detailField as { message?: unknown })
+        : null;
+
     const message =
-      (details as { detail?: string } | null)?.detail ||
+      (typeof detailField === "string" ? detailField : null) ||
+      (typeof structuredDetail?.message === "string" ? structuredDetail.message : null) ||
       (typeof details === "string" ? details : `Request failed with status ${response.status}`);
 
     throw new ApiError(message, response.status, details);
   }
 
   if (responseType === "blob") {
-    return (await response.blob()) as T;
+    const payload = (await response.blob()) as T;
+    emitDataUpdated(path);
+    return payload;
   }
 
   if (responseType === "text") {
-    return (await response.text()) as T;
+    const payload = (await response.text()) as T;
+    emitDataUpdated(path);
+    return payload;
   }
 
   if (response.status === 204) {
+    emitDataUpdated(path);
     return undefined as T;
   }
 
-  return (await response.json()) as T;
+  const payload = (await response.json()) as T;
+  const freshness =
+    typeof payload === "object" && payload !== null && "last_synced_at" in (payload as Record<string, unknown>)
+      ? (payload as Record<string, unknown>).last_synced_at
+      : null;
+  emitDataUpdated(path, typeof freshness === "string" ? freshness : undefined);
+  return payload;
 }
 
 export function withQuery(path: string, params: Record<string, string | number | boolean | undefined | null>): string {

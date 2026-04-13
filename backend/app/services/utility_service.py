@@ -9,6 +9,7 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -17,15 +18,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import AsyncSessionLocal
 from app.models.document import Document, DocumentSource
 from app.models.extracted_item import ExtractedItem, ItemType, UrgencyLevel
+from app.models.notification import NotificationType
 from app.models.reminder import Reminder, ReminderChannel
 from app.models.utility_account import UtilityAccount
 from app.models.utility_bill import UtilityBill
-from app.services.push_service import PushService
+from app.services.notification_service import NotificationChannel, send_notification
 from app.services.scrapers import get_scraper
 from app.services.scrapers.base import BillResult
 from app.services.scrapers.taxonomy import ALL_PROVIDER_IDS, PROVIDER_TO_CATEGORY, UTILITY_TAXONOMY
 
 logger = logging.getLogger(__name__)
+PAKISTAN_TZ = ZoneInfo("Asia/Karachi")
 
 
 _PITC_PROVIDER_PATHS: dict[str, str] = {
@@ -140,11 +143,13 @@ async def _send_new_bill_push_notification(db: AsyncSession, account: UtilityAcc
         body = f"{customer_name}: {body}"
 
     try:
-        await PushService.send_user_notification(
+        await send_notification(
             db=db,
             user_id=account.user_id,
             title="New utility bill arrived",
             body=body,
+            notification_type=NotificationType.utility_new_bill,
+            channels=[NotificationChannel.in_app, NotificationChannel.web_push],
             data={
                 "type": "utility_new_bill",
                 "account_id": str(account.id),
@@ -176,6 +181,7 @@ async def add_utility_account(
     reference_number: str,
     nickname: str | None,
     property_label: str | None,
+    billing_cycle: str | None,
     budget_limit: float | None,
     split_count: int,
     db: AsyncSession,
@@ -197,10 +203,20 @@ async def add_utility_account(
             detail=f"{provider_id} belongs to '{expected_category}', not '{category}'. Please select the correct category.",
         )
 
+    normalized_billing_cycle = (billing_cycle or "").strip().lower()
+    if not normalized_billing_cycle:
+        normalized_billing_cycle = "bimonthly" if provider_id == "IESCO" else "monthly"
+    if normalized_billing_cycle not in {"monthly", "bimonthly", "quarterly"}:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="billing_cycle must be one of: monthly, bimonthly, quarterly.",
+        )
+
     duplicate_stmt = select(UtilityAccount).where(
         UtilityAccount.user_id == user_id,
         UtilityAccount.provider_id == provider_id,
         UtilityAccount.reference_number == reference_number,
+        UtilityAccount.deleted_at.is_(None),
     )
     duplicate_result = await db.execute(duplicate_stmt)
     duplicate = duplicate_result.scalar_one_or_none()
@@ -217,6 +233,7 @@ async def add_utility_account(
         reference_number=reference_number,
         nickname=nickname,
         property_label=property_label,
+        billing_cycle=normalized_billing_cycle,
         budget_limit=_to_decimal(budget_limit),
         split_count=split_count,
     )
@@ -337,6 +354,7 @@ async def fetch_and_save_bill(account: UtilityAccount, db: AsyncSession) -> dict
         ),
         source=DocumentSource.manual,
         ai_processed=True,
+        extraction_status="success",
     )
     db.add(doc)
     await db.flush()
@@ -393,7 +411,7 @@ async def fetch_and_save_bill(account: UtilityAccount, db: AsyncSession) -> dict
             result.payable_amount,
             account.budget_limit,
         )
-        await PushService.send_user_notification(
+        await send_notification(
             db=db,
             user_id=account.user_id,
             title="Budget alert",
@@ -401,6 +419,8 @@ async def fetch_and_save_bill(account: UtilityAccount, db: AsyncSession) -> dict
                 f"Budget alert: {account.provider_id} bill (PKR {result.payable_amount:,.0f}) "
                 f"exceeds your limit of PKR {float(account.budget_limit):,.0f}"
             ),
+            notification_type=NotificationType.budget_alert,
+            channels=[NotificationChannel.in_app, NotificationChannel.web_push],
             data={
                 "account_id": str(account.id),
                 "provider": account.provider_id,
@@ -409,7 +429,8 @@ async def fetch_and_save_bill(account: UtilityAccount, db: AsyncSession) -> dict
         )
 
     if due_date:
-        remind_at = datetime(due_date.year, due_date.month, due_date.day, 9, 0, tzinfo=timezone.utc) - timedelta(days=2)
+        remind_at_local = datetime(due_date.year, due_date.month, due_date.day, 9, 0, tzinfo=PAKISTAN_TZ) - timedelta(days=2)
+        remind_at = remind_at_local.astimezone(timezone.utc)
         if remind_at < datetime.now(timezone.utc):
             remind_at = datetime.now(timezone.utc) + timedelta(minutes=5)
 
@@ -437,7 +458,7 @@ async def get_analytics_for_user(user_id: UUID, db: AsyncSession) -> dict:
     stmt = (
         select(UtilityBill, UtilityAccount)
         .join(UtilityAccount, UtilityBill.utility_account_id == UtilityAccount.id)
-        .where(UtilityBill.user_id == user_id)
+        .where(UtilityBill.user_id == user_id, UtilityAccount.deleted_at.is_(None))
     )
     result = await db.execute(stmt)
     rows = result.all()
@@ -546,7 +567,7 @@ async def get_analytics_for_user(user_id: UUID, db: AsyncSession) -> dict:
             }
         )
 
-    accounts_stmt = select(UtilityAccount).where(UtilityAccount.user_id == user_id)
+    accounts_stmt = select(UtilityAccount).where(UtilityAccount.user_id == user_id, UtilityAccount.deleted_at.is_(None))
     accounts_result = await db.execute(accounts_stmt)
     accounts_count = len(accounts_result.scalars().all())
 
@@ -565,7 +586,11 @@ async def get_analytics_for_user(user_id: UUID, db: AsyncSession) -> dict:
 
 
 async def get_comparison_for_account(account_id: UUID, user_id: UUID, months: int, db: AsyncSession) -> list:
-    account_stmt = select(UtilityAccount).where(UtilityAccount.id == account_id, UtilityAccount.user_id == user_id)
+    account_stmt = select(UtilityAccount).where(
+        UtilityAccount.id == account_id,
+        UtilityAccount.user_id == user_id,
+        UtilityAccount.deleted_at.is_(None),
+    )
     account_result = await db.execute(account_stmt)
     account = account_result.scalar_one_or_none()
     if not account:
@@ -617,7 +642,11 @@ async def get_comparison_for_account(account_id: UUID, user_id: UUID, months: in
 
 
 async def export_bill_history(account_id: UUID, user_id: UUID, format: str, db: AsyncSession) -> bytes:
-    account_stmt = select(UtilityAccount).where(UtilityAccount.id == account_id, UtilityAccount.user_id == user_id)
+    account_stmt = select(UtilityAccount).where(
+        UtilityAccount.id == account_id,
+        UtilityAccount.user_id == user_id,
+        UtilityAccount.deleted_at.is_(None),
+    )
     account_result = await db.execute(account_stmt)
     account = account_result.scalar_one_or_none()
     if not account:
@@ -744,7 +773,7 @@ def render_single_bill_pdf(account: UtilityAccount, bill: UtilityBill) -> bytes:
 
 
 async def run_daily_check(db: AsyncSession):
-    stmt = select(UtilityAccount).where(UtilityAccount.is_active.is_(True))
+    stmt = select(UtilityAccount).where(UtilityAccount.is_active.is_(True), UtilityAccount.deleted_at.is_(None))
     result = await db.execute(stmt)
     active_accounts = result.scalars().all()
 
@@ -762,7 +791,7 @@ async def run_daily_check(db: AsyncSession):
         semaphore = semaphores[provider_id]
         async with semaphore, AsyncSessionLocal() as task_db:
             task_account = await task_db.get(UtilityAccount, account_id)
-            if not task_account:
+            if not task_account or task_account.deleted_at is not None:
                 return {"success": False, "error": "Account missing"}
             outcome = await fetch_and_save_bill(task_account, task_db)
             await task_db.commit()
@@ -830,6 +859,8 @@ def serialize_bill(
         "bill_status": bill.bill_status,
         "new_bill": new_bill,
         "split_share": split_share,
+        "paid_at": bill.paid_at,
+        "paid_amount_pkr": _float_or_none(bill.paid_amount_pkr),
         "fetched_at": bill.fetched_at,
     }
 
@@ -845,6 +876,7 @@ def serialize_account(account: UtilityAccount, latest_bill: UtilityBill | None =
         "reference_number": account.reference_number,
         "nickname": account.nickname,
         "property_label": account.property_label,
+        "billing_cycle": account.billing_cycle,
         "is_active": account.is_active,
         "budget_limit": _float_or_none(account.budget_limit),
         "split_count": account.split_count,

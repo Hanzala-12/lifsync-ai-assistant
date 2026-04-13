@@ -4,10 +4,13 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { NavLink, useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
-import { apiRequest } from "@/lib/api";
+import { formatDateTimePK } from "@/lib/format";
+import { listNotifications, markNotificationRead, markNotificationsReadAll } from "@/lib/services";
+import type { AppNotification } from "@/lib/services";
 
 const navItems = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
@@ -29,6 +32,7 @@ export function Header() {
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const [unreadCount, setUnreadCount] = useState(0);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
 
   const initials = (user?.full_name || user?.email || "U")
     .split(" ")
@@ -42,12 +46,14 @@ export function Header() {
 
     async function loadUnread() {
       try {
-        const reminders = await apiRequest<Array<{ id: string }>>("/api/reminders/?unread_only=true");
+        const payload = await listNotifications(1, 20);
         if (!cancelled) {
-          setUnreadCount(reminders.length);
+          setNotifications(payload.items);
+          setUnreadCount(payload.unread_count);
         }
       } catch {
         if (!cancelled) {
+          setNotifications([]);
           setUnreadCount(0);
         }
       }
@@ -61,6 +67,48 @@ export function Header() {
       window.clearInterval(interval);
     };
   }, []);
+
+  function notificationTarget(type: AppNotification["type"]) {
+    if (type === "utility_new_bill" || type === "utility_overdue" || type === "budget_alert") {
+      return "/utility";
+    }
+    if (type === "medication_refill") {
+      return "/medications";
+    }
+    if (type === "reminder") {
+      return "/items";
+    }
+    return "/dashboard";
+  }
+
+  async function handleNotificationClick(entry: AppNotification) {
+    try {
+      if (!entry.read_at) {
+        await markNotificationRead(entry.id);
+        setNotifications((prev) =>
+          prev.map((notification) =>
+            notification.id === entry.id ? { ...notification, read_at: new Date().toISOString() } : notification
+          )
+        );
+        setUnreadCount((prev) => Math.max(0, prev - 1));
+      }
+    } catch {
+      // Ignore read-mark failure and still navigate.
+    }
+
+    navigate(notificationTarget(entry.type));
+  }
+
+  async function handleMarkAllRead() {
+    try {
+      await markNotificationsReadAll();
+      const now = new Date().toISOString();
+      setNotifications((prev) => prev.map((notification) => ({ ...notification, read_at: now })));
+      setUnreadCount(0);
+    } catch {
+      // Ignore mark-all failures to avoid noisy header errors.
+    }
+  }
 
   function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -126,10 +174,45 @@ export function Header() {
       </div>
       
       <div className="flex items-center gap-2 md:gap-4">
-        <Button variant="ghost" size="icon" className="relative rounded-full" onClick={() => navigate("/settings") }>
-          <Bell className="w-5 h-5 text-muted-foreground" />
-          {unreadCount > 0 ? <span className="absolute top-2 right-2 w-2 h-2 bg-primary rounded-full border-2 border-background" /> : null}
-        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" className="relative rounded-full">
+              <Bell className="w-5 h-5 text-muted-foreground" />
+              {unreadCount > 0 ? (
+                <span className="absolute -top-0.5 -right-0.5 min-w-5 h-5 rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground flex items-center justify-center">
+                  {unreadCount > 99 ? "99+" : unreadCount}
+                </span>
+              ) : null}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" sideOffset={8} className="w-80">
+            <DropdownMenuLabel className="flex items-center justify-between gap-2 px-2">
+              <span>Notifications</span>
+              {unreadCount > 0 ? (
+                <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={handleMarkAllRead}>
+                  Read all
+                </Button>
+              ) : null}
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            {notifications.length === 0 ? (
+              <div className="px-3 py-4 text-sm text-muted-foreground">No notifications yet.</div>
+            ) : (
+              notifications.map((entry) => (
+                <DropdownMenuItem key={entry.id} onClick={() => handleNotificationClick(entry)} className="items-start py-2">
+                  <div className="flex w-full items-start gap-2">
+                    {entry.read_at ? <span className="mt-1.5 h-2 w-2 rounded-full bg-transparent" /> : <span className="mt-1.5 h-2 w-2 rounded-full bg-blue-500" />}
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{entry.title}</p>
+                      <p className="line-clamp-2 text-xs text-muted-foreground">{entry.body}</p>
+                      <p className="mt-1 text-[11px] text-muted-foreground">{formatDateTimePK(entry.created_at)}</p>
+                    </div>
+                  </div>
+                </DropdownMenuItem>
+              ))
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
         <div className="h-8 w-[1px] bg-border mx-1 hidden md:block" />
         <Avatar className="w-8 h-8 border cursor-pointer hover:opacity-80 transition-opacity" title={user?.email || "User"}>
           <AvatarImage src="" />

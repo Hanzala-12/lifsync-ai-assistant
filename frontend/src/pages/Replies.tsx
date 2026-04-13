@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { format } from "date-fns";
 import { Mail, Search } from "lucide-react";
 import { toast } from "sonner";
 
@@ -8,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ApiError } from "@/lib/api";
+import { formatDateTimePK } from "@/lib/format";
 import { listSentReplies, SentReply } from "@/lib/services";
 
 export function Replies() {
@@ -23,7 +23,7 @@ export function Replies() {
         setIsLoading(true);
         const payload = await listSentReplies();
         if (!cancelled) {
-          setReplies(payload);
+          setReplies(payload.items || []);
         }
       } catch (error) {
         if (!cancelled) {
@@ -101,7 +101,7 @@ export function Replies() {
                   <Badge variant="outline" className="uppercase">{reply.sent_via}</Badge>
                 </div>
                 <p className="text-sm text-muted-foreground">To: {reply.to_email}</p>
-                <p className="text-xs text-muted-foreground">Sent: {format(new Date(reply.sent_at), "PPP p")}</p>
+                <p className="text-xs text-muted-foreground">Sent: {formatDateTimePK(reply.sent_at)}</p>
                 <div className="text-sm text-muted-foreground whitespace-pre-wrap line-clamp-4 pt-1 border-t border-border/60 mt-1">
                   {reply.body}
                 </div>

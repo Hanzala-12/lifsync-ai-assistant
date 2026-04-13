@@ -59,6 +59,7 @@ async def global_search(
         select(Document)
         .where(
             Document.user_id == user.id,
+            Document.deleted_at.is_(None),
             or_(
                 Document.title.ilike(token),
                 Document.raw_text.ilike(token),
@@ -74,6 +75,7 @@ async def global_search(
         select(ExtractedItem)
         .where(
             ExtractedItem.user_id == user.id,
+            ExtractedItem.deleted_at.is_(None),
             or_(
                 ExtractedItem.title.ilike(token),
                 ExtractedItem.description.ilike(token),
@@ -92,6 +94,7 @@ async def global_search(
         .where(
             Reminder.user_id == user.id,
             ExtractedItem.user_id == user.id,
+            ExtractedItem.deleted_at.is_(None),
             or_(
                 ExtractedItem.title.ilike(token),
                 ExtractedItem.description.ilike(token),
@@ -108,6 +111,7 @@ async def global_search(
         select(UtilityAccount)
         .where(
             UtilityAccount.user_id == user.id,
+            UtilityAccount.deleted_at.is_(None),
             or_(
                 UtilityAccount.provider_id.ilike(token),
                 UtilityAccount.reference_number.ilike(token),

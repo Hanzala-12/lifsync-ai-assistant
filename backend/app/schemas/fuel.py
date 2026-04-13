@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 _ALLOWED_FUEL_TYPES = {"petrol", "diesel", "cng", "electric"}
 
@@ -95,6 +95,7 @@ class FuelSummaryResponse(BaseModel):
     spend_vs_last_month_pct: float
     anomaly_detected: bool
     anomaly_message: str | None
+    last_synced_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
 class FuelChartDataset(BaseModel):
@@ -106,6 +107,7 @@ class FuelChartDataset(BaseModel):
 class FuelChartResponse(BaseModel):
     labels: list[str]
     datasets: list[FuelChartDataset]
+    last_synced_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
 class VehicleListResponse(BaseModel):
@@ -113,6 +115,7 @@ class VehicleListResponse(BaseModel):
     total: int
     page: int
     pages: int
+    last_synced_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
 class FuelLogListResponse(BaseModel):
@@ -120,6 +123,7 @@ class FuelLogListResponse(BaseModel):
     total: int
     page: int
     pages: int
+    last_synced_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
 class EfficiencyTrendPoint(BaseModel):

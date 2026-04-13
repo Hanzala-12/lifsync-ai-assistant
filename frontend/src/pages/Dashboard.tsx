@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { formatDistanceToNow } from "date-fns";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ArrowUpRight, Clock, FileText, Fuel, Package, Pill, Zap } from "lucide-react";
 import { toast } from "sonner";
@@ -9,16 +8,22 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiError } from "@/lib/api";
+import { formatCurrencyPKR, formatDatePK, formatMonthShortPK } from "@/lib/format";
 import {
+  DashboardUpcomingResponse,
   DocumentItem,
+  getDashboardUpcoming,
   getItemsSummary,
   getLatestReport,
   getUtilityAnalytics,
   ItemsSummary,
   listDocuments,
   listItems,
+  seedDemoData,
   UtilityAnalytics,
 } from "@/lib/services";
+
+const DEMO_STATUS_EVENT = "lifesync:demo-status-changed";
 
 function buildDocumentTrend(documents: DocumentItem[]) {
   const now = new Date();
@@ -27,7 +32,7 @@ function buildDocumentTrend(documents: DocumentItem[]) {
     const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
     months.push({
       key: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`,
-      label: date.toLocaleString("en-US", { month: "short" }),
+      label: formatMonthShortPK(date),
     });
   }
 
@@ -45,55 +50,112 @@ function buildDocumentTrend(documents: DocumentItem[]) {
 
 export function Dashboard() {
   const [isLoading, setIsLoading] = useState(true);
+  const [isSeedingDemo, setIsSeedingDemo] = useState(false);
   const [summary, setSummary] = useState<ItemsSummary | null>(null);
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [openItems, setOpenItems] = useState<number>(0);
   const [utilityAnalytics, setUtilityAnalytics] = useState<UtilityAnalytics | null>(null);
+  const [upcomingAttention, setUpcomingAttention] = useState<DashboardUpcomingResponse | null>(null);
   const [lastMonthSummary, setLastMonthSummary] = useState<string>("");
 
   const chartData = useMemo(() => buildDocumentTrend(documents), [documents]);
   const recentDocs = documents.slice(0, 4);
 
+  const loadDashboard = useCallback(async () => {
+    try {
+      setIsLoading(true);
+      const [summaryData, documentsData, itemsData, utilityData, upcomingData, latestReport] = await Promise.all([
+        getItemsSummary(),
+        listDocuments(1, 80),
+        listItems({ resolved: false, requires_confirmation: false }),
+        getUtilityAnalytics(),
+        getDashboardUpcoming(),
+        getLatestReport().catch(() => null),
+      ]);
+
+      setSummary(summaryData);
+      setDocuments(documentsData.items);
+      setOpenItems(itemsData.total || itemsData.items.length);
+      setUtilityAnalytics(utilityData);
+      setUpcomingAttention(upcomingData);
+      setLastMonthSummary(latestReport?.ai_summary || "No monthly summary available yet.");
+    } catch (error) {
+      const message = error instanceof ApiError ? error.message : "Failed to load dashboard";
+      toast.error(message);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
 
-    async function loadDashboard() {
-      try {
-        setIsLoading(true);
-        const [summaryData, documentsData, itemsData, utilityData, latestReport] = await Promise.all([
-          getItemsSummary(),
-          listDocuments(1, 80),
-          listItems({ resolved: false }),
-          getUtilityAnalytics(),
-          getLatestReport().catch(() => null),
-        ]);
-
-        if (cancelled) {
-          return;
-        }
-
-        setSummary(summaryData);
-        setDocuments(documentsData.items);
-        setOpenItems(itemsData.items.length);
-        setUtilityAnalytics(utilityData);
-        setLastMonthSummary(latestReport?.ai_summary || "No monthly summary available yet.");
-      } catch (error) {
-        if (!cancelled) {
-          const message = error instanceof ApiError ? error.message : "Failed to load dashboard";
-          toast.error(message);
-        }
-      } finally {
-        if (!cancelled) {
-          setIsLoading(false);
-        }
+    async function load() {
+      if (cancelled) {
+        return;
       }
+      await loadDashboard();
     }
 
-    loadDashboard();
+    void load();
     return () => {
       cancelled = true;
     };
+  }, [loadDashboard]);
+
+  useEffect(() => {
+    function handleOutstandingUpdate(event: Event) {
+      const detail = (event as CustomEvent<{ delta?: number }>).detail;
+      const delta = Number(detail?.delta || 0);
+      if (!Number.isFinite(delta) || delta === 0) {
+        return;
+      }
+      setOpenItems((prev) => Math.max(0, prev + delta));
+    }
+
+    window.addEventListener("lifesync:outstanding-updated", handleOutstandingUpdate as EventListener);
+    return () => {
+      window.removeEventListener("lifesync:outstanding-updated", handleOutstandingUpdate as EventListener);
+    };
   }, []);
+
+  useEffect(() => {
+    function handleDemoStatusChanged() {
+      void loadDashboard();
+    }
+
+    window.addEventListener(DEMO_STATUS_EVENT, handleDemoStatusChanged);
+    return () => {
+      window.removeEventListener(DEMO_STATUS_EVENT, handleDemoStatusChanged);
+    };
+  }, [loadDashboard]);
+
+  const hasAnyData = useMemo(() => {
+    return (
+      documents.length > 0 ||
+      openItems > 0 ||
+      (summary?.resolved || 0) > 0 ||
+      (utilityAnalytics?.accounts_count || 0) > 0 ||
+      (upcomingAttention?.items.length || 0) > 0 ||
+      (summary?.medications?.active_count || 0) > 0 ||
+      (summary?.fuel?.total_spend_this_month || 0) > 0
+    );
+  }, [documents.length, openItems, summary?.fuel?.total_spend_this_month, summary?.medications?.active_count, summary?.resolved, upcomingAttention?.items.length, utilityAnalytics?.accounts_count]);
+
+  async function handleLoadDemoData() {
+    try {
+      setIsSeedingDemo(true);
+      await seedDemoData();
+      window.dispatchEvent(new CustomEvent(DEMO_STATUS_EVENT, { detail: { active: true } }));
+      await loadDashboard();
+      toast.success("Demo data loaded.");
+    } catch (error) {
+      const message = error instanceof ApiError ? error.message : "Failed to load demo data";
+      toast.error(message);
+    } finally {
+      setIsSeedingDemo(false);
+    }
+  }
 
   if (isLoading) {
     return <div className="text-sm text-muted-foreground">Loading dashboard...</div>;
@@ -115,6 +177,64 @@ export function Dashboard() {
           </Button>
         </div>
       </div>
+
+      <Card className="border-border/50 shadow-sm">
+        <CardHeader className="pb-3">
+          <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+            <CardTitle className="text-lg">Needs Attention</CardTitle>
+            <div className="flex flex-wrap gap-2 text-xs">
+              <Badge variant="destructive">Overdue: {upcomingAttention?.counts.overdue || 0}</Badge>
+              <Badge variant="secondary">Due soon: {upcomingAttention?.counts.due_soon || 0}</Badge>
+              <Badge variant="outline">Upcoming: {upcomingAttention?.counts.upcoming || 0}</Badge>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          {(upcomingAttention?.items.length || 0) === 0 ? (
+            <p className="text-sm text-muted-foreground">No urgent or upcoming items right now.</p>
+          ) : (
+            upcomingAttention?.items.slice(0, 8).map((entry) => (
+              <Link
+                key={`${entry.kind}-${entry.id}`}
+                to={entry.path}
+                className="flex items-center justify-between rounded-lg border bg-secondary/20 p-3 hover:bg-secondary/40 transition-colors"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">{entry.title}</p>
+                  <p className="truncate text-xs text-muted-foreground">{entry.subtitle || entry.kind.toUpperCase()}</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{entry.status.replace("_", " ")}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {entry.due_date ? formatDatePK(entry.due_date) : "No due date"}
+                  </p>
+                </div>
+              </Link>
+            ))
+          )}
+        </CardContent>
+      </Card>
+
+      {!hasAnyData ? (
+        <Card className="border-dashed border-2 border-primary/30 bg-primary/5 shadow-sm">
+          <CardContent className="pt-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+            <div>
+              <h2 className="text-lg font-semibold">Start with guided demo data</h2>
+              <p className="text-sm text-muted-foreground mt-1">
+                Your workspace is empty. Load a realistic sample to explore Dashboard, Utility, Fuel, and Medication flows instantly.
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <Button variant="outline" asChild>
+                <Link to="/upload">Upload your own file</Link>
+              </Button>
+              <Button onClick={handleLoadDemoData} disabled={isSeedingDemo}>
+                {isSeedingDemo ? "Loading demo..." : "Load demo data"}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
 
       <div className="grid gap-4 md:grid-cols-6">
         <Card className="border-none shadow-sm bg-primary/5">
@@ -164,7 +284,7 @@ export function Dashboard() {
             </div>
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold">PKR {(summary?.fuel?.total_spend_this_month || 0).toLocaleString()}</div>
+            <div className="text-3xl font-bold">{formatCurrencyPKR(summary?.fuel?.total_spend_this_month || 0)}</div>
             <p className="text-xs mt-1 text-muted-foreground">{summary?.fuel?.anomaly_detected ? summary?.fuel?.anomaly_message || "Anomaly detected" : "On track this month"}</p>
             <div className="mt-2">
               <Button variant="ghost" size="sm" asChild>
@@ -265,7 +385,7 @@ export function Dashboard() {
                         <div className="flex items-center gap-2 mt-1.5">
                           <Badge variant="secondary" className="text-[10px] px-1.5 py-0 font-normal uppercase">{doc.source}</Badge>
                           <span className="text-xs text-muted-foreground flex items-center gap-1">
-                            <Clock className="w-3 h-3" /> {formatDistanceToNow(new Date(doc.created_at), { addSuffix: true })}
+                            <Clock className="w-3 h-3" /> {formatDatePK(doc.created_at)}
                           </span>
                         </div>
                       </div>
