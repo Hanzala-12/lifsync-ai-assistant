@@ -863,6 +863,13 @@ export function UtilityAccounts() {
                       <p>Last Checked: <span className="text-foreground font-medium">{getDateTimeLabel(account.last_checked_at)}</span></p>
                     </div>
 
+                    {latestBill?.anomaly_explanation ? (
+                      <div className="mt-3 rounded-lg border border-amber-300/60 bg-amber-50 p-3 text-sm text-amber-900">
+                        <p className="font-medium">Anomaly detected</p>
+                        <p className="mt-1">{latestBill.anomaly_explanation}</p>
+                      </div>
+                    ) : null}
+
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                       <div className="text-sm text-muted-foreground">
                         <span className="font-medium text-foreground">{account.category}</span>
@@ -1053,6 +1060,12 @@ export function UtilityAccounts() {
                 <p className="text-xs text-muted-foreground">Units</p>
                 <p className="font-medium mt-1">{viewingBill.units_consumed ?? "N/A"}</p>
               </div>
+              {viewingBill.anomaly_explanation ? (
+                <div className="rounded-lg border border-amber-300/60 bg-amber-50 p-3 text-amber-900 col-span-1 sm:col-span-2">
+                  <p className="text-xs text-amber-700">Anomaly explanation</p>
+                  <p className="font-medium mt-1">{viewingBill.anomaly_explanation}</p>
+                </div>
+              ) : null}
               <div className="rounded-lg border p-3 bg-secondary/20 col-span-1 sm:col-span-2 break-words">
                 <p className="text-xs text-muted-foreground">Fetched At</p>
                 <p className="font-medium mt-1">{getDateTimeLabel(viewingBill.fetched_at)}</p>

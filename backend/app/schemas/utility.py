@@ -118,6 +118,7 @@ class BillResponse(BaseModel):
     split_share: Optional[float]
     paid_at: Optional[datetime]
     paid_amount_pkr: Optional[float]
+    anomaly_explanation: Optional[str]
     fetched_at: datetime
 
 

@@ -22,6 +22,7 @@ from app.models.notification import NotificationType
 from app.models.reminder import Reminder, ReminderChannel
 from app.models.utility_account import UtilityAccount
 from app.models.utility_bill import UtilityBill
+from app.services.ai_service import AIService
 from app.services.notification_service import NotificationChannel, send_notification
 from app.services.scrapers import get_scraper
 from app.services.scrapers.base import BillResult
@@ -160,6 +161,77 @@ async def _send_new_bill_push_notification(db: AsyncSession, account: UtilityAcc
         )
     except Exception as exc:  # pragma: no cover - notifications should not block bill ingestion
         logger.warning("Failed to send new bill push notification for bill %s: %s", bill.id, exc)
+
+
+async def _generate_bill_anomaly_explanation(
+    db: AsyncSession,
+    account: UtilityAccount,
+    bill: UtilityBill,
+    *,
+    current_amount: Decimal | None,
+    current_units: int | None,
+) -> str | None:
+    if current_amount is None:
+        bill.anomaly_explanation = None
+        return None
+
+    history_stmt = (
+        select(UtilityBill)
+        .where(
+            UtilityBill.utility_account_id == account.id,
+            UtilityBill.id != bill.id,
+            UtilityBill.payable_amount.is_not(None),
+        )
+        .order_by(UtilityBill.billing_month_key.desc(), UtilityBill.fetched_at.desc())
+        .limit(6)
+    )
+    history_result = await db.execute(history_stmt)
+    history = [row for row in history_result.scalars().all() if not _is_mock_bill(row)]
+    recent_history = history[:3]
+    if len(recent_history) < 2:
+        bill.anomaly_explanation = None
+        return None
+
+    average_amount = sum((entry.payable_amount or Decimal("0")) for entry in recent_history) / Decimal(len(recent_history))
+    average_units_candidates = [entry.units_consumed for entry in recent_history if entry.units_consumed is not None]
+    average_units = (
+        sum(average_units_candidates) / len(average_units_candidates)
+        if average_units_candidates
+        else None
+    )
+
+    amount_anomaly = average_amount > 0 and current_amount > (average_amount * Decimal("1.20"))
+    units_anomaly = (
+        average_units is not None
+        and current_units is not None
+        and average_units > 0
+        and current_units > (average_units * 1.15)
+    )
+
+    if not amount_anomaly and not units_anomaly:
+        bill.anomaly_explanation = None
+        return None
+
+    history_summary = [
+        {
+            "billing_month": entry.billing_month,
+            "amount": float(entry.payable_amount or 0),
+            "units": entry.units_consumed,
+        }
+        for entry in recent_history
+    ]
+    explanation = await AIService.explain_anomaly(
+        {
+            "domain": "utility_bill",
+            "provider": account.provider_id,
+            "billing_month": bill.billing_month,
+            "current_amount": float(current_amount),
+            "current_units": current_units,
+            "recent_history": history_summary,
+        }
+    )
+    bill.anomaly_explanation = explanation
+    return explanation
 
 
 def build_description(account: UtilityAccount, result: BillResult) -> str:
@@ -326,6 +398,13 @@ async def fetch_and_save_bill(account: UtilityAccount, db: AsyncSession) -> dict
                 merged_raw[key] = value
         existing_live_bill.raw_data = merged_raw
         existing_live_bill.fetched_at = datetime.now(timezone.utc)
+        await _generate_bill_anomaly_explanation(
+            db,
+            account,
+            existing_live_bill,
+            current_amount=existing_live_bill.payable_amount,
+            current_units=existing_live_bill.units_consumed,
+        )
         return {"success": True, "new_bill": False, "bill": existing_live_bill}
 
     # If an old mock row exists for this same month, overwrite it with live fields.
@@ -339,6 +418,13 @@ async def fetch_and_save_bill(account: UtilityAccount, db: AsyncSession) -> dict
         existing_mock_bill.units_consumed = result.units_consumed
         existing_mock_bill.raw_data = result_raw
         existing_mock_bill.fetched_at = datetime.now(timezone.utc)
+        await _generate_bill_anomaly_explanation(
+            db,
+            account,
+            existing_mock_bill,
+            current_amount=existing_mock_bill.payable_amount,
+            current_units=existing_mock_bill.units_consumed,
+        )
         return {"success": True, "new_bill": False, "bill": existing_mock_bill}
 
     doc = Document(
@@ -399,6 +485,13 @@ async def fetch_and_save_bill(account: UtilityAccount, db: AsyncSession) -> dict
     )
     db.add(new_bill)
     await db.flush()
+    await _generate_bill_anomaly_explanation(
+        db,
+        account,
+        new_bill,
+        current_amount=new_bill.payable_amount,
+        current_units=new_bill.units_consumed,
+    )
 
     await _send_new_bill_push_notification(db, account, new_bill)
 
@@ -861,6 +954,7 @@ def serialize_bill(
         "split_share": split_share,
         "paid_at": bill.paid_at,
         "paid_amount_pkr": _float_or_none(bill.paid_amount_pkr),
+        "anomaly_explanation": bill.anomaly_explanation,
         "fetched_at": bill.fetched_at,
     }
 

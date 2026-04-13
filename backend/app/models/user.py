@@ -38,6 +38,8 @@ class User(Base, TimestampMixin):
     outlook_access_token: Mapped[str | None] = mapped_column(Text, nullable=True)
     outlook_refresh_token: Mapped[str | None] = mapped_column(Text, nullable=True)
     outlook_connected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    notification_channels: Mapped[str] = mapped_column(Text, nullable=False, default="in_app,web_push", server_default="in_app,web_push")
+    whatsapp_number: Mapped[str | None] = mapped_column(String(32), nullable=True)
     anomaly_explanation: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     documents: Mapped[list["Document"]] = relationship(back_populates="user", cascade="all, delete-orphan")

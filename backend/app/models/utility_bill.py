@@ -34,6 +34,7 @@ class UtilityBill(Base):
     bill_status: Mapped[str] = mapped_column(String(20), nullable=False, default="new", server_default="new")
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     paid_amount_pkr: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    anomaly_explanation: Mapped[str | None] = mapped_column(Text, nullable=True)
     raw_data: Mapped[dict | None] = mapped_column(JSONB(astext_type=Text()), nullable=True)
     notification_sent: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     extracted_item_id: Mapped[uuid.UUID | None] = mapped_column(

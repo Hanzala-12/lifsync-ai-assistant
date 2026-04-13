@@ -228,6 +228,7 @@ export type UtilityBill = {
   split_share: number | null;
   paid_at: string | null;
   paid_amount_pkr: number | null;
+  anomaly_explanation: string | null;
   fetched_at: string;
 };
 
@@ -291,6 +292,19 @@ export type PaginatedListResponse<T> = {
 export type IntegrationStatus = {
   connected: boolean;
   connected_at: string | null;
+};
+
+export type NotificationPreferences = {
+  in_app_enabled: boolean;
+  web_push_enabled: boolean;
+  whatsapp_enabled: boolean;
+  whatsapp_number: string | null;
+};
+
+export type KnownSenderRule = {
+  id: string;
+  sender_domain: string;
+  document_type: "utility_bill" | "medical_report" | "legal_notice" | "appointment_notice" | "general";
 };
 
 export function listDocuments(page: number, limit = 20) {
@@ -620,6 +634,41 @@ export function syncOutlook() {
 
 export function getVapidPublicKey() {
   return apiRequest<{ public_key: string }>("/api/push/vapid-public-key");
+}
+
+export function getNotificationPreferences() {
+  return apiRequest<NotificationPreferences>("/api/settings/preferences");
+}
+
+export function updateNotificationPreferences(payload: {
+  web_push_enabled: boolean;
+  whatsapp_enabled: boolean;
+  whatsapp_number?: string | null;
+}) {
+  return apiRequest<NotificationPreferences>("/api/settings/preferences", {
+    method: "PATCH",
+    body: payload,
+  });
+}
+
+export function listKnownSenders() {
+  return apiRequest<KnownSenderRule[]>("/api/settings/known-senders");
+}
+
+export function createKnownSender(payload: {
+  sender_domain: string;
+  document_type: KnownSenderRule["document_type"];
+}) {
+  return apiRequest<KnownSenderRule>("/api/settings/known-senders", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function deleteKnownSender(id: string) {
+  return apiRequest<void>(`/api/settings/known-senders/${id}`, {
+    method: "DELETE",
+  });
 }
 
 export function subscribePush(payload: { endpoint: string; keys: { p256dh: string; auth: string } }) {

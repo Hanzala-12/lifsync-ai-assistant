@@ -27,5 +27,7 @@ class UserResponse(BaseModel):
     email: EmailStr
     full_name: str | None
     gmail_connected_at: datetime | None
+    notification_channels: str
+    whatsapp_number: str | None
     created_at: datetime
     updated_at: datetime

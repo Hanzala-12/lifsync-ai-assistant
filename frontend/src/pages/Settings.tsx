@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, Loader2, Mail, ShieldCheck, Smartphone } from "lucide-react";
+import { CheckCircle2, Loader2, Mail, Save, ShieldCheck, Smartphone, Trash2 } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 
@@ -7,20 +7,27 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/useAuth";
 import { ApiError } from "@/lib/api";
 import { formatDatePK, formatDateTimePK } from "@/lib/format";
 import {
+  createKnownSender,
+  deleteKnownSender,
   getGmailAuthUrl,
   getGmailStatus,
+  getNotificationPreferences,
   getOutlookAuthUrl,
   getOutlookStatus,
   getVapidPublicKey,
   IntegrationStatus,
+  KnownSenderRule,
+  listKnownSenders,
   subscribePush,
   syncGmail,
   syncOutlook,
   unsubscribePush,
+  updateNotificationPreferences,
 } from "@/lib/services";
 import { registerServiceWorker, requestNotificationPermission, subscribeToNotifications } from "@/services/pushNotifications";
 
@@ -53,6 +60,17 @@ export function Settings() {
 
   const [pushEnabled, setPushEnabled] = useState(false);
   const [isPushLoading, setIsPushLoading] = useState(false);
+  const [preferencesLoading, setPreferencesLoading] = useState(true);
+  const [preferencesSaving, setPreferencesSaving] = useState(false);
+  const [webPushEnabled, setWebPushEnabled] = useState(true);
+  const [whatsappEnabled, setWhatsappEnabled] = useState(false);
+  const [whatsappNumber, setWhatsappNumber] = useState("");
+  const [knownSenders, setKnownSenders] = useState<KnownSenderRule[]>([]);
+  const [knownSendersLoading, setKnownSendersLoading] = useState(true);
+  const [savingKnownSender, setSavingKnownSender] = useState(false);
+  const [deletingKnownSenderId, setDeletingKnownSenderId] = useState<string | null>(null);
+  const [senderDomain, setSenderDomain] = useState("");
+  const [senderDocumentType, setSenderDocumentType] = useState<KnownSenderRule["document_type"]>("utility_bill");
 
   useEffect(() => {
     const gmailConnected = searchParams.get("gmail_connected") === "true";
@@ -76,6 +94,8 @@ export function Settings() {
 
     loadStatuses();
     loadPushStatus();
+    void loadNotificationPreferences();
+    void loadKnownSenderRules();
   }, [searchKey, setSearchParams]);
 
   async function loadStatuses() {
@@ -111,6 +131,34 @@ export function Settings() {
       setPushEnabled(Boolean(subscription));
     } catch {
       setPushEnabled(false);
+    }
+  }
+
+  async function loadNotificationPreferences() {
+    try {
+      setPreferencesLoading(true);
+      const response = await getNotificationPreferences();
+      setWebPushEnabled(response.web_push_enabled);
+      setWhatsappEnabled(response.whatsapp_enabled);
+      setWhatsappNumber(response.whatsapp_number || "");
+    } catch {
+      setWebPushEnabled(true);
+      setWhatsappEnabled(false);
+      setWhatsappNumber("");
+    } finally {
+      setPreferencesLoading(false);
+    }
+  }
+
+  async function loadKnownSenderRules() {
+    try {
+      setKnownSendersLoading(true);
+      const response = await listKnownSenders();
+      setKnownSenders(response);
+    } catch {
+      setKnownSenders([]);
+    } finally {
+      setKnownSendersLoading(false);
     }
   }
 
@@ -243,6 +291,68 @@ export function Settings() {
     }
   }
 
+  async function handleSaveNotificationPreferences() {
+    try {
+      setPreferencesSaving(true);
+      const response = await updateNotificationPreferences({
+        web_push_enabled: webPushEnabled,
+        whatsapp_enabled: whatsappEnabled,
+        whatsapp_number: whatsappNumber || null,
+      });
+      setWebPushEnabled(response.web_push_enabled);
+      setWhatsappEnabled(response.whatsapp_enabled);
+      setWhatsappNumber(response.whatsapp_number || "");
+      await loadStatuses();
+      toast.success("Notification preferences saved.");
+    } catch (error) {
+      const message = error instanceof ApiError ? error.message : "Failed to save notification preferences";
+      toast.error(message);
+    } finally {
+      setPreferencesSaving(false);
+    }
+  }
+
+  async function handleAddKnownSender() {
+    if (!senderDomain.trim()) {
+      toast.error("Enter a sender domain first.");
+      return;
+    }
+
+    try {
+      setSavingKnownSender(true);
+      const saved = await createKnownSender({
+        sender_domain: senderDomain,
+        document_type: senderDocumentType,
+      });
+      setKnownSenders((prev) => {
+        const withoutExisting = prev.filter((entry) => entry.id !== saved.id && entry.sender_domain !== saved.sender_domain);
+        return [...withoutExisting, saved].sort((a, b) => a.sender_domain.localeCompare(b.sender_domain));
+      });
+      setSenderDomain("");
+      setSenderDocumentType("utility_bill");
+      toast.success("Known sender rule saved.");
+    } catch (error) {
+      const message = error instanceof ApiError ? error.message : "Failed to save sender rule";
+      toast.error(message);
+    } finally {
+      setSavingKnownSender(false);
+    }
+  }
+
+  async function handleDeleteKnownSender(id: string) {
+    try {
+      setDeletingKnownSenderId(id);
+      await deleteKnownSender(id);
+      setKnownSenders((prev) => prev.filter((entry) => entry.id !== id));
+      toast.success("Known sender rule removed.");
+    } catch (error) {
+      const message = error instanceof ApiError ? error.message : "Failed to remove sender rule";
+      toast.error(message);
+    } finally {
+      setDeletingKnownSenderId(null);
+    }
+  }
+
   return (
     <div className="max-w-5xl mx-auto space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
       <div>
@@ -358,9 +468,130 @@ export function Settings() {
               </CardContent>
             </Card>
           </div>
+
+          <Card className="border-border/50 shadow-sm">
+            <CardHeader>
+              <CardTitle>Known Sender Rules</CardTitle>
+              <CardDescription>
+                Route trusted sender domains directly to the right document type before generic classification runs.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid gap-3 md:grid-cols-[1.5fr_1fr_auto]">
+                <Input
+                  placeholder="iesco.com.pk"
+                  value={senderDomain}
+                  onChange={(event: React.ChangeEvent<HTMLInputElement>) => setSenderDomain(event.target.value)}
+                />
+                <select
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  value={senderDocumentType}
+                  onChange={(event) => setSenderDocumentType(event.target.value as KnownSenderRule["document_type"])}
+                >
+                  <option value="utility_bill">Utility bill</option>
+                  <option value="medical_report">Medical report</option>
+                  <option value="legal_notice">Legal notice</option>
+                  <option value="appointment_notice">Appointment notice</option>
+                  <option value="general">General</option>
+                </select>
+                <Button type="button" onClick={handleAddKnownSender} disabled={savingKnownSender}>
+                  {savingKnownSender ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+                  Save rule
+                </Button>
+              </div>
+
+              {knownSendersLoading ? (
+                <div className="text-sm text-muted-foreground">Loading known sender rules...</div>
+              ) : knownSenders.length === 0 ? (
+                <div className="rounded-lg border bg-secondary/20 p-3 text-sm text-muted-foreground">
+                  No custom sender rules yet.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {knownSenders.map((rule) => (
+                    <div key={rule.id} className="flex items-center justify-between gap-3 rounded-lg border bg-secondary/20 p-3">
+                      <div>
+                        <p className="font-medium">{rule.sender_domain}</p>
+                        <p className="text-xs text-muted-foreground">{rule.document_type.replace(/_/g, " ")}</p>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleDeleteKnownSender(rule.id)}
+                        disabled={deletingKnownSenderId === rule.id}
+                      >
+                        {deletingKnownSenderId === rule.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </TabsContent>
 
         <TabsContent value="notifications" className="space-y-6">
+          <Card className="border-border/50 shadow-sm">
+            <CardHeader>
+              <CardTitle>Delivery Preferences</CardTitle>
+              <CardDescription>In-app notifications are always created. Choose the extra channels you want for reminders and alerts.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex items-center justify-between rounded-lg border p-3 bg-secondary/20">
+                <div>
+                  <p className="font-medium">In-app notifications</p>
+                  <p className="text-sm text-muted-foreground">Always enabled as the fallback channel.</p>
+                </div>
+                <Badge className="bg-emerald-500/10 text-emerald-600 border-none">Enabled</Badge>
+              </div>
+
+              <label className="flex items-center justify-between rounded-lg border p-3 bg-secondary/20">
+                <div>
+                  <p className="font-medium">Browser push</p>
+                  <p className="text-sm text-muted-foreground">Allow reminder alerts in supported browsers.</p>
+                </div>
+                <input
+                  type="checkbox"
+                  className="h-4 w-4"
+                  checked={webPushEnabled}
+                  onChange={(event) => setWebPushEnabled(event.target.checked)}
+                  disabled={preferencesLoading}
+                />
+              </label>
+
+              <label className="flex items-center justify-between rounded-lg border p-3 bg-secondary/20">
+                <div>
+                  <p className="font-medium">WhatsApp</p>
+                  <p className="text-sm text-muted-foreground">Use WhatsApp when configured for high-visibility reminders.</p>
+                </div>
+                <input
+                  type="checkbox"
+                  className="h-4 w-4"
+                  checked={whatsappEnabled}
+                  onChange={(event) => setWhatsappEnabled(event.target.checked)}
+                  disabled={preferencesLoading}
+                />
+              </label>
+
+              <div className="space-y-2">
+                <label className="text-sm font-medium">WhatsApp number</label>
+                <Input
+                  placeholder="+923001234567"
+                  value={whatsappNumber}
+                  onChange={(event: React.ChangeEvent<HTMLInputElement>) => setWhatsappNumber(event.target.value)}
+                  disabled={preferencesLoading}
+                />
+              </div>
+
+              <div className="flex justify-end">
+                <Button onClick={handleSaveNotificationPreferences} disabled={preferencesSaving || preferencesLoading}>
+                  {preferencesSaving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
+                  Save preferences
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
           <Card className="border-border/50 shadow-sm">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">

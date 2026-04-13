@@ -39,6 +39,7 @@ from app.routers import (
     replies,
     reports,
     search,
+    settings,
 )
 from app.routers.utility import router as utility_router
 from app.services.auth_service import validate_auth_settings
@@ -125,6 +126,7 @@ app.include_router(reports.router, prefix="/api/reports", tags=["reports"])
 app.include_router(push.router, prefix="/api/push", tags=["push"])
 app.include_router(notifications.router, prefix="/api/notifications", tags=["notifications"])
 app.include_router(search.router, prefix="/api/search", tags=["search"])
+app.include_router(settings.router, prefix="/api/settings", tags=["settings"])
 app.include_router(utility_router, prefix="/api/utility", tags=["utility"])
 app.include_router(fuel.router, prefix="/api/fuel", tags=["fuel"])
 app.include_router(medication.router, prefix="/api/medications", tags=["medications"])
