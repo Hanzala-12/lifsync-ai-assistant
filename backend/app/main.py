@@ -1,24 +1,54 @@
 import logging
 import os
-
-from dotenv import load_dotenv
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+from uuid import uuid4
 
-from app.routers import assistant, auth, documents, gmail, items, outlook, push, reminders, replies, reports, search
+import sentry_sdk
+from dotenv import load_dotenv
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from prometheus_fastapi_instrumentator import Instrumentator
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+from structlog.contextvars import bind_contextvars, clear_contextvars
+
+from app.core.env_validation import validate_required_env_vars
+from app.core.logging import configure_logging
+from app.database import get_db
+from app.routers import (
+    assistant,
+    auth,
+    documents,
+    gmail,
+    groceries,
+    items,
+    ops,
+    outlook,
+    push,
+    reminders,
+    replies,
+    reports,
+    search,
+)
 from app.routers.utility import router as utility_router
+from app.services.auth_service import validate_auth_settings
 from app.services.reminder_service import start_scheduler, stop_scheduler
 
 load_dotenv()
 
-logging.basicConfig(level=logging.INFO)
+if dsn := os.getenv("SENTRY_DSN"):
+    sentry_sdk.init(dsn=dsn, traces_sample_rate=0.1, environment=os.getenv("ENV", "development"))
+
+configure_logging()
 logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup
     logger.info("Starting up LifeSync APIs...")
+    validate_required_env_vars()
+    validate_auth_settings()
     start_scheduler()
     yield
     # Shutdown
@@ -31,6 +61,16 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+
+@app.middleware("http")
+async def request_context_middleware(request: Request, call_next):
+    request_id = uuid4().hex
+    clear_contextvars()
+    bind_contextvars(request_id=request_id)
+    response = await call_next(request)
+    response.headers["X-Request-ID"] = request_id
+    return response
+
 frontend_url = os.getenv("FRONTEND_URL", "http://localhost:5173")
 
 app.add_middleware(
@@ -40,6 +80,19 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+if os.getenv("METRICS_ENABLED", "true").strip().lower() == "true":
+    Instrumentator().instrument(app).expose(app, endpoint="/metrics")
+
+
+@app.middleware("http")
+async def metrics_auth_middleware(request: Request, call_next):
+    metrics_token = os.getenv("METRICS_BEARER_TOKEN", "").strip()
+    if metrics_token and request.url.path == "/metrics":
+        expected = f"Bearer {metrics_token}"
+        if request.headers.get("Authorization") != expected:
+            return JSONResponse(status_code=401, content={"detail": "Unauthorized"})
+    return await call_next(request)
 
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
 app.include_router(documents.router, prefix="/api/documents", tags=["documents"])
@@ -53,8 +106,19 @@ app.include_router(reports.router, prefix="/api/reports", tags=["reports"])
 app.include_router(push.router, prefix="/api/push", tags=["push"])
 app.include_router(search.router, prefix="/api/search", tags=["search"])
 app.include_router(utility_router, prefix="/api/utility", tags=["utility"])
+app.include_router(groceries.router, prefix="/api/groceries", tags=["groceries"])
+app.include_router(ops.router, prefix="/api/ops", tags=["ops"])
 
 
 @app.get("/health")
 async def health_check() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/ready", include_in_schema=False)
+async def readiness(db: AsyncSession = Depends(get_db)) -> dict[str, str]:
+    try:
+        await db.execute(text("SELECT 1"))
+        return {"status": "ready", "db": "ok"}
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"DB unavailable: {exc}") from exc

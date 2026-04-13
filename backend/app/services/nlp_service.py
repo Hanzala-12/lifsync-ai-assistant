@@ -1,17 +1,16 @@
 import logging
+
 import spacy
 
 logger = logging.getLogger(__name__)
 
-# Try loading the model, but it might need to be downloaded
+# Prefer the full model when available; fall back to a lightweight pipeline
+# instead of trying to install packages at runtime.
 try:
     nlp = spacy.load("en_core_web_sm")
 except OSError:
-    import spacy.cli
-
-    logger.info("Downloading en_core_web_sm spacy model")
-    spacy.cli.download("en_core_web_sm")
-    nlp = spacy.load("en_core_web_sm")
+    logger.warning("en_core_web_sm is not installed; using spacy.blank('en') fallback")
+    nlp = spacy.blank("en")
 
 class NLPService:
     @staticmethod

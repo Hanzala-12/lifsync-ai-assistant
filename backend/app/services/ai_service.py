@@ -1,22 +1,27 @@
 import json
 import logging
 import os
-from pathlib import Path
 import re
 from decimal import Decimal
+from pathlib import Path
+from uuid import UUID
 
 import httpx
 from dotenv import load_dotenv
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
 
 from app.models.extracted_item import ExtractedItem
+from app.services.ai_usage_service import enqueue_ai_usage
 
 logger = logging.getLogger(__name__)
 
 
 class AIService:
+    RETRYABLE_PROVIDER_EXCEPTIONS = (httpx.HTTPStatusError, httpx.TimeoutException)
+
     ITEM_TYPES = {"bill", "deadline", "appointment", "renewal", "subscription", "other"}
     PRIORITY_LEVELS = {"critical", "high", "medium", "low"}
 
@@ -94,7 +99,7 @@ class AIService:
         }
 
     @staticmethod
-    async def _call_gemini(api_key: str, system_prompt: str, user_msg: str) -> str:
+    async def _call_gemini(api_key: str, system_prompt: str, user_msg: str) -> tuple[str, int, int, str]:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={api_key}"
         payload = {
             "contents": [
@@ -109,10 +114,24 @@ class AIService:
             response = await client.post(url=url, json=payload, timeout=60.0)
             response.raise_for_status()
             data = response.json()
-            return data["candidates"][0]["content"]["parts"][0]["text"]
+            content = data["candidates"][0]["content"]["parts"][0]["text"]
+            usage = data.get("usageMetadata") or {}
+            prompt_tokens = int(usage.get("promptTokenCount") or 0)
+            completion_tokens = int(usage.get("candidatesTokenCount") or 0)
+            return content, prompt_tokens, completion_tokens, "gemini-1.5-flash"
 
     @staticmethod
-    async def _call_openrouter(api_key: str, system_prompt: str, user_msg: str) -> str:
+    @retry(
+        wait=wait_exponential(multiplier=1, min=1, max=10),
+        stop=stop_after_attempt(3),
+        retry=retry_if_exception_type(RETRYABLE_PROVIDER_EXCEPTIONS),
+        reraise=True,
+    )
+    async def _call_gemini_with_retry(api_key: str, system_prompt: str, user_msg: str) -> tuple[str, int, int, str]:
+        return await AIService._call_gemini(api_key, system_prompt, user_msg)
+
+    @staticmethod
+    async def _call_openrouter(api_key: str, system_prompt: str, user_msg: str) -> tuple[str, int, int, str]:
         model = os.getenv("OPENROUTER_MODEL", "openai/gpt-4o-mini").strip()
         url = "https://openrouter.ai/api/v1/chat/completions"
         headers = {
@@ -138,10 +157,29 @@ class AIService:
             response = await client.post(url=url, headers=headers, json=payload, timeout=60.0)
             response.raise_for_status()
             data = response.json()
-            return data["choices"][0]["message"]["content"]
+            content = data["choices"][0]["message"]["content"]
+            usage = data.get("usage") or {}
+            prompt_tokens = int(usage.get("prompt_tokens") or 0)
+            completion_tokens = int(usage.get("completion_tokens") or 0)
+            return content, prompt_tokens, completion_tokens, model
 
     @staticmethod
-    async def extract_actionable_items(text: str, hints: dict) -> list[dict]:
+    @retry(
+        wait=wait_exponential(multiplier=1, min=1, max=10),
+        stop=stop_after_attempt(3),
+        retry=retry_if_exception_type(RETRYABLE_PROVIDER_EXCEPTIONS),
+        reraise=True,
+    )
+    async def _call_openrouter_with_retry(api_key: str, system_prompt: str, user_msg: str) -> tuple[str, int, int, str]:
+        return await AIService._call_openrouter(api_key, system_prompt, user_msg)
+
+    @staticmethod
+    async def extract_actionable_items(
+        text: str,
+        hints: dict,
+        user_id: UUID | None = None,
+        endpoint: str = "documents.upload",
+    ) -> list[dict]:
         env_path = Path(__file__).resolve().parents[2] / ".env"
         load_dotenv(dotenv_path=env_path, override=True)
 
@@ -169,16 +207,35 @@ class AIService:
         user_msg = f"{text}\n\nHints extracted via NLP context: {hints}"
 
         try:
-            if openrouter_key and not openrouter_key.startswith("your-openrouter-"):
-                content = await AIService._call_openrouter(openrouter_key, system_prompt, user_msg)
-            elif gemini_key and not gemini_key.startswith("your-gemini-"):
-                content = await AIService._call_gemini(gemini_key, system_prompt, user_msg)
+            has_openrouter = bool(openrouter_key and not openrouter_key.startswith("your-openrouter-"))
+            has_gemini = bool(gemini_key and not gemini_key.startswith("your-gemini-"))
+            provider_response: tuple[str, int, int, str]
+
+            if has_openrouter and has_gemini:
+                try:
+                    provider_response = await AIService._call_openrouter_with_retry(openrouter_key, system_prompt, user_msg)
+                except Exception as primary_error:
+                    logger.warning(f"Primary AI provider failed after retries, falling back once: {primary_error}")
+                    provider_response = await AIService._call_gemini(gemini_key, system_prompt, user_msg)
+            elif has_openrouter:
+                provider_response = await AIService._call_openrouter_with_retry(openrouter_key, system_prompt, user_msg)
+            elif has_gemini:
+                provider_response = await AIService._call_gemini_with_retry(gemini_key, system_prompt, user_msg)
             else:
                 logger.error("No AI provider key configured (OPENROUTER_API_KEY or GEMINI_API_KEY).")
                 raise HTTPException(
                     status_code=500,
                     detail="AI service misconfigured: set OPENROUTER_API_KEY or GEMINI_API_KEY in backend/.env",
                 )
+
+            content, prompt_tokens, completion_tokens, model_name = provider_response
+            enqueue_ai_usage(
+                user_id=user_id,
+                model=model_name,
+                endpoint=endpoint,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+            )
 
             return AIService._parse_items(content)
         except HTTPException:

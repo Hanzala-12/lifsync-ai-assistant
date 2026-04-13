@@ -1,22 +1,30 @@
 import os
+import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, cast
 
+import bcrypt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
-import bcrypt
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from structlog.contextvars import bind_contextvars
 
 from app.database import get_db
+from app.models.token_blocklist import TokenBlocklist
 from app.models.user import User
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 
 SECRET_KEY = os.getenv("SECRET_KEY", "your-jwt-secret-key-here")
 ALGORITHM = os.getenv("ALGORITHM", "HS256")
-ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "10080"))
+ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "15"))
+
+
+def validate_auth_settings() -> None:
+    if len(SECRET_KEY) < 32:
+        raise ValueError("SECRET_KEY must be at least 32 characters")
 
 class AuthService:
     @staticmethod
@@ -34,29 +42,52 @@ class AuthService:
             expire = datetime.now(timezone.utc) + expires_delta
         else:
             expire = datetime.now(timezone.utc) + timedelta(minutes=15)
-        to_encode.update({"exp": expire})
-        return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+        to_encode.update({"exp": expire, "jti": str(uuid.uuid4())})
+        return cast("str", jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM))
+
+    @staticmethod
+    def decode_access_token(token: str) -> dict[str, Any]:
+        return cast("dict[str, Any]", jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM]))
 
     @staticmethod
     async def get_current_user(
         token: str = Depends(oauth2_scheme),
         db: AsyncSession = Depends(get_db),
     ) -> User:
+        email: str
+        jti: uuid.UUID
         credentials_exception = HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Could not validate credentials",
             headers={"WWW-Authenticate": "Bearer"},
         )
         try:
-            payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-            email: str = payload.get("sub")
-            if email is None:
+            payload = AuthService.decode_access_token(token)
+            email_raw = payload.get("sub")
+            jti_raw = payload.get("jti")
+            if not isinstance(email_raw, str):
                 raise credentials_exception
+            email = email_raw
+            if not isinstance(jti_raw, str):
+                raise credentials_exception
+            try:
+                jti = uuid.UUID(jti_raw)
+            except ValueError as exc:
+                raise credentials_exception from exc
         except JWTError:
             raise credentials_exception
+
+        revoked_result = await db.execute(select(TokenBlocklist).where(TokenBlocklist.id == jti))
+        if revoked_result.scalar_one_or_none() is not None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Token has been revoked",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
 
         result = await db.execute(select(User).where(User.email == email))
         user = result.scalar_one_or_none()
         if user is None:
             raise credentials_exception
+        bind_contextvars(user_id=str(user.id))
         return user

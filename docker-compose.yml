@@ -25,10 +25,24 @@ services:
     environment:
       DATABASE_URL: postgresql+asyncpg://user:password@postgres:5432/lifesync
       FRONTEND_URL: http://localhost:5173
+      SECRET_KEY: ${SECRET_KEY:-dev-secret-key-change-me-please-32chars}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-dev-google-client-id.apps.googleusercontent.com}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-dev-google-client-secret}
+      MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-dev-microsoft-client-id}
+      MICROSOFT_CLIENT_SECRET: ${MICROSOFT_CLIENT_SECRET:-dev-microsoft-client-secret}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-dev-vapid-public-key}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-dev-vapid-private-key}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-dev-openrouter-api-key}
     ports:
       - "8000:8000"
     volumes:
       - ./backend:/app
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     depends_on:
       postgres:
         condition: service_healthy

@@ -1,26 +1,80 @@
 import logging
-import asyncio
 import os
 from calendar import monthrange
 from datetime import datetime, timedelta, timezone
+from typing import cast
+
+from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from app.database import AsyncSessionLocal
+from app.models.job_run_log import JobRunLog
 from app.models.reminder import Reminder, ReminderChannel, ReminderRecurrencePattern
-from app.models.extracted_item import ExtractedItem
+from app.services import utility_service
+from app.services.grocery_price_service import sync_latest_grocery_rates_job
 from app.services.push_service import PushService
 from app.services.report_service import generate_previous_month_reports_job
-from app.services import utility_service
 
 logger = logging.getLogger(__name__)
 
-scheduler = AsyncIOScheduler()
+def _scheduler_database_url() -> str:
+    raw = os.getenv("DATABASE_URL", "postgresql+asyncpg://user:password@localhost:5432/lifesync")
+    if raw.startswith("postgresql+asyncpg://"):
+        return raw.replace("postgresql+asyncpg://", "postgresql://", 1)
+    return raw
+
+def _build_scheduler() -> AsyncIOScheduler:
+    job_defaults = {"misfire_grace_time": 3600}
+    try:
+        return AsyncIOScheduler(
+            jobstores={"default": SQLAlchemyJobStore(url=_scheduler_database_url())},
+            job_defaults=job_defaults,
+        )
+    except Exception as exc:
+        logger.warning(f"Scheduler DB jobstore unavailable, using in-memory scheduler: {exc}")
+        return AsyncIOScheduler(job_defaults=job_defaults)
+
+
+scheduler = _build_scheduler()
+
+
+def _utc_start_of_day() -> datetime:
+    now = datetime.now(timezone.utc)
+    return datetime(now.year, now.month, now.day, tzinfo=timezone.utc)
+
+
+async def _job_already_succeeded_today(job_name: str) -> bool:
+    async with AsyncSessionLocal() as db:
+        stmt = (
+            select(JobRunLog)
+            .where(JobRunLog.job_name == job_name)
+            .where(JobRunLog.status == "success")
+            .where(JobRunLog.ran_at >= _utc_start_of_day())
+            .limit(1)
+        )
+        result = await db.execute(stmt)
+        return result.scalar_one_or_none() is not None
+
+
+async def _record_job_run(job_name: str, status: str, started_at: datetime, error_message: str | None = None) -> None:
+    duration_ms = int((datetime.now(timezone.utc) - started_at).total_seconds() * 1000)
+    async with AsyncSessionLocal() as db:
+        db.add(
+            JobRunLog(
+                job_name=job_name,
+                status=status,
+                error_message=(error_message[:1000] if error_message else None),
+                duration_ms=duration_ms,
+                ran_at=datetime.now(timezone.utc),
+            )
+        )
+        await db.commit()
 
 
 def effective_remind_at(reminder: Reminder) -> datetime:
-    return reminder.snoozed_until or reminder.remind_at
+    return cast("datetime", reminder.snoozed_until or reminder.remind_at)
 
 
 def _advance_datetime(current: datetime, pattern: ReminderRecurrencePattern, interval: int) -> datetime:
@@ -50,79 +104,137 @@ def compute_next_occurrence(reminder: Reminder, reference_time: datetime | None 
     return next_run
 
 
-async def run_daily_utility_check():
+async def run_daily_utility_check() -> None:
+    job_name = "daily_utility_check"
+    if await _job_already_succeeded_today(job_name):
+        logger.info("[Utility Daily Check] skipped duplicate run for today")
+        return
+
+    started_at = datetime.now(timezone.utc)
+    status = "success"
+    error_message = None
     async with AsyncSessionLocal() as db:
         try:
             summary = await utility_service.run_daily_check(db)
             logger.info(f"[Utility Daily Check] {summary}")
         except Exception as e:
+            status = "failure"
+            error_message = str(e)
             logger.error(f"[Utility Daily Check] Failed: {e}")
+    await _record_job_run(job_name, status, started_at, error_message)
 
-async def process_due_reminders():
+
+async def run_monthly_reports_job() -> None:
+    job_name = "monthly_reports_job"
+    if await _job_already_succeeded_today(job_name):
+        logger.info("[Monthly Reports] skipped duplicate run for today")
+        return
+
+    started_at = datetime.now(timezone.utc)
+    status = "success"
+    error_message = None
+    try:
+        await generate_previous_month_reports_job()
+    except Exception as exc:
+        status = "failure"
+        error_message = str(exc)
+        logger.error(f"[Monthly Reports] Failed: {exc}")
+    await _record_job_run(job_name, status, started_at, error_message)
+
+
+async def run_grocery_sync_job() -> None:
+    job_name = "daily_grocery_price_sync"
+    if await _job_already_succeeded_today(job_name):
+        logger.info("[Grocery Price Sync] skipped duplicate run for today")
+        return
+
+    started_at = datetime.now(timezone.utc)
+    status = "success"
+    error_message = None
+    try:
+        await sync_latest_grocery_rates_job()
+    except Exception as exc:
+        status = "failure"
+        error_message = str(exc)
+        logger.error(f"[Grocery Price Sync] Failed: {exc}")
+    await _record_job_run(job_name, status, started_at, error_message)
+
+async def process_due_reminders() -> None:
     """Background task to find pending reminders and send notifications."""
+    started_at = datetime.now(timezone.utc)
+    status = "success"
+    error_message = None
+
     now = datetime.now(timezone.utc)
     logger.info(f"Checking for due reminders at {now}")
 
-    async with AsyncSessionLocal() as session:
-        # Get pending reminders that are due
-        stmt = (
-            select(Reminder)
-            .options(selectinload(Reminder.extracted_item), selectinload(Reminder.user))
-            .where(Reminder.sent.is_(False))
-            .where(func.coalesce(Reminder.snoozed_until, Reminder.remind_at) <= now)
-        )
-        result = await session.execute(stmt)
-        due_reminders = result.scalars().all()
+    try:
+        async with AsyncSessionLocal() as session:
+            # Get pending reminders that are due
+            stmt = (
+                select(Reminder)
+                .options(selectinload(Reminder.extracted_item), selectinload(Reminder.user))
+                .where(Reminder.sent.is_(False))
+                .where(func.coalesce(Reminder.snoozed_until, Reminder.remind_at) <= now)
+            )
+            result = await session.execute(stmt)
+            due_reminders = result.scalars().all()
 
-        for reminder in due_reminders:
-            try:
-                effective_at = effective_remind_at(reminder)
-                if reminder.last_notified_at and reminder.last_notified_at >= effective_at:
-                    continue
+            for reminder in due_reminders:
+                try:
+                    effective_at = effective_remind_at(reminder)
+                    if reminder.last_notified_at and reminder.last_notified_at >= effective_at:
+                        continue
 
-                logger.info(f"Processing reminder {reminder.id} for user {reminder.user_id}")
-                
-                if reminder.channel == ReminderChannel.email:
-                    # In a real app we would send an email here using SMTP
-                    logger.info(f"Sending Email to {reminder.user.email} for {reminder.extracted_item.title}")
-                elif reminder.channel == ReminderChannel.in_app:
-                    # In-app reminders stay unread until the user marks them read.
-                    pass
+                    logger.info(f"Processing reminder {reminder.id} for user {reminder.user_id}")
 
-                await PushService.send_user_notification(
-                    db=session,
-                    user_id=reminder.user_id,
-                    title="LifeSync Reminder",
-                    body=f"{reminder.extracted_item.title} is due soon.",
-                    data={
-                        "reminder_id": str(reminder.id),
-                        "item_id": str(reminder.extracted_item_id),
-                    },
-                )
+                    if reminder.channel == ReminderChannel.email:
+                        # In a real app we would send an email here using SMTP
+                        logger.info(f"Sending Email to {reminder.user.email} for {reminder.extracted_item.title}")
+                    elif reminder.channel == ReminderChannel.in_app:
+                        # In-app reminders stay unread until the user marks them read.
+                        pass
 
-                reminder.last_notified_at = now
-                
-                if reminder.channel == ReminderChannel.email:
-                    if reminder.is_recurring and reminder.recurrence_pattern is not None:
-                        next_occurrence = compute_next_occurrence(reminder, now)
-                        if next_occurrence is not None:
-                            reminder.remind_at = next_occurrence
-                        reminder.snoozed_until = None
-                        reminder.sent = False
-                        reminder.sent_at = None
-                        reminder.last_notified_at = None
-                    else:
-                        reminder.sent = True
-                        reminder.sent_at = now
-            except Exception as e:
-                logger.error(f"Error processing reminder {reminder.id}: {e}")
+                    await PushService.send_user_notification(
+                        db=session,
+                        user_id=reminder.user_id,
+                        title="LifeSync Reminder",
+                        body=f"{reminder.extracted_item.title} is due soon.",
+                        data={
+                            "reminder_id": str(reminder.id),
+                            "item_id": str(reminder.extracted_item_id),
+                        },
+                    )
 
-        await session.commit()
+                    reminder.last_notified_at = now
 
-def start_scheduler():
-    scheduler.add_job(process_due_reminders, "interval", minutes=1)
+                    if reminder.channel == ReminderChannel.email:
+                        if reminder.is_recurring and reminder.recurrence_pattern is not None:
+                            next_occurrence = compute_next_occurrence(reminder, now)
+                            if next_occurrence is not None:
+                                reminder.remind_at = next_occurrence
+                            reminder.snoozed_until = None
+                            reminder.sent = False
+                            reminder.sent_at = None
+                            reminder.last_notified_at = None
+                        else:
+                            reminder.sent = True
+                            reminder.sent_at = now
+                except Exception as e:
+                    logger.error(f"Error processing reminder {reminder.id}: {e}")
+
+            await session.commit()
+    except Exception as exc:
+        status = "failure"
+        error_message = str(exc)
+        logger.error(f"process_due_reminders failed: {exc}")
+    finally:
+        await _record_job_run("process_due_reminders", status, started_at, error_message)
+
+def start_scheduler() -> None:
+    scheduler.add_job(process_due_reminders, "interval", minutes=1, id="process_due_reminders", replace_existing=True)
     scheduler.add_job(
-        generate_previous_month_reports_job,
+        run_monthly_reports_job,
         "cron",
         day=1,
         hour=8,
@@ -139,9 +251,10 @@ def start_scheduler():
         replace_existing=True,
         misfire_grace_time=3600,
     )
+    scheduler.add_job(run_grocery_sync_job, "cron", hour=10, minute=30, timezone="Asia/Karachi", id="daily_grocery_price_sync", replace_existing=True, misfire_grace_time=3600)
     scheduler.start()
     logger.info("Reminder scheduler started")
 
-def stop_scheduler():
+def stop_scheduler() -> None:
     scheduler.shutdown()
     logger.info("Reminder scheduler stopped")

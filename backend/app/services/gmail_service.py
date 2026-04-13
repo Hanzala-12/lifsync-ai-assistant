@@ -5,11 +5,11 @@ import re
 from pathlib import Path
 from typing import Any
 
+import requests
 from dotenv import load_dotenv
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import Flow
 from googleapiclient.discovery import build
-import requests
 
 logger = logging.getLogger(__name__)
 

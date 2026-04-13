@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import asyncio
-from collections import defaultdict
 import csv
-from datetime import date, datetime, timedelta, timezone
-from decimal import Decimal
 import io
 import logging
 import re
+from collections import defaultdict
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 from uuid import UUID
 
 from fastapi import HTTPException, status
@@ -760,14 +760,13 @@ async def run_daily_check(db: AsyncSession):
 
     async def process_account(account_id: UUID, provider_id: str):
         semaphore = semaphores[provider_id]
-        async with semaphore:
-            async with AsyncSessionLocal() as task_db:
-                task_account = await task_db.get(UtilityAccount, account_id)
-                if not task_account:
-                    return {"success": False, "error": "Account missing"}
-                outcome = await fetch_and_save_bill(task_account, task_db)
-                await task_db.commit()
-                return outcome
+        async with semaphore, AsyncSessionLocal() as task_db:
+            task_account = await task_db.get(UtilityAccount, account_id)
+            if not task_account:
+                return {"success": False, "error": "Account missing"}
+            outcome = await fetch_and_save_bill(task_account, task_db)
+            await task_db.commit()
+            return outcome
 
     tasks = [process_account(account.id, account.provider_id) for account in active_accounts]
     results = await asyncio.gather(*tasks, return_exceptions=True)

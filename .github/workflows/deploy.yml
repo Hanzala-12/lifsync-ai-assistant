@@ -1,0 +1,19 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and push Docker image
+        run: |
+          docker build -t lifsync-backend ./backend
+          # TODO: push to your registry (Railway/Render/Fly.io)
+          # Railway: railway up
+          # Render: trigger deploy hook via curl
+          # Fly.io: flyctl deploy --remote-only

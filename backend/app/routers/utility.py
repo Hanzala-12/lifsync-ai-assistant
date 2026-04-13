@@ -1,23 +1,23 @@
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
-import re
 from urllib.parse import urlparse
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.models.extracted_item import ExtractedItem
+from app.models.user import User
 from app.models.utility_account import UtilityAccount
 from app.models.utility_bill import UtilityBill
-from app.models.user import User
 from app.schemas.utility import (
     BillComparisonItem,
     ManualFetchResponse,
@@ -25,6 +25,7 @@ from app.schemas.utility import (
     UtilityAccountResponse,
     UtilityAccountUpdate,
 )
+from app.services.audit_service import enqueue_audit_event
 from app.services.auth_service import AuthService
 from app.services.scrapers.base import DEFAULT_HEADERS, BeautifulSoup
 from app.services.scrapers.taxonomy import ALL_PROVIDER_IDS, UTILITY_TAXONOMY
@@ -441,6 +442,7 @@ async def delete_account(
 @router.post("/accounts/{account_id}/fetch", response_model=ManualFetchResponse)
 async def fetch_now(
     account_id: UUID,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(AuthService.get_current_user),
 ):
@@ -457,6 +459,13 @@ async def fetch_now(
             detail="Maximum 5 manual refreshes per day for this account. Next reset: midnight.",
         )
     _manual_fetch_counts[key] += 1
+
+    enqueue_audit_event(
+        event="utility.fetch.manual",
+        user_id=user.id,
+        ip_address=(request.client.host if request.client else None),
+        metadata={"account_id": str(account_id), "provider_id": account.provider_id},
+    )
 
     fetch_result = await fetch_and_save_bill(account, db)
     await db.commit()

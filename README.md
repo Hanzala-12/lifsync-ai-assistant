@@ -106,16 +106,59 @@ Configure these in `backend/.env`:
 5. `GOOGLE_CLIENT_ID`
 6. `GOOGLE_CLIENT_SECRET`
 7. `GOOGLE_REDIRECT_URI`
-8. `FRONTEND_URL`
-9. `UTILITY_SCRAPER_MODE` (`live` or `mock`)
-10. `UTILITY_REQUEST_TIMEOUT` (seconds)
-11. `UTILITY_DAILY_CHECK_HOUR` (0-23)
+8. `MICROSOFT_CLIENT_ID`
+9. `MICROSOFT_CLIENT_SECRET`
+10. `MICROSOFT_REDIRECT_URI`
+11. `VAPID_PUBLIC_KEY`
+12. `VAPID_PRIVATE_KEY`
+13. `VAPID_CLAIMS_EMAIL`
+14. `FRONTEND_URL`
+15. `UTILITY_SCRAPER_MODE` (`live` or `mock`)
+16. `UTILITY_REQUEST_TIMEOUT` (seconds)
+17. `UTILITY_DAILY_CHECK_HOUR` (0-23)
+18. `SENTRY_DSN` (optional)
+19. `METRICS_ENABLED` (`true` or `false`)
+20. `METRICS_BEARER_TOKEN` (optional bearer token for `/metrics`)
+21. `ADMIN_EMAIL` (required for `/api/ops/job-health` access)
 
 AI provider (use one or both):
 
 1. `OPENROUTER_API_KEY`
 2. `OPENROUTER_MODEL`
 3. `GEMINI_API_KEY`
+
+## Quality Gates
+
+Backend checks:
+
+```bash
+cd backend
+python -m ruff check app tests
+python -m mypy --config-file mypy.ini
+python -m pytest -q
+```
+
+Frontend checks:
+
+```bash
+cd frontend
+npx tsc --noEmit
+npx vite build
+```
+
+Full stack smoke check:
+
+```bash
+docker compose up -d --build postgres backend frontend
+docker compose ps
+```
+
+## Operational Endpoints
+
+1. `GET /health` returns service liveness.
+2. `GET /ready` verifies API readiness and DB connectivity.
+3. `GET /metrics` exposes Prometheus metrics. If `METRICS_BEARER_TOKEN` is set, send `Authorization: Bearer <token>`.
+4. `GET /api/ops/job-health` shows scheduler job outcomes for the last 7 days (admin-auth only).
 
 ## Automatic Docker Cleanup
 

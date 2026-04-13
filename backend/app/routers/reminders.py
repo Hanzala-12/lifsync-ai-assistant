@@ -1,7 +1,7 @@
 import logging
 import uuid
+from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
-from typing import Sequence
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, select
@@ -9,16 +9,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.database import get_db
-from app.models.reminder import Reminder
 from app.models.extracted_item import ExtractedItem
-from app.services.auth_service import AuthService
+from app.models.reminder import Reminder
+from app.models.user import User
 from app.schemas.reminder import (
     ReminderCreateRequest,
     ReminderRecurrenceUpdateRequest,
     ReminderResponse,
     ReminderSnoozeRequest,
 )
-from app.models.user import User
+from app.services.auth_service import AuthService
 from app.services.reminder_service import compute_next_occurrence
 
 logger = logging.getLogger(__name__)

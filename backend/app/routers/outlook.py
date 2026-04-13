@@ -3,9 +3,9 @@ import base64
 import json
 import logging
 import os
+import uuid
 from datetime import datetime, timezone
 from urllib.parse import quote, urlparse
-import uuid
 
 import requests
 from fastapi import APIRouter, Depends, HTTPException, Query, Request

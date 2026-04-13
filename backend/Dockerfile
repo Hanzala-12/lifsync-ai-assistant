@@ -1,11 +1,31 @@
-FROM python:3.11-slim
+FROM python:3.11-slim AS builder
+
+WORKDIR /build
+
+RUN apt-get update -o Acquire::Retries=5 \
+    && apt-get install -y --no-install-recommends \
+        gcc \
+        tesseract-ocr \
+        libmagic1 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt /build/requirements.txt
+RUN python -m venv /venv \
+    && /venv/bin/pip install --upgrade pip \
+    && /venv/bin/pip install --no-cache-dir -r /build/requirements.txt \
+    && /venv/bin/playwright install chromium
+
+
+FROM python:3.11-slim AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+ENV PATH="/venv/bin:$PATH"
 
 WORKDIR /app
 
-RUN apt-get update \
+RUN apt-get update -o Acquire::Retries=5 \
     && apt-get install -y --no-install-recommends \
         tesseract-ocr \
         libgl1 \
@@ -35,14 +55,20 @@ RUN apt-get update \
         libxshmfence1 \
         libxss1 \
         libasound2 \
+        libmagic1 \
+        curl \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt /app/requirements.txt
-RUN pip install --no-cache-dir -r /app/requirements.txt \
-    && playwright install chromium
+COPY --from=builder /venv /venv
+COPY --from=builder /root/.cache/ms-playwright /ms-playwright
 
 COPY . /app
 
+RUN useradd -m -u 1000 appuser \
+    && chown -R appuser:appuser /app /ms-playwright
+
+USER appuser
+
 EXPOSE 8000
 
-CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"]
+CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]

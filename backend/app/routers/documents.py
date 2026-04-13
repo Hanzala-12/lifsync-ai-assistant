@@ -1,12 +1,17 @@
+import logging
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
-import logging
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+
+try:
+    import magic
+except Exception:  # pragma: no cover - runtime fallback
+    magic = None
 from sqlalchemy import select
-from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.database import get_db
 from app.models.document import Document, DocumentSource
@@ -22,6 +27,24 @@ from app.services.whatsapp_service import WhatsAppService
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+ALLOWED_UPLOAD_MIME_TYPES = {"application/pdf", "image/png", "image/jpeg", "image/tiff"}
+MAX_UPLOAD_SIZE_BYTES = 10_485_760
+
+
+def _detect_upload_mime(sniff_bytes: bytes) -> str:
+    if magic is not None:
+        return str(magic.from_buffer(sniff_bytes, mime=True))
+
+    if sniff_bytes.startswith(b"%PDF"):
+        return "application/pdf"
+    if sniff_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if sniff_bytes.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if sniff_bytes.startswith((b"II*\x00", b"MM\x00*")):
+        return "image/tiff"
+    return "application/octet-stream"
 
 def parse_due_date(due_date_str: str | None) -> date | None:
     if not due_date_str:
@@ -44,7 +67,12 @@ async def process_document_logic(
     hints = NLPService.extract_hints(raw_text)
 
     # Gemini extraction
-    items = await AIService.extract_actionable_items(raw_text, hints)
+    items = await AIService.extract_actionable_items(
+        raw_text,
+        hints,
+        user_id=user.id,
+        endpoint=f"documents.{source.value}",
+    )
 
     # DB persistence
     new_doc = Document(
@@ -124,9 +152,23 @@ async def upload_document(
     user: User = Depends(AuthService.get_current_user),
 ):
     try:
+        await file.seek(0, 2)
+        upload_size = file.file.tell()
+        await file.seek(0)
+        if upload_size > MAX_UPLOAD_SIZE_BYTES:
+            raise HTTPException(status_code=413, detail="File too large")
+
+        sniff_bytes = await file.read(2048)
+        detected_mime = _detect_upload_mime(sniff_bytes)
+        await file.seek(0)
+        if detected_mime not in ALLOWED_UPLOAD_MIME_TYPES:
+            raise HTTPException(status_code=415, detail="Unsupported file type")
+
         content = await file.read()
-        raw_text = OCRService.extract_text(content, file.content_type)
+        raw_text = OCRService.extract_text(content, detected_mime)
     except Exception as e:
+        if isinstance(e, HTTPException):
+            raise
         raise HTTPException(status_code=400, detail=str(e))
         
     return await process_document_logic(

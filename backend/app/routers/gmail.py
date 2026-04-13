@@ -1,28 +1,33 @@
+import asyncio
 import base64
 import json
 import logging
-from datetime import datetime, timezone
 import os
-from urllib.parse import quote, urlparse
+import secrets
 import uuid
+from datetime import datetime, timedelta, timezone
+from urllib.parse import quote, urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import RedirectResponse
+from google.oauth2.credentials import Credentials
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from google.oauth2.credentials import Credentials
-from google_auth_oauthlib.flow import Flow
-import asyncio
 
 from app.database import get_db
 from app.models.document import DocumentSource
 from app.models.user import User
 from app.routers.documents import process_document_logic
+from app.services.audit_service import enqueue_audit_event
 from app.services.auth_service import AuthService
 from app.services.gmail_service import GmailService
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+# Replace in-memory store with Redis for multi-instance deployments.
+_oauth_state_store: dict[str, datetime] = {}
+_OAUTH_STATE_TTL_SECONDS = 300
 
 
 def _resolve_frontend_url(frontend_origin: str | None) -> str:
@@ -48,32 +53,56 @@ def _resolve_frontend_url(frontend_origin: str | None) -> str:
     return fallback
 
 
-def _encode_state(user_id: str, frontend_origin: str | None) -> str:
-    payload = {"uid": user_id, "frontend": _resolve_frontend_url(frontend_origin)}
+def _prune_oauth_state_store() -> None:
+    now = datetime.now(timezone.utc)
+    expired = [nonce for nonce, expires_at in _oauth_state_store.items() if expires_at <= now]
+    for nonce in expired:
+        _oauth_state_store.pop(nonce, None)
+
+
+def _issue_oauth_nonce() -> str:
+    _prune_oauth_state_store()
+    nonce = secrets.token_urlsafe(32)
+    _oauth_state_store[nonce] = datetime.now(timezone.utc) + timedelta(seconds=_OAUTH_STATE_TTL_SECONDS)
+    return nonce
+
+
+def _consume_oauth_nonce(nonce: str) -> bool:
+    _prune_oauth_state_store()
+    expires_at = _oauth_state_store.pop(nonce, None)
+    return bool(expires_at and expires_at > datetime.now(timezone.utc))
+
+
+def _encode_state(user_id: str, frontend_origin: str | None, nonce: str) -> str:
+    payload = {"uid": user_id, "frontend": _resolve_frontend_url(frontend_origin), "nonce": nonce}
     raw_payload = json.dumps(payload, separators=(",", ":")).encode("utf-8")
     return base64.urlsafe_b64encode(raw_payload).decode("utf-8")
 
 
-def _decode_state(raw_state: str) -> tuple[str, str | None]:
+def _decode_state(raw_state: str) -> tuple[str, str | None, str | None]:
     try:
         padded_state = raw_state + "=" * (-len(raw_state) % 4)
         decoded = base64.urlsafe_b64decode(padded_state.encode("utf-8")).decode("utf-8")
         payload = json.loads(decoded)
         uid = payload.get("uid")
         frontend = payload.get("frontend")
+        nonce = payload.get("nonce")
 
         if isinstance(uid, str) and uid.strip():
-            return uid.strip(), frontend if isinstance(frontend, str) else None
+            parsed_frontend = frontend if isinstance(frontend, str) else None
+            parsed_nonce = nonce if isinstance(nonce, str) else None
+            return uid.strip(), parsed_frontend, parsed_nonce
     except Exception:
         # Backward compatibility for older plain-UUID state values.
         pass
 
-    return raw_state, None
+    return raw_state, None, None
 
 @router.get("/auth-url")
 def get_auth_url(request: Request, user: User = Depends(AuthService.get_current_user)):
     try:
-        state = _encode_state(str(user.id), request.headers.get("origin"))
+        nonce = _issue_oauth_nonce()
+        state = _encode_state(str(user.id), request.headers.get("origin"), nonce)
         url = GmailService.get_auth_url(state)
         return {"url": url}
     except Exception as e:
@@ -83,6 +112,7 @@ def get_auth_url(request: Request, user: User = Depends(AuthService.get_current_
 
 @router.get("/callback")
 async def gmail_callback(
+    request: Request,
     state: str = Query(..., description="User ID state passed back from Google"),
     code: str = Query(..., description="Auth code from Google"),
     scope: str | None = Query(None, description="Granted scope list from Google"),
@@ -100,8 +130,11 @@ async def gmail_callback(
         if not code or not state:
             raise HTTPException(status_code=400, detail="Missing required query params")
 
-        user_id, frontend_origin = _decode_state(state)
+        user_id, frontend_origin, nonce = _decode_state(state)
         frontend_url = _resolve_frontend_url(frontend_origin)
+
+        if not nonce or not _consume_oauth_nonce(nonce):
+            raise HTTPException(status_code=400, detail="Invalid OAuth state")
 
         try:
             parsed_user_id = uuid.UUID(user_id)
@@ -124,6 +157,13 @@ async def gmail_callback(
         user.gmail_connected_at = datetime.now(timezone.utc)
         
         await db.commit()
+
+        enqueue_audit_event(
+            event="gmail.oauth.connected",
+            user_id=user.id,
+            ip_address=(request.client.host if request.client else None),
+            metadata={"status": "success"},
+        )
 
         return RedirectResponse(f"{frontend_url}/settings?gmail_connected=true")
         

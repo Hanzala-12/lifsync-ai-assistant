@@ -1,7 +1,7 @@
 import os
 import uuid
+from collections.abc import AsyncGenerator
 from datetime import datetime
-from typing import AsyncGenerator
 
 from dotenv import load_dotenv
 from sqlalchemy import DateTime, func

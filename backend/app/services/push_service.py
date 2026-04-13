@@ -2,13 +2,19 @@ import json
 import logging
 import os
 from pathlib import Path
+from uuid import UUID
 
 from dotenv import load_dotenv
-from pywebpush import WebPushException, webpush
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.push_subscription import PushSubscription
+
+try:
+    from pywebpush import WebPushException, webpush
+except Exception:  # pragma: no cover - optional dependency/runtime import guard
+    WebPushException = Exception
+    webpush = None
 
 logger = logging.getLogger(__name__)
 
@@ -38,11 +44,15 @@ class PushService:
     @staticmethod
     async def send_user_notification(
         db: AsyncSession,
-        user_id,
+        user_id: UUID,
         title: str,
         body: str,
-        data: dict | None = None,
+        data: dict[str, object] | None = None,
     ) -> None:
+        if webpush is None:
+            logger.warning("Web push is disabled because pywebpush dependencies are unavailable")
+            return
+
         private_key = PushService._vapid_private_key()
         public_key = PushService.get_vapid_public_key()
         if not private_key or not public_key:

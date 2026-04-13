@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_DB: lifsync_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r backend/requirements.txt -r backend/requirements-dev.txt
+
+      - name: Lint (ruff)
+        run: |
+          cd backend
+          ruff check app tests
+
+      - name: Type check (mypy)
+        run: |
+          cd backend
+          mypy --config-file mypy.ini
+
+      - name: Audit Python dependencies
+        run: pip install pip-audit && pip-audit -r backend/requirements.txt
+
+      - name: Run tests
+        run: |
+          cd backend
+          pytest --tb=short --cov=app --cov-report=term-missing --cov-fail-under=10
+        env:
+          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/lifsync_test
+          SECRET_KEY: testsecretkey_that_is_at_least_32characters_long
+          ENV: test
+          FRONTEND_URL: http://localhost:5173
+          GOOGLE_CLIENT_ID: test
+          GOOGLE_CLIENT_SECRET: test
+          GOOGLE_REDIRECT_URI: http://localhost:8000/api/gmail/callback
+          MICROSOFT_CLIENT_ID: test
+          MICROSOFT_CLIENT_SECRET: test
+          MICROSOFT_REDIRECT_URI: http://localhost:8000/api/outlook/callback
+          VAPID_PUBLIC_KEY: test
+          VAPID_PRIVATE_KEY: test
+          VAPID_CLAIMS_EMAIL: test@example.com
+          GEMINI_API_KEY: test
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: cd frontend && npm ci
+
+      - name: Lint
+        run: cd frontend && npm run lint
+
+      - name: Type check
+        run: cd frontend && npm run type-check
+
+      - name: Audit JS dependencies
+        run: cd frontend && npm audit --audit-level=high
+
+      - name: Build
+        run: cd frontend && npm run build

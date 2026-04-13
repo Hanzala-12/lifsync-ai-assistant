@@ -1,15 +1,15 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
 import re
+from datetime import datetime, timezone
 
 import httpx
 
 from app.services.scrapers.base import (
-    BaseProviderScraper,
-    BillResult,
-    BeautifulSoup,
     DEFAULT_HEADERS,
+    BaseProviderScraper,
+    BeautifulSoup,
+    BillResult,
 )
 
 

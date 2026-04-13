@@ -1,9 +1,10 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, type ChangeEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { UploadCloud, File, X, CheckCircle2, MessageSquareText, Type } from "lucide-react";
 import { useDropzone } from "react-dropzone";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { toast } from "sonner";
 import { ApiError } from "@/lib/api";
@@ -188,7 +189,7 @@ export function Upload() {
             <Input
               type="file"
               accept=".txt,text/plain"
-              onChange={(event) => setWhatsAppFile(event.target.files?.[0] || null)}
+              onChange={(event: ChangeEvent<HTMLInputElement>) => setWhatsAppFile(event.target.files?.[0] || null)}
             />
             {whatsAppFile ? <p className="text-sm">Selected: {whatsAppFile.name}</p> : null}
           </CardContent>
