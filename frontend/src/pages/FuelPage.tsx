@@ -643,7 +643,7 @@ export function FuelPage() {
         </div>
       </div>
 
-      <Card className="border-border/50 shadow-sm bg-gradient-to-r from-primary/10 via-background to-background">
+      <Card className="border-border/50 shadow-sm bg-gradient-to-r from-primary/10 via-background to-background border-border/60">
         <CardHeader className="pb-2">
           <div className="flex items-center justify-between gap-2">
             <CardTitle className="text-lg inline-flex items-center gap-2">
@@ -714,7 +714,7 @@ export function FuelPage() {
         </CardContent>
       </Card>
 
-      <Card className="border-border/50 shadow-sm">
+      <Card className="border-border/50 shadow-sm border-border/60">
         <CardHeader>
           <CardTitle>Monthly Fuel Cost Calculator</CardTitle>
         </CardHeader>
@@ -787,7 +787,7 @@ export function FuelPage() {
       </Card>
 
       {isAdmin ? (
-        <Card className="border-border/50 border-dashed shadow-sm">
+        <Card className="border-border/50 border-dashed shadow-sm border-border/60">
           <CardHeader>
             <CardTitle className="inline-flex items-center gap-2">
               <ShieldCheck className="w-5 h-5" /> Admin Fetch Controls
@@ -839,7 +839,7 @@ export function FuelPage() {
       ) : null}
 
       {summaryQuery.data?.anomaly_detected ? (
-        <Card className="border-amber-400/50 bg-amber-50 dark:bg-amber-950/20">
+        <Card className="border-amber-400/50 bg-amber-50 dark:bg-amber-950/20 border-border/60 shadow-sm">
           <CardContent className="pt-5 text-amber-700 dark:text-amber-400 flex items-center gap-2">
             <AlertTriangle className="w-4 h-4" />
             <span>{summaryQuery.data.anomaly_message || "Fuel spending anomaly detected this month."}</span>
@@ -848,7 +848,7 @@ export function FuelPage() {
       ) : null}
 
       {showVehicleEmptyState ? (
-        <Card className="border-dashed border-2 border-primary/30 bg-primary/5 shadow-sm">
+        <Card className="border-dashed border-2 border-primary/30 bg-primary/5 shadow-sm border-border/60">
           <CardContent className="pt-8 pb-8">
             <div className="flex flex-col items-center gap-3 text-center">
               <div className="w-12 h-12 rounded-full bg-primary/10 text-primary flex items-center justify-center">
@@ -872,19 +872,19 @@ export function FuelPage() {
       ) : (
         <>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <Card className="border-border/50 shadow-sm">
+            <Card className="border-border/50 shadow-sm border-border/60">
               <CardContent className="pt-6">
                 <p className="text-xs uppercase text-muted-foreground">This month spend</p>
                 <p className="text-2xl font-bold mt-1">{formatPKR(summaryQuery.data?.total_spend_this_month)}</p>
               </CardContent>
             </Card>
-            <Card className="border-border/50 shadow-sm">
+            <Card className="border-border/50 shadow-sm border-border/60">
               <CardContent className="pt-6">
                 <p className="text-xs uppercase text-muted-foreground">Avg price per litre</p>
                 <p className="text-2xl font-bold mt-1">{formatPKR(summaryQuery.data?.avg_price_per_litre_this_month)}</p>
               </CardContent>
             </Card>
-            <Card className="border-border/50 shadow-sm">
+            <Card className="border-border/50 shadow-sm border-border/60">
               <CardContent className="pt-6">
                 <p className="text-xs uppercase text-muted-foreground">Efficiency</p>
                 <p className="text-2xl font-bold mt-1">{latestEfficiency ? `${latestEfficiency.toFixed(2)} km/L` : "N/A"}</p>
@@ -892,7 +892,7 @@ export function FuelPage() {
             </Card>
           </div>
 
-          <Card className="border-border/50 shadow-sm">
+          <Card className="border-border/50 shadow-sm border-border/60">
             <CardContent className="pt-6 space-y-3">
               <label className="text-sm font-medium">Vehicle quick picker</label>
               <div className="flex flex-wrap gap-2">
@@ -935,7 +935,7 @@ export function FuelPage() {
             </CardContent>
           </Card>
 
-          <Card className="border-border/50 shadow-sm">
+          <Card className="border-border/50 shadow-sm border-border/60">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle>{selectedVehicle ? `${selectedVehicle.name} snapshot` : "All vehicles snapshot"}</CardTitle>
               {selectedVehicle ? (
@@ -987,7 +987,7 @@ export function FuelPage() {
             </CardContent>
           </Card>
 
-          <Card className="border-border/50 shadow-sm">
+          <Card className="border-border/50 shadow-sm border-border/60">
             <CardHeader>
               <CardTitle>6-month spend trend</CardTitle>
             </CardHeader>
@@ -1000,7 +1000,7 @@ export function FuelPage() {
             </CardContent>
           </Card>
 
-          <Card className="border-border/50 shadow-sm">
+          <Card className="border-border/50 shadow-sm border-border/60">
             <CardHeader className="pb-2">
               <CardTitle>Fuel efficiency over time</CardTitle>
               <p className="text-sm text-muted-foreground">km per litre, calculated between fill-ups</p>
@@ -1016,7 +1016,7 @@ export function FuelPage() {
             </CardContent>
           </Card>
 
-          <Card className="border-border/50 shadow-sm">
+          <Card className="border-border/50 shadow-sm border-border/60">
             <CardHeader>
               <CardTitle>Fuel log history</CardTitle>
             </CardHeader>

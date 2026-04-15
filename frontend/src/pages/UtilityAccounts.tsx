@@ -671,26 +671,26 @@ export function UtilityAccounts() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card className="border-border/50 shadow-sm">
+        <Card className="border-border/50 shadow-sm border-border/60">
           <CardContent className="pt-6">
             <p className="text-xs uppercase text-muted-foreground">Total this month</p>
             <p className="text-2xl font-bold mt-1">{toCurrency(analytics?.total_this_month)}</p>
           </CardContent>
         </Card>
-        <Card className="border-border/50 shadow-sm">
+        <Card className="border-border/50 shadow-sm border-border/60">
           <CardContent className="pt-6">
             <p className="text-xs uppercase text-muted-foreground">Overdue bills</p>
             <p className="text-2xl font-bold mt-1">{analytics?.bills_overdue || 0}</p>
           </CardContent>
         </Card>
-        <Card className="border-border/50 shadow-sm">
+        <Card className="border-border/50 shadow-sm border-border/60">
           <CardContent className="pt-6">
             <p className="text-xs uppercase text-muted-foreground">Upcoming (7 days)</p>
             <p className="text-2xl font-bold mt-1">{toCurrency(upcomingDueTotal)}</p>
             <p className="text-xs text-muted-foreground mt-1">{analytics?.upcoming_due?.length || 0} bill(s)</p>
           </CardContent>
         </Card>
-        <Card className="border-border/50 shadow-sm">
+        <Card className="border-border/50 shadow-sm border-border/60">
           <CardContent className="pt-6">
             <p className="text-xs uppercase text-muted-foreground">Due-date clusters</p>
             <p className="text-2xl font-bold mt-1">{analytics?.clustered_due_dates?.length || 0}</p>
@@ -700,7 +700,7 @@ export function UtilityAccounts() {
       </div>
 
       <div ref={addAccountFormRef}>
-        <Card className="border-border/50 shadow-sm">
+        <Card className="border-border/50 shadow-sm border-border/60">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Plus className="w-4 h-4" /> Add Utility Account
@@ -710,7 +710,7 @@ export function UtilityAccounts() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form className="grid gap-4 md:grid-cols-2" onSubmit={handleCreateAccount}>
+            <form className="grid gap-6 md:grid-cols-2" onSubmit={handleCreateAccount}>
               <div className="space-y-2">
                 <label className="text-sm font-medium">Utility Type</label>
                 <select
@@ -828,7 +828,7 @@ export function UtilityAccounts() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-0 md:gap-4 -mx-4 px-4 md:mx-0 md:px-0">
         {accounts.length === 0 ? (
-            <Card className="border-border/50 shadow-sm md:col-span-2 mt-4 md:mt-0">
+            <Card className="border-border/50 shadow-sm md:col-span-2 mt-4 md:mt-0 border-border/60">
               <EmptyState
                 icon={<Zap />}
                 title="No utility accounts connected"

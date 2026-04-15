@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { AlertTriangle, Clock3, MoreHorizontal, Search, Trash2 } from "lucide-react";
+import { AlertTriangle, Clock3, MoreHorizontal, Search, Trash2, Package } from "lucide-react";
 import { toast } from "sonner";
 
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -424,7 +425,7 @@ export function Items() {
       </div>
 
       {selectedReviewItemIds.length > 0 ? (
-        <Card className="sticky bottom-3 z-20 border-primary/30 bg-background/95 backdrop-blur">
+        <Card className="sticky bottom-3 z-20 border-primary/30 bg-background/95 backdrop-blur border-border/60 shadow-sm">
           <CardContent className="p-3 flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-medium">{selectedReviewItemIds.length} review item(s) selected</p>
             <div className="flex flex-wrap items-center gap-2">

@@ -448,7 +448,7 @@ export function Upload() {
       </Card>
 
       {mode === "file" ? (
-        <Card className="border-2 border-dashed border-border/60 bg-secondary/20">
+        <Card className="border-2 border-dashed border-border/60 bg-secondary/20 shadow-sm">
           <div
             {...getRootProps()}
             className={`p-12 text-center cursor-pointer transition-colors duration-200 ${isDragActive ? "bg-primary/5 border-primary" : "hover:bg-secondary/40"}`}
@@ -471,7 +471,7 @@ export function Upload() {
       ) : null}
 
       {mode === "text" ? (
-        <Card className="border-border/50 shadow-sm">
+        <Card className="border-border/50 shadow-sm border-border/60">
           <CardHeader>
             <CardTitle>Paste text for AI extraction</CardTitle>
           </CardHeader>
@@ -487,7 +487,7 @@ export function Upload() {
       ) : null}
 
       {mode === "whatsapp" ? (
-        <Card className="border-border/50 shadow-sm">
+        <Card className="border-border/50 shadow-sm border-border/60">
           <CardHeader>
             <CardTitle>Upload WhatsApp chat export</CardTitle>
           </CardHeader>
@@ -506,7 +506,7 @@ export function Upload() {
       ) : null}
 
       {duplicateDocumentId ? (
-        <Card className="border-amber-500/40 bg-amber-500/10">
+        <Card className="border-amber-500/40 bg-amber-500/10 border-border/60 shadow-sm">
           <CardContent className="pt-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <p className="text-sm text-amber-800">This file already exists in your account.</p>
             <Button asChild variant="secondary">
@@ -517,7 +517,7 @@ export function Upload() {
       ) : null}
 
       {(mode !== "file" || files.length > 0) && (
-        <Card className="border-border/50 shadow-sm">
+        <Card className="border-border/50 shadow-sm border-border/60">
           <CardHeader className="pb-3">
             <CardTitle className="text-lg">
               {mode === "file" ? `Selected Files (${files.length})` : mode === "text" ? "Text Processing" : "WhatsApp Processing"}

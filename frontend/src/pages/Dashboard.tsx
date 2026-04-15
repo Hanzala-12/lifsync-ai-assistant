@@ -180,7 +180,7 @@ export function Dashboard() {
       </div>
 
       {!hasAnyData ? (
-          <Card className="border-dashed shadow-sm">
+          <Card className="border-dashed shadow-sm border-border/60">
             <EmptyState
               icon={<Sparkles />}
               title="Welcome to LifeSync"
@@ -196,7 +196,7 @@ export function Dashboard() {
           </Card>
         ) : null}
 
-        <Card className="border-border/50 shadow-sm">
+        <Card className="border-border/50 shadow-sm border-border/60">
         <CardHeader className="pb-3">
           <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
             <CardTitle className="text-lg">Needs Attention</CardTitle>
@@ -236,7 +236,7 @@ export function Dashboard() {
       
 
       <div className="grid gap-4 md:grid-cols-6">
-        <Card className="border-none shadow-sm bg-primary/5">
+        <Card className="border-none shadow-sm bg-primary/5 border-border/60">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium">Total Documents</CardTitle>
             <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
@@ -249,7 +249,7 @@ export function Dashboard() {
           </CardContent>
         </Card>
 
-        <Card className="border-none shadow-sm bg-secondary/50">
+        <Card className="border-none shadow-sm bg-secondary/50 border-border/60">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium">Open Items</CardTitle>
             <div className="w-8 h-8 rounded-full bg-background flex items-center justify-center shadow-sm">
@@ -262,7 +262,7 @@ export function Dashboard() {
           </CardContent>
         </Card>
 
-        <Card className="border-none shadow-sm bg-secondary/50">
+        <Card className="border-none shadow-sm bg-secondary/50 border-border/60">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium">Utility Upcoming</CardTitle>
             <div className="w-8 h-8 rounded-full bg-background flex items-center justify-center shadow-sm">
@@ -275,7 +275,7 @@ export function Dashboard() {
           </CardContent>
         </Card>
 
-        <Card className="border-none shadow-sm bg-secondary/50">
+        <Card className="border-none shadow-sm bg-secondary/50 border-border/60">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium">Fuel this month</CardTitle>
             <div className="w-8 h-8 rounded-full bg-background flex items-center justify-center shadow-sm">
@@ -293,7 +293,7 @@ export function Dashboard() {
           </CardContent>
         </Card>
 
-        <Card className="border-none shadow-sm bg-secondary/50">
+        <Card className="border-none shadow-sm bg-secondary/50 border-border/60">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium">Medications</CardTitle>
             <div className="w-8 h-8 rounded-full bg-background flex items-center justify-center shadow-sm">
@@ -313,7 +313,7 @@ export function Dashboard() {
           </CardContent>
         </Card>
 
-        <Card className="border-none shadow-sm bg-secondary/50">
+        <Card className="border-none shadow-sm bg-secondary/50 border-border/60">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium">Resolved</CardTitle>
             <div className="w-8 h-8 rounded-full bg-background flex items-center justify-center shadow-sm">
@@ -327,7 +327,7 @@ export function Dashboard() {
         </Card>
       </div>
 
-      <Card className="border-border/50 shadow-sm">
+      <Card className="border-border/50 shadow-sm border-border/60">
         <CardHeader>
           <CardTitle className="text-base">AI monthly summary</CardTitle>
         </CardHeader>
@@ -337,7 +337,7 @@ export function Dashboard() {
       </Card>
 
       <div className="grid gap-6 md:grid-cols-7">
-        <Card className="md:col-span-4 border-border/50 shadow-sm">
+        <Card className="md:col-span-4 border-border/50 shadow-sm border-border/60">
           <CardHeader>
             <CardTitle>Document uploads (last 6 months)</CardTitle>
           </CardHeader>
@@ -361,7 +361,7 @@ export function Dashboard() {
           </CardContent>
         </Card>
 
-        <Card className="md:col-span-3 border-border/50 shadow-sm">
+        <Card className="md:col-span-3 border-border/50 shadow-sm border-border/60">
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle>Recent Documents</CardTitle>
             <Button variant="ghost" size="sm" className="text-xs" asChild>

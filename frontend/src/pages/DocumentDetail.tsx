@@ -238,7 +238,7 @@ export function DocumentDetail() {
         </Button>
       </div>
 
-      <Card className="border-border/50 shadow-sm">
+      <Card className="border-border/50 shadow-sm border-border/60">
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle className="text-lg">Extracted action items ({items.length})</CardTitle>
@@ -345,7 +345,7 @@ export function DocumentDetail() {
       </Card>
 
       {selectedReviewItemIds.length > 0 ? (
-        <Card className="sticky bottom-3 z-20 border-primary/30 bg-background/95 backdrop-blur">
+        <Card className="sticky bottom-3 z-20 border-primary/30 bg-background/95 backdrop-blur border-border/60 shadow-sm">
           <CardContent className="pt-4">
             <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
               <p className="text-sm font-medium">{selectedReviewItemIds.length} review item(s) selected</p>
@@ -371,7 +371,7 @@ export function DocumentDetail() {
         </Card>
       ) : null}
 
-      <Card className="border-border/50 shadow-sm">
+      <Card className="border-border/50 shadow-sm border-border/60">
         <CardHeader>
           <CardTitle className="text-lg inline-flex items-center gap-2"><FileText className="w-4 h-4" />Raw extracted text</CardTitle>
         </CardHeader>

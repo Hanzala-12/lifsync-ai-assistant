@@ -278,14 +278,14 @@ export function MedicationPage() {
       </div>
 
       {overdueCount > 0 ? (
-        <Card className="border-destructive/40 bg-destructive/5">
+        <Card className="border-destructive/40 bg-destructive/5 border-border/60 shadow-sm">
           <CardContent className="pt-5 text-destructive flex items-center gap-2">
             <AlertTriangle className="w-4 h-4" />
             <span>{overdueCount} medication(s) are overdue for refill.</span>
           </CardContent>
         </Card>
       ) : dueSoonCount > 0 ? (
-        <Card className="border-amber-400/40 bg-amber-50 dark:bg-amber-950/20">
+        <Card className="border-amber-400/40 bg-amber-50 dark:bg-amber-950/20 border-border/60 shadow-sm">
           <CardContent className="pt-5 text-amber-700 dark:text-amber-300 flex items-center gap-2">
             <AlertTriangle className="w-4 h-4" />
             <span>{dueSoonCount} medication(s) need refill in the next 3 days.</span>
@@ -294,19 +294,19 @@ export function MedicationPage() {
       ) : null}
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card className="border-border/50 shadow-sm">
+        <Card className="border-border/50 shadow-sm border-border/60">
           <CardContent className="pt-6">
             <p className="text-xs uppercase text-muted-foreground">Active medications</p>
             <p className="text-2xl font-bold mt-1">{summaryQuery.data?.active_medications_count || 0}</p>
           </CardContent>
         </Card>
-        <Card className="border-border/50 shadow-sm">
+        <Card className="border-border/50 shadow-sm border-border/60">
           <CardContent className="pt-6">
             <p className="text-xs uppercase text-muted-foreground">This month spend</p>
             <p className="text-2xl font-bold mt-1">{formatPKR(summaryQuery.data?.spend_this_month_pkr)}</p>
           </CardContent>
         </Card>
-        <Card className="border-border/50 shadow-sm">
+        <Card className="border-border/50 shadow-sm border-border/60">
           <CardContent className="pt-6">
             <p className="text-xs uppercase text-muted-foreground">Due for refill</p>
             <p className="text-2xl font-bold mt-1">{summaryQuery.data?.due_for_refill_count || 0}</p>
@@ -318,7 +318,7 @@ export function MedicationPage() {
         {medicationsQuery.isLoading ? (
           <p className="text-sm text-muted-foreground">Loading medications...</p>
         ) : medicationsQuery.data.length === 0 ? (
-            <Card className="border-dashed shadow-sm">
+            <Card className="border-dashed shadow-sm border-border/60">
               <EmptyState
                 icon={<Pill />}
                 title="No medications added"
@@ -361,7 +361,7 @@ export function MedicationPage() {
         )}
       </div>
 
-      <Card className="border-border/50 shadow-sm">
+      <Card className="border-border/50 shadow-sm border-border/60">
         <CardHeader>
           <CardTitle>6-month spend trend</CardTitle>
         </CardHeader>

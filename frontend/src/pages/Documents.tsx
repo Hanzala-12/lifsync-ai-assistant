@@ -201,7 +201,7 @@ export function Documents() {
   if (view === "vault" && !vaultToken) {
     return (
       <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 max-w-sm mx-auto mt-20">
-        <Card className="p-6 text-center space-y-4 shadow-md border-border/50">
+        <Card className="p-6 text-center space-y-4 shadow-md border-border/50 border-border/60 shadow-sm">
           <div className="w-12 h-12 bg-primary/10 rounded-full flex items-center justify-center text-primary mx-auto mb-2">
             <Eye className="w-6 h-6" />
           </div>
@@ -268,7 +268,7 @@ export function Documents() {
         </div>
       </div>
 
-      <Card className="border-border/50 shadow-sm overflow-hidden">
+      <Card className="border-border/50 shadow-sm overflow-hidden border-border/60">
         <div className="md:hidden">
           {isLoading ? (
             <div className="px-4 py-6 text-sm text-muted-foreground">Loading documents...</div>

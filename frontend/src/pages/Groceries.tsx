@@ -117,7 +117,7 @@ export function Groceries() {
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <Card className="border-border/50 shadow-sm bg-gradient-to-r from-primary/10 via-background to-background">
+      <Card className="border-border/50 shadow-sm bg-gradient-to-r from-primary/10 via-background to-background border-border/60">
         <CardContent className="pt-6">
           <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
             <div>
@@ -151,7 +151,7 @@ export function Groceries() {
       </Card>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <Card className="border-border/50 shadow-sm">
+        <Card className="border-border/50 shadow-sm border-border/60">
           <CardContent className="pt-6">
             <p className="text-xs uppercase tracking-wide text-muted-foreground inline-flex items-center gap-2">
               <MapPin className="h-3.5 w-3.5" /> Province
@@ -160,7 +160,7 @@ export function Groceries() {
           </CardContent>
         </Card>
 
-        <Card className="border-border/50 shadow-sm">
+        <Card className="border-border/50 shadow-sm border-border/60">
           <CardContent className="pt-6">
             <p className="text-xs uppercase tracking-wide text-muted-foreground inline-flex items-center gap-2">
               <CalendarDays className="h-3.5 w-3.5" /> Updated
@@ -169,7 +169,7 @@ export function Groceries() {
           </CardContent>
         </Card>
 
-        <Card className="border-border/50 shadow-sm">
+        <Card className="border-border/50 shadow-sm border-border/60">
           <CardContent className="pt-6">
             <p className="text-xs uppercase tracking-wide text-muted-foreground inline-flex items-center gap-2">
               <TrendingUp className="h-3.5 w-3.5" /> Basket Midpoint
@@ -179,7 +179,7 @@ export function Groceries() {
         </Card>
       </div>
 
-      <Card className="border-border/50 shadow-sm">
+      <Card className="border-border/50 shadow-sm border-border/60">
         <CardHeader>
           <CardTitle>{current.province} Rate List</CardTitle>
         </CardHeader>
@@ -255,7 +255,7 @@ export function Groceries() {
         </CardContent>
       </Card>
 
-      <Card className="border-border/50 shadow-sm">
+      <Card className="border-border/50 shadow-sm border-border/60">
         <CardContent className="pt-6 text-sm text-muted-foreground">
           Tip: these are indicative planning ranges. Next, we can connect this page with live district market feeds and alerting.
         </CardContent>
