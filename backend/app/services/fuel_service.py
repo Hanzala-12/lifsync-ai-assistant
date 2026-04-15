@@ -83,7 +83,11 @@ async def _get_vehicle_or_404(db: AsyncSession, vehicle_id: UUID) -> Vehicle:
 async def _compute_efficiency_by_log_id(db: AsyncSession, user_id: UUID, vehicle_id: UUID) -> dict[UUID, float | None]:
     stmt = (
         select(FuelLog)
-        .where(FuelLog.user_id == user_id, FuelLog.vehicle_id == vehicle_id)
+        .where(
+            FuelLog.user_id == user_id,
+            FuelLog.vehicle_id == vehicle_id,
+            FuelLog.deleted_at.is_(None),
+        )
         .order_by(FuelLog.log_date.asc(), FuelLog.created_at.asc())
     )
     result = await db.execute(stmt)
@@ -114,7 +118,11 @@ async def get_vehicles(db: AsyncSession, user_id: UUID, page: int = 1, limit: in
     for vehicle in vehicles:
         logs_stmt = (
             select(FuelLog)
-            .where(FuelLog.user_id == user_id, FuelLog.vehicle_id == vehicle.id)
+            .where(
+                FuelLog.user_id == user_id,
+                FuelLog.vehicle_id == vehicle.id,
+                FuelLog.deleted_at.is_(None),
+            )
             .order_by(FuelLog.log_date.desc(), FuelLog.created_at.desc())
         )
         logs_result = await db.execute(logs_stmt)
@@ -139,6 +147,9 @@ async def get_vehicles(db: AsyncSession, user_id: UUID, page: int = 1, limit: in
                 name=vehicle.name,
                 fuel_type=vehicle.fuel_type,
                 license_plate=vehicle.license_plate,
+        monthly_budget_pkr=vehicle.monthly_budget_pkr,
+        expected_mileage_kmpl=vehicle.expected_mileage_kmpl,
+        expected_distance_km=vehicle.expected_distance_km,
                 is_active=vehicle.is_active,
                 created_at=vehicle.created_at,
                 updated_at=vehicle.updated_at,
@@ -150,6 +161,7 @@ async def get_vehicles(db: AsyncSession, user_id: UUID, page: int = 1, limit: in
 
     page_rows, total, pages = _paginate(payload, page, limit)
     return {
+        "items": page_rows,
         "data": page_rows,
         "total": total,
         "page": max(1, page),
@@ -175,6 +187,9 @@ async def create_vehicle(db: AsyncSession, user_id: UUID, data: VehicleCreate) -
         name=vehicle.name,
         fuel_type=vehicle.fuel_type,
         license_plate=vehicle.license_plate,
+        monthly_budget_pkr=vehicle.monthly_budget_pkr,
+        expected_mileage_kmpl=vehicle.expected_mileage_kmpl,
+        expected_distance_km=vehicle.expected_distance_km,
         is_active=vehicle.is_active,
         created_at=vehicle.created_at,
         updated_at=vehicle.updated_at,
@@ -210,6 +225,9 @@ async def update_vehicle(db: AsyncSession, user_id: UUID, vehicle_id: UUID, data
         name=vehicle.name,
         fuel_type=vehicle.fuel_type,
         license_plate=vehicle.license_plate,
+        monthly_budget_pkr=vehicle.monthly_budget_pkr,
+        expected_mileage_kmpl=vehicle.expected_mileage_kmpl,
+        expected_distance_km=vehicle.expected_distance_km,
         is_active=vehicle.is_active,
         created_at=vehicle.created_at,
         updated_at=vehicle.updated_at,
@@ -287,7 +305,11 @@ async def get_fuel_logs(
 
     stmt = (
         select(FuelLog)
-        .where(FuelLog.user_id == user_id, FuelLog.vehicle_id == vehicle_id)
+        .where(
+            FuelLog.user_id == user_id,
+            FuelLog.vehicle_id == vehicle_id,
+            FuelLog.deleted_at.is_(None),
+        )
         .order_by(FuelLog.log_date.desc(), FuelLog.created_at.desc())
     )
     result = await db.execute(stmt)
@@ -326,7 +348,7 @@ async def get_fuel_summary(db: AsyncSession, user_id: UUID, vehicle_id: UUID | N
         if vehicle.user_id != user_id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Vehicle not found")
 
-    stmt = select(FuelLog).where(FuelLog.user_id == user_id)
+    stmt = select(FuelLog).where(FuelLog.user_id == user_id, FuelLog.deleted_at.is_(None))
     if vehicle_id is not None:
         stmt = stmt.where(FuelLog.vehicle_id == vehicle_id)
 
@@ -416,7 +438,7 @@ async def get_fuel_chart_data(
     keys = _recent_month_keys(max(1, months))
     labels = [_month_label_from_key(key) for key in keys]
 
-    logs_stmt = select(FuelLog).where(FuelLog.user_id == user_id)
+    logs_stmt = select(FuelLog).where(FuelLog.user_id == user_id, FuelLog.deleted_at.is_(None))
     if vehicle_id is not None:
         logs_stmt = logs_stmt.where(FuelLog.vehicle_id == vehicle_id)
     logs_result = await db.execute(logs_stmt)
@@ -457,7 +479,11 @@ async def get_efficiency_trend(
 
     stmt = (
         select(FuelLog)
-        .where(FuelLog.user_id == user_id, FuelLog.vehicle_id == vehicle_id)
+        .where(
+            FuelLog.user_id == user_id,
+            FuelLog.vehicle_id == vehicle_id,
+            FuelLog.deleted_at.is_(None),
+        )
         .order_by(FuelLog.log_date.asc(), FuelLog.created_at.asc())
     )
     result = await db.execute(stmt)
@@ -493,3 +519,77 @@ async def get_efficiency_trend(
             }
         )
     return trend
+
+async def delete_fuel_log(
+    db: AsyncSession,
+    user_id: UUID,
+    vehicle_id: UUID,
+    log_id: UUID,
+) -> FuelLogResponse:
+    """Soft-delete a fuel log. Supports undo via restore_fuel_log."""
+    vehicle = await _get_vehicle_or_404(db, vehicle_id)
+    if vehicle.user_id != user_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Vehicle not found")
+
+    result = await db.execute(
+        select(FuelLog).where(
+            FuelLog.id == log_id,
+            FuelLog.user_id == user_id,
+            FuelLog.vehicle_id == vehicle_id,
+            FuelLog.deleted_at.is_(None),
+        )
+    )
+    log = result.scalar_one_or_none()
+    if not log:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Fuel log not found")
+
+    log.deleted_at = datetime.utcnow()
+    await db.commit()
+    await db.refresh(log)
+    efficiencies = await _compute_efficiency_by_log_id(db, user_id=user_id, vehicle_id=vehicle_id)
+    return FuelLogResponse(
+        id=log.id, vehicle_id=log.vehicle_id, user_id=log.user_id,
+        log_date=log.log_date, litres=float(log.litres), amount_pkr=float(log.amount_pkr),
+        odometer_km=_as_float(log.odometer_km), price_per_litre=float(log.price_per_litre),
+        notes=log.notes, created_at=log.created_at,
+        efficiency_km_per_litre=efficiencies.get(log.id),
+    )
+
+
+async def restore_fuel_log(
+    db: AsyncSession,
+    user_id: UUID,
+    vehicle_id: UUID,
+    log_id: UUID,
+) -> FuelLogResponse:
+    """Restore a soft-deleted fuel log (undo-toast pattern)."""
+    vehicle = await _get_vehicle_or_404(db, vehicle_id)
+    if vehicle.user_id != user_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Vehicle not found")
+
+    result = await db.execute(
+        select(FuelLog).where(
+            FuelLog.id == log_id,
+            FuelLog.user_id == user_id,
+            FuelLog.vehicle_id == vehicle_id,
+            FuelLog.deleted_at.is_not(None),
+        )
+    )
+    log = result.scalar_one_or_none()
+    if not log:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Fuel log not found or not deleted",
+        )
+
+    log.deleted_at = None
+    await db.commit()
+    await db.refresh(log)
+    efficiencies = await _compute_efficiency_by_log_id(db, user_id=user_id, vehicle_id=vehicle_id)
+    return FuelLogResponse(
+        id=log.id, vehicle_id=log.vehicle_id, user_id=log.user_id,
+        log_date=log.log_date, litres=float(log.litres), amount_pkr=float(log.amount_pkr),
+        odometer_km=_as_float(log.odometer_km), price_per_litre=float(log.price_per_litre),
+        notes=log.notes, created_at=log.created_at,
+        efficiency_km_per_litre=efficiencies.get(log.id),
+    )

@@ -483,7 +483,7 @@ async def seed_demo_data(db: AsyncSession, user_id: UUID) -> dict[str, object]:
         user_id=user_id,
         name=f"{DEMO_PREFIX} Rosuvastatin",
         dosage="10mg",
-        frequency="daily",
+        frequency="once_daily",
         quantity_per_fill=30,
         days_supply=30,
         cost_per_fill_pkr=Decimal("2850.00"),

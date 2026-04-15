@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import AsyncSessionLocal
@@ -288,11 +289,50 @@ async def add_utility_account(
         UtilityAccount.user_id == user_id,
         UtilityAccount.provider_id == provider_id,
         UtilityAccount.reference_number == reference_number,
-        UtilityAccount.deleted_at.is_(None),
     )
     duplicate_result = await db.execute(duplicate_stmt)
     duplicate = duplicate_result.scalar_one_or_none()
     if duplicate:
+        if duplicate.deleted_at is not None:
+            # Reuse a soft-deleted account row instead of creating a new one that
+            # would violate the unique key constraint.
+            duplicate.deleted_at = None
+            duplicate.is_active = True
+            duplicate.category = category
+            duplicate.nickname = nickname
+            duplicate.property_label = property_label
+            duplicate.billing_cycle = normalized_billing_cycle
+            duplicate.budget_limit = _to_decimal(budget_limit)
+            duplicate.split_count = split_count
+
+            fetch_result = await fetch_and_save_bill(duplicate, db)
+            if not fetch_result.get("success"):
+                error_text = fetch_result.get("error") or "Provider error"
+
+                if error_text == "No bill found":
+                    await db.commit()
+                    await db.refresh(duplicate)
+                    return {
+                        "account": duplicate,
+                        "bill": None,
+                        "new_bill": False,
+                        "no_bill_found": True,
+                    }
+
+                await db.commit()
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail=f"{provider_id} website is currently unavailable. Your account is saved and will sync tonight at 7 AM.",
+                )
+
+            await db.commit()
+            await db.refresh(duplicate)
+            return {
+                "account": duplicate,
+                "bill": fetch_result.get("bill"),
+                "new_bill": fetch_result.get("new_bill", False),
+            }
+
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"You already track {provider_id} reference '{reference_number}'. Check your existing accounts.",
@@ -310,7 +350,16 @@ async def add_utility_account(
         split_count=split_count,
     )
     db.add(account)
-    await db.flush()
+    try:
+        await db.flush()
+    except IntegrityError as exc:
+        await db.rollback()
+        if "uq_utility_accounts_user_provider_ref" in str(exc):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"You already track {provider_id} reference '{reference_number}'. Check your existing accounts.",
+            ) from exc
+        raise
 
     fetch_result = await fetch_and_save_bill(account, db)
     if not fetch_result.get("success"):

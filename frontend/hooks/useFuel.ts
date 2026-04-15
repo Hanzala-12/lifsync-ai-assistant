@@ -191,6 +191,9 @@ export function useUpdateVehicle() {
         name: string;
         fuel_type: "petrol" | "diesel" | "cng" | "electric";
         license_plate: string | null;
+        monthly_budget_pkr: number | null;
+        expected_mileage_kmpl: number | null;
+        expected_distance_km: number | null;
         is_active: boolean;
       }>
     ) => {

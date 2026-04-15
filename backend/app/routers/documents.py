@@ -27,6 +27,7 @@ from app.models.extracted_item import ExtractedItem, ItemType, UrgencyLevel
 from app.models.reminder import Reminder, ReminderChannel
 from app.models.user import User
 from app.schemas.document import DocumentResponse, DocumentTextRequest
+from app.schemas.item import ItemResponse
 from app.services.ai_service import AIService
 from app.services.auth_service import AuthService
 from app.services.nlp_service import NLPService
@@ -518,6 +519,19 @@ async def upload_document_stream(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(AuthService.get_current_user),
 ):
+    filename = file.filename or "Uploaded Document"
+    try:
+        upload_content = await file.read()
+    except Exception as exc:
+        logger.exception("Failed to read streamed upload bytes", exc_info=exc)
+        _raise_structured_error(
+            status_code=400,
+            code="extraction_failed",
+            message="Upload could not be processed.",
+            action="Retry",
+            recoverable=True,
+        )
+
     async def _processor(emit: ProgressEmitter) -> dict:
         await emit(
             "progress",
@@ -528,7 +542,7 @@ async def upload_document_stream(
         )
 
         try:
-            content = await file.read()
+            content = upload_content
             upload_size = len(content)
             if upload_size > MAX_UPLOAD_SIZE_BYTES:
                 _raise_structured_error(
@@ -602,6 +616,7 @@ async def upload_document_stream(
         except Exception as exc:
             if isinstance(exc, HTTPException):
                 raise
+            logger.exception("Stream upload preprocessing failed", exc_info=exc)
             _raise_structured_error(
                 status_code=400,
                 code="extraction_failed",
@@ -613,10 +628,10 @@ async def upload_document_stream(
         return await process_document_logic(
             db=db,
             user=user,
-            doc_title=file.filename or "Uploaded Document",
+            doc_title=filename,
             raw_text=raw_text,
             source=DocumentSource.upload,
-            original_filename=file.filename,
+            original_filename=filename,
             file_hash=file_hash,
             page_count=int(ocr_result["page_count"]) if ocr_result.get("page_count") is not None else None,
             ocr_confidence=float(ocr_result["mean_confidence"]) if ocr_result.get("mean_confidence") is not None else None,
@@ -785,6 +800,19 @@ async def upload_whatsapp_chat_stream(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(AuthService.get_current_user),
 ):
+    filename = file.filename or ""
+    try:
+        upload_content = await file.read()
+    except Exception as exc:
+        logger.exception("Failed to read streamed WhatsApp upload bytes", exc_info=exc)
+        _raise_structured_error(
+            status_code=400,
+            code="invalid_whatsapp_export",
+            message="Upload could not be processed.",
+            action="Retry",
+            recoverable=True,
+        )
+
     async def _processor(emit: ProgressEmitter) -> dict:
         await emit(
             "progress",
@@ -794,7 +822,6 @@ async def upload_whatsapp_chat_stream(
             },
         )
 
-        filename = file.filename or ""
         if not filename.lower().endswith(".txt"):
             _raise_structured_error(
                 status_code=400,
@@ -804,7 +831,7 @@ async def upload_whatsapp_chat_stream(
                 recoverable=True,
             )
 
-        content = await file.read()
+        content = upload_content
         file_hash = hashlib.sha256(content).hexdigest()
         duplicate_stmt = select(Document).where(
             Document.user_id == user.id,
@@ -890,7 +917,7 @@ async def list_documents(
         )
         items = result.scalars().all()
         return {
-            "items": list(items),
+            "items": [DocumentResponse.model_validate(d).model_dump(mode="json") for d in items],
             "page": page,
             "limit": limit,
             "last_synced_at": datetime.now(timezone.utc).isoformat(),
@@ -919,10 +946,10 @@ async def get_document(document_id: UUID, db: AsyncSession = Depends(get_db), us
         .order_by(ExtractedItem.created_at.asc())
     )
     active_items = items_result.scalars().all()
-        
+
     return {
-        "document": doc,
-        "items": active_items,
+        "document": DocumentResponse.model_validate(doc).model_dump(mode="json"),
+        "items": [ItemResponse.model_validate(i).model_dump(mode="json") for i in active_items],
     }
 
 

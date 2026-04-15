@@ -22,6 +22,19 @@ class OCRService:
         return "low"
 
     @staticmethod
+    def _quality_label_for_image(mean_confidence: float | None, text: str) -> str | None:
+        if mean_confidence is None:
+            return None
+
+        # Sparse OCR output is a strong signal of scan quality issues even when
+        # the few recognized tokens are individually high-confidence.
+        token_count = sum(1 for token in text.split() if token.strip())
+        if token_count <= 16 and mean_confidence < 98:
+            return "low"
+
+        return OCRService._quality_label(mean_confidence)
+
+    @staticmethod
     def _extract_text_and_confidence_from_image(image: Image.Image) -> tuple[str, float | None]:
         data = pytesseract.image_to_data(image, output_type=Output.DICT)
         words: list[str] = []
@@ -51,16 +64,18 @@ class OCRService:
         try:
             if content_type == "application/pdf":
                 text, confidence, page_count = OCRService._extract_from_pdf(file_bytes)
+                quality_label = OCRService._quality_label(confidence)
             elif content_type.startswith("image/"):
                 text, confidence = OCRService._extract_from_image(file_bytes)
                 page_count = 1
+                quality_label = OCRService._quality_label_for_image(confidence, text)
             else:
                 raise ValueError("Unsupported file type")
 
             return {
                 "text": text,
                 "mean_confidence": confidence,
-                "quality_label": OCRService._quality_label(confidence),
+                "quality_label": quality_label,
                 "page_count": page_count,
             }
         except Exception as e:

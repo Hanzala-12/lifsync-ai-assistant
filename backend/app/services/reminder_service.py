@@ -20,6 +20,7 @@ from app.models.reminder import Reminder, ReminderChannel, ReminderRecurrencePat
 from app.models.user import User
 from app.services import medication_service, utility_service
 from app.services.evaluation_service import run_extraction_accuracy_eval
+from app.services.fuel_price_service import sync_latest_fuel_prices_job
 from app.services.grocery_price_service import sync_latest_grocery_rates_job
 from app.services.notification_service import NotificationChannel, send_notification
 from app.services.report_service import generate_previous_month_reports_job
@@ -191,6 +192,24 @@ async def run_grocery_sync_job() -> None:
         status = "failure"
         error_message = str(exc)
         logger.error(f"[Grocery Price Sync] Failed: {exc}")
+    await _record_job_run(job_name, status, started_at, error_message)
+
+
+async def run_fuel_price_sync_job() -> None:
+    job_name = "monthly_fuel_price_sync"
+    if await _job_already_succeeded_today(job_name):
+        logger.info("[Fuel Price Sync] skipped duplicate run for today")
+        return
+
+    started_at = datetime.now(timezone.utc)
+    status = "success"
+    error_message = None
+    try:
+        await sync_latest_fuel_prices_job()
+    except Exception as exc:
+        status = "failure"
+        error_message = str(exc)
+        logger.error("[Fuel Price Sync] Failed: %s", exc)
     await _record_job_run(job_name, status, started_at, error_message)
 
 
@@ -453,6 +472,25 @@ def start_scheduler() -> None:
         misfire_grace_time=3600,
     )
     scheduler.add_job(run_grocery_sync_job, "cron", hour=10, minute=30, timezone=SCHEDULER_TIMEZONE, id="daily_grocery_price_sync", replace_existing=True, misfire_grace_time=3600)
+    scheduler.add_job(
+        run_fuel_price_sync_job,
+        "cron",
+        day="1,16",
+        hour=0,
+        minute=5,
+        timezone=SCHEDULER_TIMEZONE,
+        id="monthly_fuel_price_sync",
+        replace_existing=True,
+        misfire_grace_time=7200,
+    )
+    scheduler.add_job(
+        run_fuel_price_sync_job,
+        "date",
+        run_date=datetime.now(SCHEDULER_TIMEZONE) + timedelta(seconds=30),
+        id="startup_fuel_price_sync",
+        replace_existing=True,
+        misfire_grace_time=600,
+    )
     scheduler.add_job(
         cleanup_ai_response_logs,
         "cron",

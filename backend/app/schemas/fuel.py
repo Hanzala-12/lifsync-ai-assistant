@@ -31,6 +31,9 @@ class VehicleUpdate(BaseModel):
     fuel_type: str | None = None
     license_plate: str | None = None
     is_active: bool | None = None
+    monthly_budget_pkr: float | None = None
+    expected_mileage_kmpl: float | None = None
+    expected_distance_km: float | None = None
 
     @field_validator("fuel_type")
     @classmethod
@@ -51,6 +54,9 @@ class VehicleResponse(BaseModel):
     name: str
     fuel_type: str
     license_plate: str | None
+    monthly_budget_pkr: float | None
+    expected_mileage_kmpl: float | None
+    expected_distance_km: float | None
     is_active: bool
     created_at: datetime
     updated_at: datetime

@@ -6,6 +6,9 @@ from app.models.extracted_item import ExtractedItem
 from app.models.extraction_correction import ExtractionCorrection
 from app.models.extraction_golden_set import ExtractionGoldenSet
 from app.models.fuel_log import FuelLog
+from app.models.fuel_fetch_log import FuelFetchLog
+from app.models.fuel_price_current import FuelPriceCurrent
+from app.models.fuel_price_history import FuelPriceHistory
 from app.models.job_run_log import JobRunLog
 from app.models.medication import Medication
 from app.models.medication_fill import MedicationFill
@@ -33,6 +36,9 @@ __all__ = [
 	"ExtractedItem",
 	"Vehicle",
 	"FuelLog",
+	"FuelPriceCurrent",
+	"FuelPriceHistory",
+	"FuelFetchLog",
 	"Medication",
 	"MedicationFill",
 	"JobRunLog",

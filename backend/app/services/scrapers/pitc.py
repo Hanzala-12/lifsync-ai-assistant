@@ -35,6 +35,29 @@ class PITCElectricityScraper(BaseProviderScraper):
     def _sanitize_reference(self, value: str) -> str:
         return re.sub(r"\D", "", value or "")
 
+    def _reference_variants(self, reference_number: str) -> list[str]:
+        variants: list[str] = []
+
+        raw = (reference_number or "").strip()
+        digits = self._sanitize_reference(raw)
+
+        for candidate in (raw, digits):
+            if candidate and candidate not in variants:
+                variants.append(candidate)
+
+        # PITC references are typically 14 digits; users sometimes omit the leading zero.
+        if digits:
+            if len(digits) == 13:
+                padded = f"0{digits}"
+                if padded not in variants:
+                    variants.append(padded)
+            if len(digits) == 14 and digits.startswith("0"):
+                unpadded = digits[1:]
+                if unpadded not in variants:
+                    variants.append(unpadded)
+
+        return variants
+
     def _extract_hidden_fields(self, html: str) -> dict[str, str]:
         if BeautifulSoup is None:
             return {}
@@ -220,6 +243,8 @@ class PITCElectricityScraper(BaseProviderScraper):
         if self._is_mock_mode():
             return self._mock_result(ref)
 
+        reference_variants = self._reference_variants(ref)
+
         try:
             async with httpx.AsyncClient(
                 timeout=self._timeout_seconds(),
@@ -230,46 +255,58 @@ class PITCElectricityScraper(BaseProviderScraper):
                 if page.status_code >= 400:
                     return self._make_error_result(ref, "Provider unavailable")
 
-                payload = {
+                payload_base = {
                     "__EVENTTARGET": "",
                     "__EVENTARGUMENT": "",
                     "__LASTFOCUS": "",
                     "rbSearchByList": "refno",
-                    "searchTextBox": ref,
                     "btnSearch": "Search",
                 }
-                payload.update(self._extract_hidden_fields(page.text))
+                payload_base.update(self._extract_hidden_fields(page.text))
 
-                response = await client.post(self.BASE_URL, data=payload)
+                last_error = "No bill found"
+                for candidate_ref in reference_variants:
+                    payload = dict(payload_base)
+                    payload["searchTextBox"] = candidate_ref
+
+                    response = await client.post(self.BASE_URL, data=payload)
+
+                    if response.status_code >= 400:
+                        return self._make_error_result(ref, "Provider unavailable")
+
+                    parsed = self._extract_live_fields(response.text, candidate_ref)
+                    if parsed.get("error"):
+                        last_error = str(parsed["error"])
+                        if last_error != "No bill found":
+                            return self._make_error_result(ref, last_error)
+                        continue
+
+                    return BillResult(
+                        provider_id=self.PROVIDER_ID,
+                        provider_name=self.PROVIDER_NAME,
+                        category=self.CATEGORY,
+                        reference_number=candidate_ref,
+                        billing_month=str(parsed["billing_month"]),
+                        billing_month_key=str(parsed["billing_month_key"]),
+                        due_date=parsed["due_date"] if isinstance(parsed["due_date"], str) else None,
+                        issue_date=parsed["issue_date"] if isinstance(parsed["issue_date"], str) else None,
+                        payable_amount=parsed["payable_amount"] if isinstance(parsed["payable_amount"], float) else None,
+                        after_due_amount=parsed["after_due_amount"] if isinstance(parsed["after_due_amount"], float) else None,
+                        units_consumed=parsed["units_consumed"] if isinstance(parsed["units_consumed"], int) else None,
+                        raw_data={
+                            "url": self.BASE_URL,
+                            "final_url": str(response.url),
+                            "mode": "live",
+                            "status_code": response.status_code,
+                            "customer_name": parsed.get("customer_name"),
+                            "submitted_reference": ref,
+                            "resolved_reference": candidate_ref,
+                            "reference_variants_tried": reference_variants,
+                        },
+                        success=True,
+                        error_message=None,
+                    )
+
+                return self._make_error_result(ref, last_error)
         except (httpx.TimeoutException, httpx.RequestError):
             return self._make_error_result(ref, "Provider unavailable")
-
-        if response.status_code >= 400:
-            return self._make_error_result(ref, "Provider unavailable")
-
-        parsed = self._extract_live_fields(response.text, ref)
-        if parsed.get("error"):
-            return self._make_error_result(ref, str(parsed["error"]))
-
-        return BillResult(
-            provider_id=self.PROVIDER_ID,
-            provider_name=self.PROVIDER_NAME,
-            category=self.CATEGORY,
-            reference_number=ref,
-            billing_month=str(parsed["billing_month"]),
-            billing_month_key=str(parsed["billing_month_key"]),
-            due_date=parsed["due_date"] if isinstance(parsed["due_date"], str) else None,
-            issue_date=parsed["issue_date"] if isinstance(parsed["issue_date"], str) else None,
-            payable_amount=parsed["payable_amount"] if isinstance(parsed["payable_amount"], float) else None,
-            after_due_amount=parsed["after_due_amount"] if isinstance(parsed["after_due_amount"], float) else None,
-            units_consumed=parsed["units_consumed"] if isinstance(parsed["units_consumed"], int) else None,
-            raw_data={
-                "url": self.BASE_URL,
-                "final_url": str(response.url),
-                "mode": "live",
-                "status_code": response.status_code,
-                "customer_name": parsed.get("customer_name"),
-            },
-            success=True,
-            error_message=None,
-        )

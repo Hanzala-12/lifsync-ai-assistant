@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
+from app.models.document import Document
 from app.models.extracted_item import ExtractedItem
 from app.models.user import User
 from app.schemas.item import (
@@ -17,6 +18,7 @@ from app.schemas.item import (
     ItemUpdateRequest,
 )
 from app.services.auth_service import AuthService
+from app.services.ai_service import AIService
 from app.services.correction_service import record_extraction_corrections
 from app.services.fuel_service import get_fuel_summary
 from app.services.medication_service import get_medication_summary
@@ -68,7 +70,7 @@ async def list_items(
     items = result.scalars().all()
     total = int(total_result.scalar_one() or 0)
     return {
-        "items": list(items),
+        "items": [ItemResponse.model_validate(i).model_dump(mode="json") for i in items],
         "page": page,
         "limit": limit,
         "total": total,
@@ -116,7 +118,7 @@ async def get_items_summary(
     return summary
 
 
-@router.patch("/{item_id}", response_model=ItemResponse)
+@router.patch("/{item_id:uuid}", response_model=ItemResponse)
 async def update_item(
     item_id: UUID,
     request: ItemUpdateRequest,
@@ -170,13 +172,41 @@ async def update_item(
         
     for key, value in update_data.items():
         setattr(item, key, value)
+
+    # Re-evaluate grounding when user edits extracted content fields.
+    grounding_sensitive_fields = {"title", "description", "amount", "due_date", "entity_name", "source_text"}
+    if any(field in update_data for field in grounding_sensitive_fields):
+        document_result = await db.execute(
+            select(Document).where(
+                Document.id == item.document_id,
+                Document.user_id == user.id,
+                Document.deleted_at.is_(None),
+            )
+        )
+        document = document_result.scalar_one_or_none()
+        if document is not None and document.raw_text:
+            grounding_probe = {
+                "title": item.title,
+                "description": item.description,
+                "amount": item.amount,
+                "due_date": item.due_date.isoformat() if item.due_date else None,
+                "entity_name": item.entity_name,
+                "source_text": item.source_text,
+            }
+            is_grounded, grounding_reason = AIService.verify_extraction_against_source(grounding_probe, document.raw_text)
+            item.is_grounded = is_grounded
+            item.grounding_reason = grounding_reason
+            if not is_grounded:
+                item.confidence = min(float(item.confidence or 0.5), 0.4)
+                item.requires_confirmation = True
+                item.confirmed_at = None
         
     await db.commit()
     await db.refresh(item)
     return item
 
 
-@router.patch("/{item_id}/confirm", response_model=ItemResponse)
+@router.patch("/{item_id:uuid}/confirm", response_model=ItemResponse)
 async def confirm_item(
     item_id: UUID,
     db: AsyncSession = Depends(get_db),
@@ -278,7 +308,7 @@ async def bulk_update_due_date(
     return {"updated": len(items), "item_ids": requested_ids}
 
 
-@router.patch("/{item_id}/mark-done", response_model=ItemResponse)
+@router.patch("/{item_id:uuid}/mark-done", response_model=ItemResponse)
 async def mark_item_done(
     item_id: UUID,
     db: AsyncSession = Depends(get_db),
@@ -309,7 +339,7 @@ async def mark_item_done(
     return item
 
 
-@router.delete("/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{item_id:uuid}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_item(
     item_id: UUID,
     db: AsyncSession = Depends(get_db),
@@ -330,7 +360,7 @@ async def delete_item(
     await db.commit()
 
 
-@router.patch("/{item_id}/restore", response_model=ItemResponse)
+@router.patch("/{item_id:uuid}/restore", response_model=ItemResponse)
 async def restore_item(
     item_id: UUID,
     db: AsyncSession = Depends(get_db),

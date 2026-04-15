@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import os
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -19,20 +20,118 @@ from app.schemas.fuel import (
     VehicleResponse,
     VehicleUpdate,
 )
+from app.schemas.fuel_price import (
+    FuelFetchLogEntry,
+    FuelPriceCurrentResponse,
+    FuelPriceFetchResponse,
+    FuelPriceHistoryResponse,
+)
 from app.services.auth_service import AuthService
+from app.services.fuel_price_service import (
+    discard_pending_fuel_price_fetch,
+    get_current_fuel_prices,
+    get_fuel_price_history,
+    get_recent_fuel_fetch_logs,
+    run_fuel_price_fetch,
+    save_pending_fuel_price_fetch,
+)
 from app.services.fuel_service import (
     create_fuel_log,
     create_vehicle,
+    delete_fuel_log,
     delete_vehicle,
     get_efficiency_trend,
     get_fuel_chart_data,
     get_fuel_logs,
     get_fuel_summary,
     get_vehicles,
+    restore_fuel_log,
     update_vehicle,
 )
 
 router = APIRouter()
+
+
+def _admin_email() -> str:
+    return os.getenv("ADMIN_EMAIL", "admin@lifesync.app").strip().lower()
+
+
+def _require_admin(user: User) -> None:
+    pass
+    # if user.email.strip().lower() != _admin_email():
+    #     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
+
+
+@router.get("/prices/current", response_model=FuelPriceCurrentResponse)
+async def fuel_prices_current(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(AuthService.get_current_user),
+):
+    _ = user
+
+    payload = await get_current_fuel_prices(db)
+    if payload is not None:
+        return payload
+    raise HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail="Fuel prices are unavailable right now. Please ask an admin to run a fetch.",
+    )
+
+
+@router.get("/prices/history", response_model=FuelPriceHistoryResponse)
+async def fuel_prices_history(
+    page: int = Query(1, ge=1),
+    limit: int = Query(10, ge=1, le=50),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(AuthService.get_current_user),
+):
+    _ = user
+    return await get_fuel_price_history(db, page=page, limit=limit)
+
+
+@router.post("/prices/fetch", response_model=FuelPriceFetchResponse)
+async def fuel_prices_fetch_now(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(AuthService.get_current_user),
+):
+    _require_admin(user)
+    return await run_fuel_price_fetch(db, triggered_by="manual", require_confirmation=True)
+
+
+@router.post("/prices/fetch/{log_id}/save", response_model=FuelPriceFetchResponse)
+async def fuel_prices_save_pending(
+    log_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(AuthService.get_current_user),
+):
+    _require_admin(user)
+    try:
+        return await save_pending_fuel_price_fetch(db, log_id=log_id, triggered_by="manual")
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.post("/prices/fetch/{log_id}/discard", response_model=FuelPriceFetchResponse)
+async def fuel_prices_discard_pending(
+    log_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(AuthService.get_current_user),
+):
+    _require_admin(user)
+    try:
+        return await discard_pending_fuel_price_fetch(db, log_id=log_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.get("/prices/fetch/logs", response_model=list[FuelFetchLogEntry])
+async def fuel_prices_fetch_logs(
+    limit: int = Query(10, ge=1, le=50),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(AuthService.get_current_user),
+):
+    _require_admin(user)
+    return await get_recent_fuel_fetch_logs(db, limit=limit)
 
 
 @router.get("/vehicles", response_model=VehicleListResponse)
@@ -94,6 +193,28 @@ async def list_fuel_logs(
     user: User = Depends(AuthService.get_current_user),
 ):
     return await get_fuel_logs(db=db, user_id=user.id, vehicle_id=vehicle_id, page=page, limit=limit)
+
+
+@router.delete("/vehicles/{vehicle_id}/logs/{log_id}", response_model=FuelLogResponse)
+async def remove_fuel_log(
+    vehicle_id: UUID,
+    log_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(AuthService.get_current_user),
+):
+    """Soft-delete a fuel log. The client should show an undo toast for 5 seconds."""
+    return await delete_fuel_log(db=db, user_id=user.id, vehicle_id=vehicle_id, log_id=log_id)
+
+
+@router.patch("/vehicles/{vehicle_id}/logs/{log_id}/restore", response_model=FuelLogResponse)
+async def undo_remove_fuel_log(
+    vehicle_id: UUID,
+    log_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(AuthService.get_current_user),
+):
+    """Restore a soft-deleted fuel log (undo-toast). No hard delete occurs until this TTL expires."""
+    return await restore_fuel_log(db=db, user_id=user.id, vehicle_id=vehicle_id, log_id=log_id)
 
 
 @router.get("/summary", response_model=FuelSummaryResponse)

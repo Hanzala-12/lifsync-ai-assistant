@@ -26,6 +26,7 @@ class FuelLog(Base):
     price_per_litre: Mapped[Decimal] = mapped_column(Numeric(8, 2), nullable=False)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
 
     vehicle: Mapped["Vehicle"] = relationship("Vehicle", back_populates="fuel_logs")
 

@@ -32,17 +32,6 @@ frontend/dist/
 *.log
 *.tmp
 *.temp
-.coverage
-backend/.coverage
-
-# Local smoke test artifacts
-.smoke_*
-st1_payload.json
-st1_doc_id
-smoke_login.json
-smoke_artifacts/
-backend/alembic/versions/.smoke_token
-COPILOT_MASTER_TODO.md
 
 # Environment files (never commit secrets)
 .env
