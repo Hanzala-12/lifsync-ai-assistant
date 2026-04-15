@@ -8,6 +8,7 @@ import {
   FuelLog,
   FuelSummary,
   getEfficiencyTrend,
+  getEfficiencyHistory,
   getFuelChart,
   getFuelLogs,
   getFuelSummary,
@@ -120,6 +121,31 @@ export function useFuelChart(vehicleId?: string) {
       setData(response);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load fuel chart");
+    } finally {
+      setIsLoading(false);
+    }
+  }, [vehicleId]);
+
+  useEffect(() => {
+    reload();
+  }, [reload]);
+
+  return { data, isLoading, error, reload };
+}
+
+export function useEfficiencyHistory(vehicleId?: string | null) {
+  const [data, setData] = useState<Array<{ date: string; km_per_litre: number; fill_up_id: string; flagged: boolean }>>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const reload = useCallback(async () => {
+    try {
+      setIsLoading(true);
+      setError(null);
+      const response = await getEfficiencyHistory(vehicleId || undefined);
+      setData(response);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load efficiency history");
     } finally {
       setIsLoading(false);
     }

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ArrowUpRight, Clock, FileText, Fuel, Package, Pill, Zap } from "lucide-react";
+import { ArrowUpRight, Clock, FileText, Fuel, Package, Pill, Zap, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiError } from "@/lib/api";
 import { formatCurrencyPKR, formatDatePK, formatMonthShortPK } from "@/lib/format";
@@ -136,11 +137,11 @@ export function Dashboard() {
       openItems > 0 ||
       (summary?.resolved || 0) > 0 ||
       (utilityAnalytics?.accounts_count || 0) > 0 ||
-      (upcomingAttention?.items.length || 0) > 0 ||
+      (upcomingAttention?.items?.length || 0) > 0 ||
       (summary?.medications?.active_count || 0) > 0 ||
       (summary?.fuel?.total_spend_this_month || 0) > 0
     );
-  }, [documents.length, openItems, summary?.fuel?.total_spend_this_month, summary?.medications?.active_count, summary?.resolved, upcomingAttention?.items.length, utilityAnalytics?.accounts_count]);
+  }, [documents.length, openItems, summary?.fuel?.total_spend_this_month, summary?.medications?.active_count, summary?.resolved, upcomingAttention?.items?.length, utilityAnalytics?.accounts_count]);
 
   async function handleLoadDemoData() {
     try {
@@ -178,22 +179,39 @@ export function Dashboard() {
         </div>
       </div>
 
-      <Card className="border-border/50 shadow-sm">
+      {!hasAnyData ? (
+          <Card className="border-dashed shadow-sm">
+            <EmptyState
+              icon={<Sparkles />}
+              title="Welcome to LifeSync"
+              description="Start by uploading a document or connecting a utility account. LifeSync will handle the rest."
+            >
+              <Button asChild>
+                <Link to="/upload">Upload a document</Link>
+              </Button>
+              <Button variant="outline" asChild>
+                <Link to="/utility">Connect utility account</Link>
+              </Button>
+            </EmptyState>
+          </Card>
+        ) : null}
+
+        <Card className="border-border/50 shadow-sm">
         <CardHeader className="pb-3">
           <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
             <CardTitle className="text-lg">Needs Attention</CardTitle>
             <div className="flex flex-wrap gap-2 text-xs">
-              <Badge variant="destructive">Overdue: {upcomingAttention?.counts.overdue || 0}</Badge>
-              <Badge variant="secondary">Due soon: {upcomingAttention?.counts.due_soon || 0}</Badge>
-              <Badge variant="outline">Upcoming: {upcomingAttention?.counts.upcoming || 0}</Badge>
+              <Badge variant="destructive">Overdue: {upcomingAttention?.counts?.overdue || 0}</Badge>
+              <Badge variant="secondary">Due soon: {upcomingAttention?.counts?.due_soon || 0}</Badge>
+              <Badge variant="outline">Upcoming: {upcomingAttention?.counts?.upcoming || 0}</Badge>
             </div>
           </div>
         </CardHeader>
         <CardContent className="space-y-2">
-          {(upcomingAttention?.items.length || 0) === 0 ? (
+          {(upcomingAttention?.items?.length || 0) === 0 ? (
             <p className="text-sm text-muted-foreground">No urgent or upcoming items right now.</p>
           ) : (
-            upcomingAttention?.items.slice(0, 8).map((entry) => (
+            upcomingAttention?.items?.slice(0, 8).map((entry) => (
               <Link
                 key={`${entry.kind}-${entry.id}`}
                 to={entry.path}
@@ -215,26 +233,7 @@ export function Dashboard() {
         </CardContent>
       </Card>
 
-      {!hasAnyData ? (
-        <Card className="border-dashed border-2 border-primary/30 bg-primary/5 shadow-sm">
-          <CardContent className="pt-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-            <div>
-              <h2 className="text-lg font-semibold">Start with guided demo data</h2>
-              <p className="text-sm text-muted-foreground mt-1">
-                Your workspace is empty. Load a realistic sample to explore Dashboard, Utility, Fuel, and Medication flows instantly.
-              </p>
-            </div>
-            <div className="flex gap-2">
-              <Button variant="outline" asChild>
-                <Link to="/upload">Upload your own file</Link>
-              </Button>
-              <Button onClick={handleLoadDemoData} disabled={isSeedingDemo}>
-                {isSeedingDemo ? "Loading demo..." : "Load demo data"}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      ) : null}
+      
 
       <div className="grid gap-4 md:grid-cols-6">
         <Card className="border-none shadow-sm bg-primary/5">

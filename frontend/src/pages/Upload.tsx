@@ -1,11 +1,12 @@
-import { useState, useCallback, type ChangeEvent } from "react";
+import { useState, useCallback, useEffect, type ChangeEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { UploadCloud, File, X, CheckCircle2, MessageSquareText, Type } from "lucide-react";
+import { UploadCloud, File, X, CheckCircle2, MessageSquareText, Type, Shield, ShieldCheck } from "lucide-react";
 import { useDropzone } from "react-dropzone";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
+
 import { toast } from "sonner";
 import { ApiError } from "@/lib/api";
 import {
@@ -13,6 +14,9 @@ import {
   streamTextDocument,
   streamUploadDocument,
   streamWhatsAppUpload,
+  unlockVault,
+  getVaultStatus,
+  setupVault,
 } from "@/lib/services";
 
 type UploadMode = "file" | "text" | "whatsapp";
@@ -49,6 +53,14 @@ export function Upload() {
   const [completedStages, setCompletedStages] = useState<UploadStage[]>([]);
   const [reviewSummary, setReviewSummary] = useState("");
   const [duplicateDocumentId, setDuplicateDocumentId] = useState<string | null>(null);
+
+  const [uploadToVault, setUploadToVault] = useState(false);
+  const [vaultPin, setVaultPin] = useState("");
+  const [hasVault, setHasVault] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    getVaultStatus().then(r => setHasVault(r.has_vault)).catch(() => {});
+  }, []);
 
   function getStructuredErrorPayload(error: unknown): {
     code?: string;
@@ -171,6 +183,22 @@ export function Upload() {
       return;
     }
 
+    let currentVaultToken = undefined;
+    if (uploadToVault) {
+      if (!vaultPin) { toast.error("Please enter your Vault PIN."); return; }
+      try {
+        if (hasVault) {
+          const res = await unlockVault(vaultPin);
+          currentVaultToken = res.vault_token;
+        } else {
+          await setupVault(vaultPin);
+          setHasVault(true);
+          const res = await unlockVault(vaultPin);
+          currentVaultToken = res.vault_token;
+        }
+      } catch(e) { showActionableError(e, "Vault unlock failed"); return; }
+    }
+
     try {
       setDuplicateDocumentId(null);
       setUploading(true);
@@ -185,8 +213,11 @@ export function Upload() {
           setStageMessage(`Processing file ${index + 1} of ${files.length}...`);
         }
 
-        const result = await streamUploadDocument(file, (event) =>
-          applyProgressEvent(event, index, files.length),
+        const result = await streamUploadDocument(
+          file, 
+          (event) => applyProgressEvent(event, index, files.length),
+          currentVaultToken,
+          uploadToVault
         );
 
         lastDocumentId = result.document_id;
@@ -230,14 +261,35 @@ export function Upload() {
       toast.error("Paste some text first.");
       return;
     }
+
+    let currentVaultToken = undefined;
+    if (uploadToVault) {
+      if (!vaultPin) { toast.error("Please enter your Vault PIN."); return; }
+      try {
+        if (hasVault) {
+          const res = await unlockVault(vaultPin);
+          currentVaultToken = res.vault_token;
+        } else {
+          await setupVault(vaultPin);
+          setHasVault(true);
+          const res = await unlockVault(vaultPin);
+          currentVaultToken = res.vault_token;
+        }
+      } catch(e) { showActionableError(e, "Vault unlock failed"); return; }
+    }
+
     try {
       setDuplicateDocumentId(null);
       setUploading(true);
       setProgress(0);
       resetPipelineTimeline();
       setStageMessage("Processing text with AI...");
-      const result = await streamTextDocument("Pasted Text", rawText.trim(), (event) =>
-        applyProgressEvent(event, 0, 1),
+      const result = await streamTextDocument(
+        "Pasted Text", 
+        rawText.trim(), 
+        (event) => applyProgressEvent(event, 0, 1),
+        currentVaultToken,
+        uploadToVault
       );
       setProgress(100);
       setCompletedStages([...STAGE_ORDER]);
@@ -264,14 +316,34 @@ export function Upload() {
       toast.error("Select a WhatsApp export .txt file.");
       return;
     }
+
+    let currentVaultToken = undefined;
+    if (uploadToVault) {
+      if (!vaultPin) { toast.error("Please enter your Vault PIN."); return; }
+      try {
+        if (hasVault) {
+          const res = await unlockVault(vaultPin);
+          currentVaultToken = res.vault_token;
+        } else {
+          await setupVault(vaultPin);
+          setHasVault(true);
+          const res = await unlockVault(vaultPin);
+          currentVaultToken = res.vault_token;
+        }
+      } catch(e) { showActionableError(e, "Vault unlock failed"); return; }
+    }
+
     try {
       setDuplicateDocumentId(null);
       setUploading(true);
       setProgress(0);
       resetPipelineTimeline();
       setStageMessage("Parsing chat and running AI extraction...");
-      const result = await streamWhatsAppUpload(whatsAppFile, (event) =>
-        applyProgressEvent(event, 0, 1),
+      const result = await streamWhatsAppUpload(
+        whatsAppFile, 
+        (event) => applyProgressEvent(event, 0, 1),
+        currentVaultToken,
+        uploadToVault
       );
       setProgress(100);
       setCompletedStages([...STAGE_ORDER]);
@@ -321,20 +393,59 @@ export function Upload() {
         <p className="text-muted-foreground mt-1">Upload your files to securely store and analyze them with AI.</p>
       </div>
 
-      <div className="flex gap-2 flex-wrap">
-        <Button variant={mode === "file" ? "default" : "outline"} onClick={() => setMode("file")}>
-          <UploadCloud className="w-4 h-4" />
-          File Upload
-        </Button>
-        <Button variant={mode === "text" ? "default" : "outline"} onClick={() => setMode("text")}>
-          <Type className="w-4 h-4" />
-          Paste Text
-        </Button>
-        <Button variant={mode === "whatsapp" ? "default" : "outline"} onClick={() => setMode("whatsapp")}>
-          <MessageSquareText className="w-4 h-4" />
-          WhatsApp Export
-        </Button>
+      <div className="flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-center">
+        <div className="flex gap-2 flex-wrap">
+          <Button variant={mode === "file" ? "default" : "outline"} onClick={() => setMode("file")}>
+            <UploadCloud className="w-4 h-4" />
+            File Upload
+          </Button>
+          <Button variant={mode === "text" ? "default" : "outline"} onClick={() => setMode("text")}>
+            <Type className="w-4 h-4" />
+            Paste Text
+          </Button>
+          <Button variant={mode === "whatsapp" ? "default" : "outline"} onClick={() => setMode("whatsapp")}>
+            <MessageSquareText className="w-4 h-4" />
+            WhatsApp Export
+          </Button>
+        </div>
       </div>
+
+      <Card className={(uploadToVault ? "border-primary/50 bg-primary/5" : "border-border/50") + " shadow-sm transition-colors"}>
+        <CardContent className="p-4 space-y-4">
+          <div className="flex items-center space-x-3">
+            <input
+              type="checkbox"
+              id="vault-mode"
+              checked={uploadToVault}
+              onChange={(e) => setUploadToVault(e.target.checked)}
+              className="w-4 h-4 rounded border-gray-300 text-primary focus:ring-primary"
+            />
+            <div className="grid leading-none">
+              <label htmlFor="vault-mode" className="text-sm font-medium leading-none cursor-pointer flex items-center gap-1.5">
+                {hasVault ? <ShieldCheck className="w-4 h-4 text-primary" /> : <Shield className="w-4 h-4 text-muted-foreground" />}
+                Upload directly to Secure Vault
+              </label>
+              <p className="text-sm text-muted-foreground mt-1">
+                Files will be encrypted before storage. AI analysis requires temporary decryption.
+              </p>
+            </div>
+          </div>
+          {uploadToVault && (
+            <div className="pl-7 pt-1 animate-in fade-in slide-in-from-top-2">
+              <label className="text-sm font-medium block mb-1">
+                {hasVault ? "Enter your Vault PIN to unlock" : "Create a new Vault PIN (6+ chars)"}
+              </label>
+              <Input
+                type="password"
+                placeholder="Secure PIN"
+                value={vaultPin}
+                onChange={(e) => setVaultPin(e.target.value)}
+                className="max-w-xs"
+              />
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {mode === "file" ? (
         <Card className="border-2 border-dashed border-border/60 bg-secondary/20">

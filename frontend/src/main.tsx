@@ -29,3 +29,6 @@ createRoot(document.getElementById('root')!).render(
     </AuthProvider>
   </QueryClientProvider>,
 );
+window.addEventListener('error', (e) => {
+  document.body.innerHTML = '<div style=\"color:red;padding:20px;\"><pre>' + e.error?.stack + '</pre></div>';
+});

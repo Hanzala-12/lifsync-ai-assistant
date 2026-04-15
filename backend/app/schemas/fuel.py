@@ -135,3 +135,9 @@ class FuelLogListResponse(BaseModel):
 class EfficiencyTrendPoint(BaseModel):
     month: str
     avg_km_per_litre: float
+
+class FuelEfficiencyResponse(BaseModel):
+    date: str
+    km_per_litre: float
+    fill_up_id: UUID
+    flagged: bool

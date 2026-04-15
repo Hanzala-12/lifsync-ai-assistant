@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.rate_limit import limiter
 from app.database import get_db
 from app.models.token_blocklist import TokenBlocklist
 from app.models.user import User
@@ -22,8 +23,9 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 
 
 @router.post("/register", status_code=status.HTTP_201_CREATED, response_model=UserResponse)
-async def register_user(request: RegisterRequest, db: AsyncSession = Depends(get_db)):
-    normalized_email = str(request.email).strip().lower()
+@limiter.limit("5/minute")
+async def register_user(request: Request, body: RegisterRequest, db: AsyncSession = Depends(get_db)):
+    normalized_email = str(body.email).strip().lower()
 
     result = await db.execute(select(User).where(func.lower(User.email) == normalized_email))
     if result.scalar_one_or_none():
@@ -34,8 +36,8 @@ async def register_user(request: RegisterRequest, db: AsyncSession = Depends(get
 
     new_user = User(
         email=normalized_email,
-        hashed_password=AuthService.get_password_hash(request.password),
-        full_name=request.full_name,
+        password_hash=AuthService.get_password_hash(body.password),
+        full_name=body.full_name,
     )
     db.add(new_user)
     await db.commit()
@@ -45,7 +47,8 @@ async def register_user(request: RegisterRequest, db: AsyncSession = Depends(get
 
 
 @router.post("/login", response_model=TokenResponse)
-async def login_user(body: LoginRequest, request: Request, db: AsyncSession = Depends(get_db)):
+@limiter.limit("5/minute")
+async def login_user(request: Request, body: LoginRequest, db: AsyncSession = Depends(get_db)):
     normalized_email = str(body.email).strip().lower()
 
     result = await db.execute(select(User).where(func.lower(User.email) == normalized_email))
@@ -84,6 +87,7 @@ async def get_current_user_profile(current_user: User = Depends(AuthService.get_
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit("5/minute")
 async def logout_user(
     request: Request,
     token: str = Depends(oauth2_scheme),

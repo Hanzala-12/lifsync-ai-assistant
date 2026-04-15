@@ -5,6 +5,7 @@ import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -27,7 +28,7 @@ import {
 import { MonthlySpendChart } from "@/src/components/charts/MonthlySpendChart";
 import { EfficiencyTrendChart } from "@/src/components/charts/EfficiencyTrendChart";
 import { useAuth } from "@/hooks/useAuth";
-import { useAddFuelLog, useCreateVehicle, useEfficiencyTrend, useFuelChart, useFuelLogs, useFuelSummary, useUpdateVehicle, useVehicles } from "@/hooks/useFuel";
+import { useAddFuelLog, useCreateVehicle, useEfficiencyHistory, useFuelChart, useFuelLogs, useFuelSummary, useUpdateVehicle, useVehicles } from "@/hooks/useFuel";
 import { ApiError } from "@/lib/api";
 import { formatCurrencyPKR, formatDatePK, formatDateTimePK } from "@/lib/format";
 
@@ -204,7 +205,7 @@ export function FuelPage() {
   });
 
   const adminEmail = String(import.meta.env.VITE_ADMIN_EMAIL || "admin@lifesync.app").trim().toLowerCase();
-  const isAdmin = true; // (user?.email || "").trim().toLowerCase() === adminEmail;
+  const isAdmin = (user?.email || "").trim().toLowerCase() === adminEmail;
 
   const vehiclesQuery = useVehicles(1, 100);
   const vehicles = vehiclesQuery.data;
@@ -219,7 +220,7 @@ export function FuelPage() {
   const summaryQuery = useFuelSummary(isAllVehiclesSelected ? undefined : selectedVehicleId);
   const chartQuery = useFuelChart(isAllVehiclesSelected ? undefined : selectedVehicleId);
   const logsQuery = useFuelLogs(activeVehicleId, logsPage, 20);
-  const efficiencyQuery = useEfficiencyTrend(activeVehicleId);
+  const efficiencyQuery = useEfficiencyHistory(activeVehicleId);
 
   const createVehicleMutation = useCreateVehicle();
   const updateVehicleMutation = useUpdateVehicle();
@@ -1000,8 +1001,9 @@ export function FuelPage() {
           </Card>
 
           <Card className="border-border/50 shadow-sm">
-            <CardHeader>
-              <CardTitle>Efficiency trend</CardTitle>
+            <CardHeader className="pb-2">
+              <CardTitle>Fuel efficiency over time</CardTitle>
+              <p className="text-sm text-muted-foreground">km per litre, calculated between fill-ups</p>
             </CardHeader>
             <CardContent>
               {!activeVehicleId ? (
@@ -1009,7 +1011,7 @@ export function FuelPage() {
               ) : efficiencyQuery.isLoading ? (
                 <p className="text-sm text-muted-foreground">Loading efficiency...</p>
               ) : (
-                <EfficiencyTrendChart data={efficiencyQuery.data} />
+                <EfficiencyTrendChart data={efficiencyQuery.data || []} />
               )}
             </CardContent>
           </Card>
@@ -1024,27 +1026,47 @@ export function FuelPage() {
               ) : logsQuery.isLoading ? (
                 <p className="text-sm text-muted-foreground">Loading logs...</p>
               ) : logsQuery.data.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No logs yet for the selected vehicle.</p>
-              ) : (
+                  <EmptyState
+                    icon={<Droplets />}
+                    title="No fill-ups logged yet"
+                    description="Log your first fill-up to start tracking fuel costs and efficiency over time."
+                    ctaLabel="Log first fill-up"
+                    onCta={() => setLogModalOpen(true)}
+                  />
+                ) : (
                 <>
-                  <div className="space-y-2 md:hidden">
+                  <div className="md:hidden">
                     {logsQuery.data.map((log) => (
-                      <div key={log.id} className="rounded-lg border p-3 bg-secondary/10 space-y-2 text-sm">
-                        <div className="flex items-center justify-between">
-                          <span className="font-medium">{formatDatePK(log.log_date)}</span>
-                          <span className="text-xs text-muted-foreground">{formatPKR(log.amount_pkr)}</span>
+                      <div key={log.id} className="p-4 space-y-3 border-b border-border/50 last:border-0 text-sm">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="font-medium truncate">{formatDatePK(log.log_date)}</p>
+                            <p className="text-xs text-muted-foreground mt-1">Odometer: {log.odometer_km ?? "-"}</p>
+                          </div>
+                          <span className="inline-flex items-center gap-1.5 font-medium shrink-0">
+                            {formatPKR(log.amount_pkr)}
+                          </span>
                         </div>
-                        <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
-                          <span>Litres: {log.litres.toFixed(2)}</span>
-                          <span>Price/L: {formatPKR(log.price_per_litre)}</span>
-                          <span>Odometer: {log.odometer_km ?? "-"}</span>
-                          <span>Efficiency: {log.efficiency_km_per_litre ? `${log.efficiency_km_per_litre.toFixed(2)} km/L` : "-"}</span>
+                        <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground bg-secondary/10 p-2 rounded">
+                          <div>
+                            <span className="block font-medium text-foreground">Litres</span>
+                            {log.litres.toFixed(2)}
+                          </div>
+                          <div>
+                            <span className="block font-medium text-foreground">Price/L</span>
+                            {formatPKR(log.price_per_litre)}
+                          </div>
+                          <div className="col-span-2">
+                            <span className="block font-medium text-foreground">Efficiency</span>
+                            {log.efficiency_km_per_litre ? `${log.efficiency_km_per_litre.toFixed(2)} km/L` : "-"}
+                          </div>
                         </div>
-                        <div className="pt-1">
+                        <div className="pt-2 flex justify-end">
                           <Button
                             type="button"
-                            variant="ghost"
+                            variant="destructive"
                             size="sm"
+                            className="h-8"
                             onClick={() => handleDeleteLog(log)}
                             disabled={logActionInFlightId === log.id}
                           >

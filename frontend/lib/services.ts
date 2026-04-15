@@ -305,14 +305,43 @@ export type KnownSenderRule = {
   id: string;
   sender_domain: string;
   document_type: "utility_bill" | "medical_report" | "legal_notice" | "appointment_notice" | "general";
+  is_vaulted: boolean;
 };
 
-export function listDocuments(page: number, limit = 20) {
-  return apiRequest<PaginatedListResponse<DocumentItem>>(withQuery("/api/documents/", { page, limit }));
+export function listDocuments(page: number, limit = 20, vaulted = false, vaultToken?: string) {
+  const headers = vaultToken ? { "x-vault-token": vaultToken } : undefined;
+  return apiRequest<PaginatedListResponse<DocumentItem>>(withQuery("/api/documents/", { page, limit, vaulted }), { headers });
 }
 
-export function getDocument(id: string) {
-  return apiRequest<{ document: DocumentItem; items: Item[] }>(`/api/documents/${id}`);
+export function getVaultStatus() {
+  return apiRequest<{ success: boolean; has_vault: boolean }>("/api/vault/status");
+}
+
+export function setupVault(pin: string) {
+  return apiRequest<{ success: boolean; vault_token: string; has_vault: boolean }>("/api/vault/setup", {
+    method: "POST",
+    body: JSON.stringify({ pin }),
+  });
+}
+
+export function unlockVault(pin: string) {
+  return apiRequest<{ success: boolean; vault_token: string; has_vault: boolean }>("/api/vault/unlock", {
+    method: "POST",
+    body: JSON.stringify({ pin }),
+  });
+}
+
+export function toggleDocumentVault(id: string, vaulted: boolean, vaultToken: string) {
+  return apiRequest<DocumentItem>(`/api/documents/${id}/vault`, {
+    method: "POST",
+    headers: { "x-vault-token": vaultToken },
+    body: JSON.stringify({ vaulted }),
+  });
+}
+
+export function getDocument(id: string, vaultToken?: string) {
+  const headers = vaultToken ? { "x-vault-token": vaultToken } : undefined;
+  return apiRequest<{ document: DocumentItem; items: Item[] }>(`/api/documents/${id}`, { headers });
 }
 
 export function deleteDocument(id: string) {
@@ -336,6 +365,8 @@ async function streamDocumentProcessingRequest(
   path: string,
   body: FormData | Record<string, unknown>,
   onProgress?: (event: ExtractionProgressEvent) => void,
+  vaultToken?: string,
+  vaulted?: boolean,
 ): Promise<DocumentProcessingResult> {
   const token = typeof window !== "undefined" ? localStorage.getItem("lifesync_token") : null;
 
@@ -346,8 +377,13 @@ async function streamDocumentProcessingRequest(
   if (!(body instanceof FormData)) {
     headers.set("Content-Type", "application/json");
   }
+  if (vaultToken) {
+    headers.set("x-vault-token", vaultToken);
+  }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const urlPath = vaulted ? (path.includes("?") ? `${path}&vaulted=true` : `${path}?vaulted=true`) : path;
+
+  const response = await fetch(`${API_BASE_URL}${urlPath}`, {
     method: "POST",
     headers,
     body: body instanceof FormData ? body : JSON.stringify(body),
@@ -462,10 +498,12 @@ async function streamDocumentProcessingRequest(
 export async function streamUploadDocument(
   file: File,
   onProgress?: (event: ExtractionProgressEvent) => void,
+  vaultToken?: string,
+  vaulted?: boolean,
 ) {
   const form = new FormData();
   form.append("file", file);
-  return streamDocumentProcessingRequest("/api/documents/upload/stream", form, onProgress);
+  return streamDocumentProcessingRequest("/api/documents/upload/stream", form, onProgress, vaultToken, vaulted);
 }
 
 export function submitTextDocument(title: string, rawText: string) {
@@ -479,6 +517,8 @@ export async function streamTextDocument(
   title: string,
   rawText: string,
   onProgress?: (event: ExtractionProgressEvent) => void,
+  vaultToken?: string,
+  vaulted?: boolean,
 ) {
   return streamDocumentProcessingRequest(
     "/api/documents/text/stream",
@@ -487,6 +527,8 @@ export async function streamTextDocument(
       raw_text: rawText,
     },
     onProgress,
+    vaultToken,
+    vaulted
   );
 }
 
@@ -502,10 +544,12 @@ export function uploadWhatsApp(file: File) {
 export async function streamWhatsAppUpload(
   file: File,
   onProgress?: (event: ExtractionProgressEvent) => void,
+  vaultToken?: string,
+  vaulted?: boolean,
 ) {
   const form = new FormData();
   form.append("file", file);
-  return streamDocumentProcessingRequest("/api/documents/whatsapp/stream", form, onProgress);
+  return streamDocumentProcessingRequest("/api/documents/whatsapp/stream", form, onProgress, vaultToken, vaulted);
 }
 
 export function listItems(params: {

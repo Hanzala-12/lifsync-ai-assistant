@@ -23,6 +23,7 @@ class DocumentResponse(BaseModel):
     file_path: str | None
     original_filename: str | None
     ai_processed: bool
+    is_vaulted: bool
     extraction_status: str
     extraction_error: str | None
     page_count: int | None

@@ -10,6 +10,7 @@ import {
   Loader2,
   Plus,
   RefreshCcw,
+  Sparkles,
   Trash2,
   Wifi,
   Zap,
@@ -18,6 +19,7 @@ import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -267,6 +269,16 @@ export function UtilityAccounts() {
     }
     return providerOptions.filter((provider) => provider.category === selectedCategory);
   }, [providerOptions, selectedCategory]);
+
+
+  const aiInsights = useMemo(() => {
+    return accounts
+      .filter((a) => a.latest_bill?.anomaly_explanation && a.latest_bill.anomaly_explanation.strip().length > 0)
+      .map((a) => ({
+        account: a,
+        explanation: a.latest_bill.anomaly_explanation,
+      }));
+  }, [accounts]);
 
   const upcomingDueTotal = useMemo(() => {
     return (analytics?.upcoming_due || []).reduce((sum, due) => sum + (due.amount || 0), 0);
@@ -814,25 +826,18 @@ export function UtilityAccounts() {
         </Card>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-0 md:gap-4 -mx-4 px-4 md:mx-0 md:px-0">
         {accounts.length === 0 ? (
-          <Card className="border-border/50 shadow-sm md:col-span-2">
-            <CardContent className="p-8">
-              <div className="flex flex-col items-center gap-3 text-center">
-                <div className="w-12 h-12 rounded-full bg-primary/10 text-primary flex items-center justify-center">
-                  <Zap className="w-5 h-5" />
-                </div>
-                <p className="text-sm font-medium">No utility accounts yet</p>
-                <p className="text-sm text-muted-foreground max-w-md">
-                  Add your first electricity, gas, water, or internet account to start bill tracking and reminders.
-                </p>
-                <Button type="button" onClick={scrollToAddAccountForm}>
-                  <Plus className="w-4 h-4 mr-2" /> Add utility account
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        ) : (
+            <Card className="border-border/50 shadow-sm md:col-span-2 mt-4 md:mt-0">
+              <EmptyState
+                icon={<Zap />}
+                title="No utility accounts connected"
+                description="Connect your IESCO, PTCL, or other accounts to track bills and get reminders before due dates."
+                ctaLabel="Connect an account"
+                onCta={scrollToAddAccountForm}
+              />
+            </Card>
+          ) : (
           categories.flatMap((category) => {
             const categoryAccounts = groupedAccounts[category] || [];
             if (categoryAccounts.length === 0) {
@@ -848,11 +853,184 @@ export function UtilityAccounts() {
               const isHighlighted = account.id === highlightAccountId;
 
               return (
-                <Card
-                  id={`utility-account-${account.id}`}
-                  key={account.id}
-                  className={`border-border/50 shadow-sm hover:shadow-md transition-shadow ${isHighlighted ? "ring-2 ring-primary/60 bg-primary/5" : ""}`}
-                >
+                <div key={account.id} className="contents relative group">
+                  {/* Mobile Layout */}
+                  <div
+                    id={`utility-account-mobile-${account.id}`}
+                    className={`md:hidden flex flex-col py-4 px-4 -mx-4 border-b border-border/40 ${isHighlighted ? "bg-primary/5" : ""}`}
+                  >
+                    <div className="flex items-start justify-between gap-2 mb-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${hasIssue ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary"}`}>
+                          <Icon className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-semibold text-base truncate">{account.nickname || account.provider_name}</p>
+                          <p className="text-sm text-muted-foreground truncate">{account.provider_id} • {account.reference_number}</p>
+                        </div>
+                      </div>
+                      <div className="flex flex-col items-end gap-1 shrink-0">
+                        {latestBill?.new_bill ? (
+                          <Badge variant="secondary" className="gap-1 bg-blue-500/10 text-blue-600 hover:bg-blue-500/20 border-none">
+                            <Zap className="w-3 h-3" /> New Bill
+                          </Badge>
+                        ) : null}
+                        {latestBill?.bill_status === "paid" ? (
+                          <Badge variant="secondary" className="gap-1 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 border-none">
+                            <CheckCircle2 className="w-3 h-3" /> Paid
+                          </Badge>
+                        ) : hasIssue ? (
+                          <Badge variant="destructive" className="gap-1">
+                            <AlertCircle className="w-3 h-3" /> Overdue
+                          </Badge>
+                        ) : (
+                          <Badge variant="secondary" className="gap-1 bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20 border-none">
+                            <CheckCircle2 className="w-3 h-3" /> Active
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4 p-3 rounded-lg bg-secondary/30 mb-3">
+                      <div>
+                        <p className="text-xs text-muted-foreground mb-1">Latest Bill</p>
+                        <p className="text-sm font-semibold">{toCurrency(latestBill?.payable_amount)}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted-foreground mb-1">Next Due</p>
+                        <p className="text-sm font-medium mt-1">{getDueDateLabel(latestBill?.due_date || null)}</p>
+                      </div>
+                    </div>
+
+                    {latestBill?.anomaly_explanation ? (
+                      <div className="mb-3 rounded-lg border border-amber-300/60 bg-amber-50 p-2 text-xs text-amber-900">
+                        <p className="font-medium">Anomaly detected</p>
+                        <p className="mt-0.5">{latestBill.anomaly_explanation}</p>
+                      </div>
+                    ) : null}
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {latestBill && latestBill.bill_status !== "paid" ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="flex-1 text-xs h-8"
+                          onClick={() => openMarkPaidDraft(latestBill.id, latestBill.payable_amount)}
+                          disabled={markingBillId === latestBill.id}
+                        >
+                          {markingBillId === latestBill.id ? <Loader2 className="w-3 h-3 mr-1.5 animate-spin" /> : null}
+                          Mark Paid
+                        </Button>
+                      ) : null}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="flex-1 text-xs h-8"
+                        onClick={() => handleFetchNow(account.id)}
+                        disabled={refreshingId === account.id}
+                      >
+                        {refreshingId === account.id ? <Loader2 className="w-3 h-3 mr-1.5 animate-spin" /> : <RefreshCcw className="w-3 h-3 mr-1.5" />}
+                        Fetch
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="flex-1 text-xs h-8"
+                        onClick={() => {
+                          if (!latestBill) {
+                            toast.error("No bill available yet.");
+                            return;
+                          }
+                          setViewingAccountId(account.id);
+                        }}
+                      >
+                        <Eye className="w-3 h-3 mr-1.5" />
+                        View
+                      </Button>
+                      <div className="flex flex-1 gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="flex-1 text-xs h-8 px-0"
+                          onClick={() => handleDownloadOriginalPdf(account)}
+                          disabled={latestBill ? downloadingOriginalPdfBillId === latestBill.id : false}
+                        >
+                          {latestBill && downloadingOriginalPdfBillId === latestBill.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="flex-1 text-xs h-8 px-0 text-destructive border-transparent hover:text-destructive hover:bg-destructive/10"
+                          onClick={() => handleDeleteAccount(account.id)}
+                          disabled={deletingId === account.id}
+                        >
+                          {deletingId === account.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Trash2 className="w-3 h-3" />}
+                        </Button>
+                      </div>
+                    </div>
+
+                    {latestBill && paymentDraft ? (
+                      <div className="mt-3 rounded-lg border p-3 bg-background/50">
+                        <p className="text-xs font-medium text-muted-foreground mb-2">Confirm payment details</p>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <Input
+                            type="number"
+                            min={0}
+                            value={paymentDraft.amount}
+                            onChange={(event) =>
+                              setPaymentDrafts((prev) => ({
+                                ...prev,
+                                [latestBill.id]: {
+                                  ...prev[latestBill.id],
+                                  amount: event.target.value,
+                                },
+                              }))
+                            }
+                            placeholder="Amount (PKR)"
+                          />
+                          <Input
+                            type="date"
+                            value={paymentDraft.paidAt}
+                            onChange={(event) =>
+                              setPaymentDrafts((prev) => ({
+                                ...prev,
+                                [latestBill.id]: {
+                                  ...prev[latestBill.id],
+                                  paidAt: event.target.value,
+                                },
+                              }))
+                            }
+                          />
+                          <div className="flex gap-2 mt-1">
+                            <Button
+                              size="sm"
+                              className="flex-1 h-9"
+                              onClick={() => handleMarkBillPaid(latestBill.id, paymentDraft.amount, paymentDraft.paidAt)}
+                              disabled={markingBillId === latestBill.id}
+                            >
+                              {markingBillId === latestBill.id ? <Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" /> : null}
+                              Confirm
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="flex-1 h-9"
+                              onClick={() => closeMarkPaidDraft(latestBill.id)}
+                              disabled={markingBillId === latestBill.id}
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  {/* Desktop Layout */}
+                  <Card
+                    id={`utility-account-${account.id}`}
+                    className={`hidden md:block border-border/50 shadow-sm hover:shadow-md transition-shadow mb-4 md:mb-0 ${isHighlighted ? "ring-2 ring-primary/60 bg-primary/5" : ""}`}
+                  >
                   <CardHeader className="flex flex-row items-start justify-between pb-2 gap-2">
                     <div className="flex items-center gap-3 min-w-0">
                       <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${hasIssue ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary"}`}>
@@ -1028,6 +1206,7 @@ export function UtilityAccounts() {
                     ) : null}
                   </CardContent>
                 </Card>
+                </div>
               );
             });
           })

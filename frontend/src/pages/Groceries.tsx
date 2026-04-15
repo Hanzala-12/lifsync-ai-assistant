@@ -194,7 +194,8 @@ export function Groceries() {
             ) : null}
           </div>
 
-          <div className="overflow-x-auto rounded-lg border">
+          {/* Desktop view */}
+          <div className="hidden md:block overflow-x-auto rounded-lg border">
             <table className="w-full text-sm">
               <thead className="bg-secondary/40 text-left">
                 <tr>
@@ -217,6 +218,39 @@ export function Groceries() {
                 ))}
               </tbody>
             </table>
+          </div>
+
+          {/* Mobile view */}
+          <div className="md:hidden grid grid-cols-1 border rounded-lg bg-background">
+            {current.items.map((item) => (
+              <div
+                key={`${current.province}-${item.name}-mobile`}
+                className="border-b border-border/50 p-4 last:border-0 hover:bg-secondary/20 transition-colors"
+              >
+                <div className="flex items-start justify-between">
+                  <span className="font-medium">{item.name}</span>
+                  <span className="text-sm text-muted-foreground bg-secondary/30 px-2 py-0.5 rounded">{item.unit}</span>
+                </div>
+                <div className="mt-3 flex items-center justify-between text-sm">
+                  <div className="flex flex-col">
+                    <span className="text-xs text-muted-foreground uppercase tracking-wider">Min</span>
+                    <span className="font-medium text-foreground">{formatPKR(item.min)}</span>
+                  </div>
+                  <div className="flex flex-col hidden sm:flex">
+                    <span className="text-xs text-muted-foreground uppercase tracking-wider text-center">Midpoint</span>
+                    <span className="font-medium text-muted-foreground">{formatPKR(midpoint(item))}</span>
+                  </div>
+                  <div className="flex flex-col text-right">
+                    <span className="text-xs text-muted-foreground uppercase tracking-wider">Max</span>
+                    <span className="font-medium text-foreground">{formatPKR(item.max)}</span>
+                  </div>
+                </div>
+                <div className="flex justify-between items-center sm:hidden mt-2 pt-2 border-t border-border/30">
+                  <span className="text-xs text-muted-foreground uppercase tracking-wider">Midpoint</span>
+                  <span className="font-medium text-muted-foreground text-sm">{formatPKR(midpoint(item))}</span>
+                </div>
+              </div>
+            ))}
           </div>
         </CardContent>
       </Card>

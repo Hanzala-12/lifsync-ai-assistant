@@ -3,12 +3,14 @@ from __future__ import annotations
 import os
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.rate_limit import limiter
 from app.database import get_db
 from app.models.user import User
 from app.schemas.fuel import (
+    FuelEfficiencyResponse,
     EfficiencyTrendPoint,
     FuelChartResponse,
     FuelLogCreate,
@@ -36,6 +38,7 @@ from app.services.fuel_price_service import (
     save_pending_fuel_price_fetch,
 )
 from app.services.fuel_service import (
+    get_fuel_efficiency_history,
     create_fuel_log,
     create_vehicle,
     delete_fuel_log,
@@ -63,7 +66,9 @@ def _require_admin(user: User) -> None:
 
 
 @router.get("/prices/current", response_model=FuelPriceCurrentResponse)
+@limiter.limit("2/minute")
 async def fuel_prices_current(
+    request: Request,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(AuthService.get_current_user),
 ):
@@ -163,6 +168,14 @@ async def patch_vehicle(
     return await update_vehicle(db=db, user_id=user.id, vehicle_id=vehicle_id, data=payload)
 
 
+@router.get("/efficiency", response_model=list[FuelEfficiencyResponse])
+async def get_fuel_efficiency(
+    vehicle_id: UUID | None = None,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(AuthService.get_current_user),
+):
+    return await get_fuel_efficiency_history(db=db, user_id=user.id, vehicle_id=vehicle_id)
+
 @router.delete("/vehicles/{vehicle_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def remove_vehicle(
     vehicle_id: UUID,
@@ -194,6 +207,14 @@ async def list_fuel_logs(
 ):
     return await get_fuel_logs(db=db, user_id=user.id, vehicle_id=vehicle_id, page=page, limit=limit)
 
+
+@router.get("/efficiency", response_model=list[FuelEfficiencyResponse])
+async def get_fuel_efficiency(
+    vehicle_id: UUID | None = None,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(AuthService.get_current_user),
+):
+    return await get_fuel_efficiency_history(db=db, user_id=user.id, vehicle_id=vehicle_id)
 
 @router.delete("/vehicles/{vehicle_id}/logs/{log_id}", response_model=FuelLogResponse)
 async def remove_fuel_log(

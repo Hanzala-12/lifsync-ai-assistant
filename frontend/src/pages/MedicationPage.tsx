@@ -4,6 +4,7 @@ import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -317,23 +318,16 @@ export function MedicationPage() {
         {medicationsQuery.isLoading ? (
           <p className="text-sm text-muted-foreground">Loading medications...</p>
         ) : medicationsQuery.data.length === 0 ? (
-          <Card className="border-dashed border-2 border-primary/30 bg-primary/5 shadow-sm">
-            <CardContent className="pt-8 pb-8">
-              <div className="flex flex-col items-center gap-3 text-center">
-                <div className="w-12 h-12 rounded-full bg-primary/10 text-primary flex items-center justify-center">
-                  <Pill className="w-5 h-5" />
-                </div>
-                <p className="text-base font-semibold">No medications yet</p>
-                <p className="text-sm text-muted-foreground max-w-md">
-                  Add your first medication to track refill timing and monthly pharmacy spend.
-                </p>
-                <Button type="button" onClick={openAddMedicationModal}>
-                  <Plus className="w-4 h-4 mr-2" /> Add first medication
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        ) : (
+            <Card className="border-dashed shadow-sm">
+              <EmptyState
+                icon={<Pill />}
+                title="No medications added"
+                description="Add a medication with its days supply and LifeSync will remind you when it's time to refill."
+                ctaLabel="Add a medication"
+                onCta={openAddMedicationModal}
+              />
+            </Card>
+          ) : (
           medicationsQuery.data.map((medication) => (
             <Card key={medication.id} className="border-border/50 shadow-sm">
               <CardContent className="pt-6 space-y-3">
@@ -517,18 +511,26 @@ export function MedicationPage() {
               <p className="text-sm text-muted-foreground">No refill history yet.</p>
             ) : (
               <>
-                <div className="space-y-2 md:hidden">
+                <div className="md:hidden">
                   {fillsQuery.data.map((fill) => (
-                    <div key={fill.id} className="rounded-lg border p-3 bg-secondary/10 space-y-2 text-sm">
-                      <div className="flex items-center justify-between">
-                        <span className="font-medium">{formatDatePK(fill.fill_date)}</span>
-                        <span className="text-xs text-muted-foreground">{formatPKR(fill.cost_pkr)}</span>
+                    <div key={fill.id} className="p-4 border-b border-border/50 hover:bg-secondary/20 transition-colors space-y-3 text-sm">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="font-medium truncate">{formatDatePK(fill.fill_date)}</p>
+                          <p className="text-xs text-muted-foreground mt-1">
+                            Pharmacy: {fill.pharmacy_name || "-"}
+                          </p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="font-medium text-primary">
+                            {formatPKR(fill.cost_pkr)}
+                          </p>
+                        </div>
                       </div>
-                      <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
+                      <div className="flex items-center gap-4 text-xs text-muted-foreground">
                         <span>Qty: {fill.quantity}</span>
                         <span>Days: {fill.days_supply}</span>
-                        <span>Pharmacy: {fill.pharmacy_name || "-"}</span>
-                        <span>Next: {formatDatePK(fill.next_refill_date)}</span>
+                        <span className="ml-auto">Next: {formatDatePK(fill.next_refill_date)}</span>
                       </div>
                     </div>
                   ))}

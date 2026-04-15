@@ -265,10 +265,10 @@ export function DocumentDetail() {
           {items.length === 0 ? (
             <p className="text-sm text-muted-foreground">No actionable items were extracted from this document.</p>
           ) : (
-            items.map((item) => (
+            [...items].sort((a, b) => (a.confidence || 0) - (b.confidence || 0)).map((item) => (
               <div
                 key={item.id}
-                className={`rounded-xl border border-border/60 bg-secondary/20 p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3 ${item.is_resolved ? "opacity-60" : ""}`}
+                className={`rounded-xl border border-border/60 bg-secondary/20 p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3 ${item.is_resolved ? "opacity-60" : ""} ${(item.confidence || 0) < 0.60 ? "border-l-2 border-l-amber-500/50" : ""}`}
               >
                 <div className="space-y-1">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -298,11 +298,24 @@ export function DocumentDetail() {
                         </Tooltip>
                       </TooltipProvider>
                     ) : null}
-                    <Badge variant="outline">{Math.round((item.confidence || 0) * 100)}% confidence</Badge>
                     {item.requires_confirmation ? <Badge variant="outline">Pending review</Badge> : null}
                     {item.is_resolved ? <Badge variant="outline">Resolved</Badge> : null}
                   </div>
-                  <p className="text-sm text-muted-foreground">{item.item_type.toUpperCase()} • {item.entity_name || "Unknown entity"}</p>
+                  <div className="text-sm text-muted-foreground flex items-center gap-2">
+                    <span>{item.item_type.toUpperCase()} • {item.entity_name || "Unknown entity"}</span>
+                    <span
+                      title={`AI confidence: ${Math.round((item.confidence || 0) * 100)}%`}
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-medium border ${
+                        (item.confidence || 0) >= 0.85
+                          ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
+                          : (item.confidence || 0) >= 0.60
+                            ? "bg-amber-500/10 text-amber-500 border-amber-500/20"
+                            : "bg-red-500/10 text-red-500 border-red-500/20"
+                      }`}
+                    >
+                      {(item.confidence || 0) >= 0.85 ? "High confidence" : (item.confidence || 0) >= 0.60 ? "Review" : "Low confidence"}
+                    </span>
+                  </div>
                   {item.source_text ? <p className="text-xs text-muted-foreground">Source: {item.source_text}</p> : null}
                   <div className="text-xs text-muted-foreground flex items-center gap-3 flex-wrap">
                     <span className="inline-flex items-center gap-1"><Clock3 className="w-3 h-3" />{item.due_date ? formatDatePK(item.due_date) : "No due date"}</span>

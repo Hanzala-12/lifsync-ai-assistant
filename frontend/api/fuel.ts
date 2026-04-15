@@ -50,6 +50,13 @@ export type EfficiencyPoint = {
   avg_km_per_litre: number;
 };
 
+export type FuelEfficiencyHistoryPoint = {
+  date: string;
+  km_per_litre: number;
+  fill_up_id: string;
+  flagged: boolean;
+};
+
 export type FuelPriceCurrent = {
   petrol_price: number | null;
   diesel_hsd_price: number | null;
@@ -245,6 +252,11 @@ export function getFuelSummary(vehicleId?: string) {
 export function getFuelChart(vehicleId?: string, months = 6) {
   const path = vehicleId ? `/api/fuel/chart/${vehicleId}` : "/api/fuel/chart";
   return apiRequest<FuelChart>(withQuery(path, { months }));
+}
+
+export function getEfficiencyHistory(vehicleId?: string) {
+  const query = vehicleId ? `?vehicle_id=${vehicleId}` : "";
+  return apiRequest<FuelEfficiencyHistoryPoint[]>(`/api/fuel/efficiency${query}`);
 }
 
 export function getEfficiencyTrend(vehicleId: string, months = 6) {

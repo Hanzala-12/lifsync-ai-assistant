@@ -10,7 +10,7 @@ from typing import cast
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status, Header
 from fastapi.responses import StreamingResponse
 
 try:
@@ -208,6 +208,7 @@ async def process_document_logic(
     ocr_quality: str | None = None,
     progress_callback: ProgressEmitter | None = None,
     force_review: bool = False,
+    is_vaulted: bool = False,
 ) -> dict:
     new_doc = Document(
         user_id=user.id,
@@ -222,6 +223,7 @@ async def process_document_logic(
         token_estimate=AIService.estimate_tokens(raw_text),
         ocr_confidence=ocr_confidence,
         ocr_quality=ocr_quality,
+        is_vaulted=is_vaulted,
     )
     db.add(new_doc)
     await db.commit()
@@ -433,7 +435,18 @@ async def upload_document(
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(AuthService.get_current_user),
+    vaulted: bool = Query(False),
+    x_vault_token: str | None = Header(default=None),
 ):
+    if vaulted:
+        if not x_vault_token:
+            raise HTTPException(status_code=403, detail="Vault access required")
+        try:
+            payload_vault = AuthService.decode_access_token(x_vault_token)
+            if payload_vault.get("sub") != user.email or payload_vault.get("type") != "vault":
+                raise HTTPException(status_code=403, detail="Invalid vault token")
+        except Exception:
+            raise HTTPException(status_code=403, detail="Invalid vault token")
     try:
         content = await file.read()
         upload_size = len(content)
@@ -508,6 +521,7 @@ async def upload_document(
         page_count=int(ocr_result["page_count"]) if ocr_result.get("page_count") is not None else None,
         ocr_confidence=float(ocr_result["mean_confidence"]) if ocr_result.get("mean_confidence") is not None else None,
         ocr_quality=str(ocr_result["quality_label"]) if ocr_result.get("quality_label") is not None else None,
+        is_vaulted=vaulted,
     )
 
 
@@ -518,7 +532,18 @@ async def upload_document_stream(
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(AuthService.get_current_user),
+    vaulted: bool = Query(False),
+    x_vault_token: str | None = Header(default=None),
 ):
+    if vaulted:
+        if not x_vault_token:
+            raise HTTPException(status_code=403, detail="Vault access required")
+        try:
+            payload_vault = AuthService.decode_access_token(x_vault_token)
+            if payload_vault.get("sub") != user.email or payload_vault.get("type") != "vault":
+                raise HTTPException(status_code=403, detail="Invalid vault token")
+        except Exception:
+            raise HTTPException(status_code=403, detail="Invalid vault token")
     filename = file.filename or "Uploaded Document"
     try:
         upload_content = await file.read()
@@ -638,6 +663,7 @@ async def upload_document_stream(
             ocr_quality=str(ocr_result["quality_label"]) if ocr_result.get("quality_label") is not None else None,
             progress_callback=emit,
             force_review=True,
+            is_vaulted=vaulted,
         )
 
     return StreamingResponse(
@@ -654,7 +680,18 @@ async def manual_text_document(
     payload: DocumentTextRequest,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(AuthService.get_current_user),
+    vaulted: bool = Query(False),
+    x_vault_token: str | None = Header(default=None),
 ):
+    if vaulted:
+        if not x_vault_token:
+            raise HTTPException(status_code=403, detail="Vault access required")
+        try:
+            payload_vault = AuthService.decode_access_token(x_vault_token)
+            if payload_vault.get("sub") != user.email or payload_vault.get("type") != "vault":
+                raise HTTPException(status_code=403, detail="Invalid vault token")
+        except Exception:
+            raise HTTPException(status_code=403, detail="Invalid vault token")
     if not payload.raw_text.strip():
         _raise_structured_error(
             status_code=422,
@@ -670,6 +707,7 @@ async def manual_text_document(
         doc_title=payload.title,
         raw_text=payload.raw_text,
         source=DocumentSource.manual,
+        is_vaulted=vaulted,
     )
 
 
@@ -680,7 +718,18 @@ async def manual_text_document_stream(
     payload: DocumentTextRequest,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(AuthService.get_current_user),
+    vaulted: bool = Query(False),
+    x_vault_token: str | None = Header(default=None),
 ):
+    if vaulted:
+        if not x_vault_token:
+            raise HTTPException(status_code=403, detail="Vault access required")
+        try:
+            payload_vault = AuthService.decode_access_token(x_vault_token)
+            if payload_vault.get("sub") != user.email or payload_vault.get("type") != "vault":
+                raise HTTPException(status_code=403, detail="Invalid vault token")
+        except Exception:
+            raise HTTPException(status_code=403, detail="Invalid vault token")
     if not payload.raw_text.strip():
         _raise_structured_error(
             status_code=422,
@@ -714,6 +763,7 @@ async def manual_text_document_stream(
             source=DocumentSource.manual,
             progress_callback=emit,
             force_review=True,
+            is_vaulted=vaulted,
         )
 
     return StreamingResponse(
@@ -730,7 +780,18 @@ async def upload_whatsapp_chat(
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(AuthService.get_current_user),
+    vaulted: bool = Query(False),
+    x_vault_token: str | None = Header(default=None),
 ):
+    if vaulted:
+        if not x_vault_token:
+            raise HTTPException(status_code=403, detail="Vault access required")
+        try:
+            payload_vault = AuthService.decode_access_token(x_vault_token)
+            if payload_vault.get("sub") != user.email or payload_vault.get("type") != "vault":
+                raise HTTPException(status_code=403, detail="Invalid vault token")
+        except Exception:
+            raise HTTPException(status_code=403, detail="Invalid vault token")
     filename = file.filename or ""
     if not filename.lower().endswith(".txt"):
         _raise_structured_error(
@@ -787,6 +848,7 @@ async def upload_whatsapp_chat(
         source=DocumentSource.whatsapp,
         original_filename=filename,
         file_hash=file_hash,
+        is_vaulted=vaulted,
     )
     result["messages_parsed"] = len(messages)
     return result
@@ -799,7 +861,18 @@ async def upload_whatsapp_chat_stream(
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(AuthService.get_current_user),
+    vaulted: bool = Query(False),
+    x_vault_token: str | None = Header(default=None),
 ):
+    if vaulted:
+        if not x_vault_token:
+            raise HTTPException(status_code=403, detail="Vault access required")
+        try:
+            payload_vault = AuthService.decode_access_token(x_vault_token)
+            if payload_vault.get("sub") != user.email or payload_vault.get("type") != "vault":
+                raise HTTPException(status_code=403, detail="Invalid vault token")
+        except Exception:
+            raise HTTPException(status_code=403, detail="Invalid vault token")
     filename = file.filename or ""
     try:
         upload_content = await file.read()
@@ -888,6 +961,7 @@ async def upload_whatsapp_chat_stream(
             file_hash=file_hash,
             progress_callback=emit,
             force_review=True,
+            is_vaulted=vaulted,
         )
         result["messages_parsed"] = len(messages)
         return result

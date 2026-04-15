@@ -520,6 +520,57 @@ async def get_efficiency_trend(
         )
     return trend
 
+
+async def get_fuel_efficiency_history(
+    db: AsyncSession,
+    user_id: UUID,
+    vehicle_id: UUID | None = None,
+) -> list[dict[str, object]]:
+    if vehicle_id is not None:
+        vehicle = await _get_vehicle_or_404(db, vehicle_id)
+        if vehicle.user_id != user_id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Vehicle not found")
+
+    stmt = (
+        select(FuelLog)
+        .where(
+            FuelLog.user_id == user_id,
+            FuelLog.deleted_at.is_(None)
+        )
+        .order_by(FuelLog.log_date.asc(), FuelLog.created_at.asc())
+    )
+    if vehicle_id is not None:
+        stmt = stmt.where(FuelLog.vehicle_id == vehicle_id)
+
+    result = await db.execute(stmt)
+    logs = result.scalars().all()
+
+    payload = []
+    previous_odometer = None
+    for log in logs:
+        if previous_odometer is None:
+            if log.odometer_km is not None:
+                previous_odometer = log.odometer_km
+            continue
+        
+        if log.odometer_km is not None and log.litres > 0:
+            distance = float(log.odometer_km - previous_odometer)
+            litres = float(log.litres)
+            if distance > 0:
+                km_per_litre = round(distance / litres, 2)
+                flagged = km_per_litre < 3 or km_per_litre > 40
+                payload.append({
+                    "date": log.log_date.isoformat(),
+                    "km_per_litre": km_per_litre,
+                    "fill_up_id": log.id,
+                    "flagged": flagged,
+                })
+            previous_odometer = log.odometer_km
+        elif log.odometer_km is not None:
+            previous_odometer = log.odometer_km
+
+    return payload
+
 async def delete_fuel_log(
     db: AsyncSession,
     user_id: UUID,

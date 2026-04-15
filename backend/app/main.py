@@ -40,8 +40,10 @@ from app.routers import (
     reports,
     search,
     settings,
+    vault,
 )
 from app.routers.utility import router as utility_router
+
 from app.services.auth_service import validate_auth_settings
 from app.services.reminder_service import start_scheduler, stop_scheduler
 
@@ -71,7 +73,13 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+async def _custom_rate_limit_exceeded_handler(request: Request, exc: RateLimitExceeded):
+    return JSONResponse(
+        status_code=429,
+        content={"detail": "Too many requests. Please wait before trying again."},
+    )
+
+app.add_exception_handler(RateLimitExceeded, _custom_rate_limit_exceeded_handler)
 app.add_middleware(SlowAPIMiddleware)
 
 
@@ -113,6 +121,7 @@ async def metrics_auth_middleware(request: Request, call_next):
     return await call_next(request)
 
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
+app.include_router(vault.router, prefix="/api/vault", tags=["vault"])
 app.include_router(documents.router, prefix="/api/documents", tags=["documents"])
 app.include_router(dashboard.router, prefix="/api/dashboard", tags=["dashboard"])
 app.include_router(demo.router, prefix="/api/demo", tags=["demo"])

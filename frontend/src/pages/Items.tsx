@@ -322,8 +322,8 @@ export function Items() {
         ) : filteredItems.length === 0 ? (
           <p className="text-sm text-muted-foreground">No items found for current filters.</p>
         ) : (
-          filteredItems.map((item) => (
-          <Card key={item.id} className={`border-border/50 shadow-sm hover:shadow-md transition-all group ${item.is_resolved ? "opacity-60" : ""}`}>
+          [...filteredItems].sort((a, b) => (a.confidence || 0) - (b.confidence || 0)).map((item) => (
+          <Card key={item.id} className={`border-border/50 shadow-sm hover:shadow-md transition-all group ${item.is_resolved ? "opacity-60" : ""} ${(item.confidence || 0) < 0.60 ? "border-l-2 border-l-amber-500/50" : ""}`}>
             <CardContent className="p-5">
               <div className="flex justify-between items-start mb-4">
                 <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary group-hover:scale-110 transition-transform">
@@ -352,7 +352,6 @@ export function Items() {
                       </Tooltip>
                     </TooltipProvider>
                   ) : null}
-                  <Badge variant="outline">{Math.round((item.confidence || 0) * 100)}% confidence</Badge>
                   {item.requires_confirmation ? <Badge variant="outline">Pending review</Badge> : null}
                   {urgencyBadge(item)}
                   <Button variant="ghost" size="icon" className="h-8 w-8 -mr-2 -mt-2 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -361,9 +360,21 @@ export function Items() {
                 </div>
               </div>
               <h3 className={`font-semibold text-lg leading-tight mb-1 ${item.is_resolved ? "line-through text-muted-foreground" : ""}`}>{item.title}</h3>
-              <div className="flex items-center gap-2 mb-4">
+                <div className="flex flex-wrap items-center gap-2 mb-4">
                 <Badge variant="secondary" className="font-normal text-xs uppercase">{item.item_type}</Badge>
                 <span className="text-xs text-muted-foreground">{item.entity_name || "Unknown entity"}</span>
+                <span
+                  title={`AI confidence: ${Math.round((item.confidence || 0) * 100)}%`}
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-medium border ${
+                    (item.confidence || 0) >= 0.85
+                      ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
+                      : (item.confidence || 0) >= 0.60
+                        ? "bg-amber-500/10 text-amber-500 border-amber-500/20"
+                        : "bg-red-500/10 text-red-500 border-red-500/20"
+                  }`}
+                >
+                  {(item.confidence || 0) >= 0.85 ? "High confidence" : (item.confidence || 0) >= 0.60 ? "Review" : "Low confidence"}
+                </span>
               </div>
               <div className="space-y-2 pt-4 border-t border-border/50">
                 <div className="text-sm text-muted-foreground">
