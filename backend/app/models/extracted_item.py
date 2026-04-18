@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 
 class ItemType(str, enum.Enum):
     bill = "bill"
+    utility_bill = "utility_bill"
     deadline = "deadline"
     appointment = "appointment"
     renewal = "renewal"
@@ -54,10 +55,10 @@ class ExtractedItem(Base, TimestampMixin):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     document_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("documents.id", ondelete="CASCADE"), nullable=False, index=True)
     user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    item_type: Mapped[ItemType] = mapped_column(Enum(ItemType, name="item_type"), nullable=False)
+    item_type: Mapped[ItemType] = mapped_column(Enum(ItemType, name="item_type"), nullable=False, index=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
     amount: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="PKR", server_default="PKR")
     entity_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -73,9 +74,10 @@ class ExtractedItem(Base, TimestampMixin):
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     is_duplicate: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     duplicate_of: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("extracted_items.id", ondelete="SET NULL"), nullable=True)
-    is_resolved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    is_resolved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false", index=True)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    utility_account_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("utility_accounts.id", ondelete="SET NULL"), nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
 
     document: Mapped["Document"] = relationship(back_populates="extracted_items")

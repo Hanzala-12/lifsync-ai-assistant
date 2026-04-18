@@ -60,9 +60,8 @@ def _admin_email() -> str:
 
 
 def _require_admin(user: User) -> None:
-    pass
-    # if user.email.strip().lower() != _admin_email():
-    #     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
+    if user.email.strip().lower() != _admin_email():
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
 
 
 @router.get("/prices/current", response_model=FuelPriceCurrentResponse)

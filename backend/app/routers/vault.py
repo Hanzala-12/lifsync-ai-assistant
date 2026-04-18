@@ -9,6 +9,9 @@ from app.database import get_db
 from app.models.user import User
 from app.services.auth_service import AuthService
 
+# TODO VAULT_SECURITY: Current implementation uses server-assisted encryption.
+# Consider migrating to client-side key derivation for true zero-knowledge.
+
 router = APIRouter()
 
 

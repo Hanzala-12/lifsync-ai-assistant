@@ -1,4 +1,4 @@
-import logging
+﻿import logging
 import os
 from contextlib import asynccontextmanager
 from uuid import uuid4
@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from structlog.contextvars import bind_contextvars, clear_contextvars
 
 from app.core.env_validation import validate_required_env_vars
+import app.core.ssrf_patch
 from app.core.logging import configure_logging
 from app.core.rate_limit import limiter
 from app.database import get_db
@@ -40,6 +41,7 @@ from app.routers import (
     reports,
     search,
     settings,
+    usage,
     vault,
 )
 from app.routers.utility import router as utility_router
@@ -141,6 +143,8 @@ app.include_router(fuel.router, prefix="/api/fuel", tags=["fuel"])
 app.include_router(medication.router, prefix="/api/medications", tags=["medications"])
 app.include_router(groceries.router, prefix="/api/groceries", tags=["groceries"])
 app.include_router(ops.router, prefix="/api/ops", tags=["ops"])
+app.include_router(usage.router, prefix="/api/usage", tags=["usage"])
+
 
 
 @app.get("/health")
@@ -155,3 +159,5 @@ async def readiness(db: AsyncSession = Depends(get_db)) -> dict[str, str]:
         return {"status": "ready", "db": "ok"}
     except Exception as exc:
         raise HTTPException(status_code=503, detail=f"DB unavailable: {exc}") from exc
+
+

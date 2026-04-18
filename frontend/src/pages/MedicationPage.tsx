@@ -3,13 +3,14 @@ import { AlertTriangle, Pill, Plus } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
+import { MobileCard } from "../components/ui/mobile-card";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { formatCurrencyPKR, formatDatePK } from "@/lib/format";
+import { formatPKR, formatDatePK } from "@/lib/format";
 import { MonthlySpendChart } from "@/src/components/charts/MonthlySpendChart";
 import {
   useCreateMedication,
@@ -36,9 +37,7 @@ const FREQUENCY_OPTIONS = [
   { value: "other", label: "Other" },
 ];
 
-function formatPKR(value: number | null | undefined) {
-  return formatCurrencyPKR(value);
-}
+
 
 function getRefillStatusBadge(status: string) {
   if (status === "overdue") {
@@ -80,7 +79,10 @@ function getMedicationSmartDefaults(name: string) {
   return { frequency: "once_daily", quantityPerFill: "30", daysSupply: "30" };
 }
 
+import { useIsMobile } from "../hooks/useIsMobile";
+
 export function MedicationPage() {
+  const isMobile = useIsMobile();
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [addStep, setAddStep] = useState<1 | 2>(1);
   const [newMedicationId, setNewMedicationId] = useState<string | null>(null);
@@ -323,8 +325,7 @@ export function MedicationPage() {
                 icon={<Pill />}
                 title="No medications added"
                 description="Add a medication with its days supply and LifeSync will remind you when it's time to refill."
-                ctaLabel="Add a medication"
-                onCta={openAddMedicationModal}
+                  primaryCta={{ label: "Add medication", onClick: openAddMedicationModal }}
               />
             </Card>
           ) : (
@@ -511,9 +512,10 @@ export function MedicationPage() {
               <p className="text-sm text-muted-foreground">No refill history yet.</p>
             ) : (
               <>
-                <div className="md:hidden">
+                {isMobile ? (
+                <div className="space-y-4">
                   {fillsQuery.data.map((fill) => (
-                    <div key={fill.id} className="p-4 border-b border-border/50 hover:bg-secondary/20 transition-colors space-y-3 text-sm">
+                    <MobileCard key={fill.id} className="hover:bg-secondary/20 transition-colors space-y-3 text-sm">
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <p className="font-medium truncate">{formatDatePK(fill.fill_date)}</p>
@@ -532,11 +534,11 @@ export function MedicationPage() {
                         <span>Days: {fill.days_supply}</span>
                         <span className="ml-auto">Next: {formatDatePK(fill.next_refill_date)}</span>
                       </div>
-                    </div>
+                    </MobileCard>
                   ))}
                 </div>
-
-                <div className="hidden md:block overflow-x-auto rounded-lg border">
+                ) : (
+                <div className="overflow-x-auto rounded-lg border">
                   <table className="w-full text-sm">
                     <thead className="bg-secondary/40 text-left">
                       <tr>
@@ -562,6 +564,7 @@ export function MedicationPage() {
                     </tbody>
                   </table>
                 </div>
+                )}
               </>
             )}
           </div>
@@ -581,3 +584,4 @@ export function MedicationPage() {
     </div>
   );
 }
+

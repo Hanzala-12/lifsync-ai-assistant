@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from typing import Optional
+import uuid
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
@@ -118,6 +119,7 @@ class BillResponse(BaseModel):
     split_share: Optional[float]
     paid_at: Optional[datetime]
     paid_amount_pkr: Optional[float]
+    anomaly_detected: bool = False
     anomaly_explanation: Optional[str]
     fetched_at: datetime
 

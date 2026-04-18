@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { CalendarDays, MapPin, ShoppingBasket, TrendingUp } from "lucide-react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatCurrencyPKR, formatDatePK } from "@/lib/format";
+import { formatPKR, formatDatePK } from "@/lib/format";
 
 type RateItem = {
   name: string;
@@ -81,9 +81,7 @@ const RATE_LISTS: ProvinceRateList[] = [
   },
 ];
 
-function formatPKR(value: number) {
-  return formatCurrencyPKR(value);
-}
+
 
 function midpoint(item: RateItem) {
   return Math.round((item.min + item.max) / 2);
@@ -185,7 +183,7 @@ export function Groceries() {
         </CardHeader>
         <CardContent>
           <div className="mb-3 rounded-md border bg-secondary/20 px-3 py-2 text-sm text-amber-600/90 dark:text-amber-500 font-medium">
-            Note: These are static demonstration estimates. A live data feed integration is required for real-time accurate province rates.
+            Note: These are static demonstration estimates. A data feed integration is coming soon for accurate province rates.
             {stats.widestSpread ? (
               <span className="ml-2 text-muted-foreground font-normal">
                 Highest spread: <span className="font-medium text-foreground">{stats.widestSpread.name}</span>
@@ -257,7 +255,7 @@ export function Groceries() {
 
       <Card className="border-border/50 shadow-sm border-border/60">
         <CardContent className="pt-6 text-sm text-muted-foreground">
-          Tip: these are indicative planning ranges. Next, we can connect this page with live district market feeds and alerting.
+          Tip: these are indicative planning ranges. Next, we are connecting this page with district market feeds and alerting coming soon.
         </CardContent>
       </Card>
     </div>

@@ -1,10 +1,11 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+﻿import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Search as SearchIcon, FileText, Package, Zap, BellRing } from "lucide-react";
 import { toast } from "sonner";
 
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ApiError } from "@/lib/api";
@@ -112,7 +113,7 @@ export function Search() {
           </Card>
         ) : !results || totals === 0 ? (
           <Card className="border-border/50 shadow-sm">
-            <CardContent className="p-6 text-sm text-muted-foreground">No results found for "{queryFromUrl}".</CardContent>
+            <CardContent className="p-0"><EmptyState icon={<SearchIcon />} title={`No results for '${queryFromUrl}'`} description="Try searching by document title, provider name, or item type." compact /></CardContent>
           </Card>
         ) : (
           <div className="space-y-4">
@@ -148,7 +149,7 @@ export function Search() {
                       </div>
                       <div className="min-w-0">
                         <h4 className="font-semibold truncate">{item.title}</h4>
-                        <p className="text-xs text-muted-foreground mt-0.5 truncate">{item.item_type.toUpperCase()} • {item.entity_name || "Unknown entity"}</p>
+                        <p className="text-xs text-muted-foreground mt-0.5 truncate">{item.item_type.toUpperCase()} â€¢ {item.entity_name || "Unknown entity"}</p>
                       </div>
                     </div>
                     <div className="flex items-center gap-4 shrink-0">
@@ -192,7 +193,7 @@ export function Search() {
                       </div>
                       <div className="min-w-0">
                         <h4 className="font-semibold truncate">{account.nickname || account.provider_name}</h4>
-                        <p className="text-xs text-muted-foreground mt-0.5 truncate">{account.provider_id} • {account.reference_number}</p>
+                        <p className="text-xs text-muted-foreground mt-0.5 truncate">{account.provider_id} â€¢ {account.reference_number}</p>
                       </div>
                     </div>
                     <div className="flex items-center gap-4 shrink-0">
@@ -208,3 +209,4 @@ export function Search() {
     </div>
   );
 }
+

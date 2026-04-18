@@ -6,13 +6,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { apiRequest, ApiError } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
-
-type LoginResponse = {
-  access_token: string;
-  token_type: string;
-};
 
 export function Login() {
   const { login } = useAuth();
@@ -34,12 +29,7 @@ export function Login() {
 
     try {
       setIsSubmitting(true);
-      const result = await apiRequest<LoginResponse>("/api/auth/login", {
-        method: "POST",
-        auth: false,
-        body: { email: normalizedEmail, password },
-      });
-      await login(result.access_token);
+      await login(normalizedEmail, password);
       toast.success("Welcome back.");
       navigate(redirectTo, { replace: true });
     } catch (error) {

@@ -15,8 +15,8 @@ type AuthContextValue = {
   token: string | null;
   user: AuthUser | null;
   isLoading: boolean;
-  login: (nextToken: string) => Promise<void>;
-  logout: () => void;
+  login: (email: string, password: string) => Promise<void>;
+  logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 };
 
@@ -27,14 +27,26 @@ async function fetchCurrentUser(): Promise<AuthUser> {
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [token, setToken] = useState<string | null>(() => localStorage.getItem("lifesync_token"));
+  const [token, setToken] = useState<string | null>(null); // No localStorage
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  const logout = useCallback(() => {
-    localStorage.removeItem("lifesync_token");
+  const logout = useCallback(async () => {
+    try {
+      await apiRequest("/api/auth/logout", { method: "POST" });
+    } catch (err) {
+      console.error("Logout API call failed", err);
+    }
     setToken(null);
     setUser(null);
+    if ('caches' in window) {
+      try {
+        const cacheNames = await caches.keys();
+        await Promise.all(cacheNames.map(name => caches.delete(name)));
+      } catch (err) {
+        console.error('Failed to clear service worker caches on logout', err);
+      }
+    }
   }, []);
 
   const refreshUser = useCallback(async () => {
@@ -46,12 +58,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(me);
   }, [token]);
 
-  const login = useCallback(async (nextToken: string) => {
-    localStorage.setItem("lifesync_token", nextToken);
-    setToken(nextToken);
-    const me = await fetchCurrentUser();
-    setUser(me);
-  }, []);
+  const login = useCallback(async (email: string, password: string) => {
+    await apiRequest("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    });
+    // Cookie is set by server, refresh user
+    await refreshUser();
+  }, [refreshUser]);
 
   useEffect(() => {
     let cancelled = false;

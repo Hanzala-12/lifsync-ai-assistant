@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, type ChangeEvent } from "react";
+import { useState, useCallback, useEffect, useRef, type ChangeEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { UploadCloud, File, X, CheckCircle2, MessageSquareText, Type, Shield, ShieldCheck } from "lucide-react";
 import { useDropzone } from "react-dropzone";
@@ -16,6 +16,7 @@ import {
   streamWhatsAppUpload,
   unlockVault,
   getVaultStatus,
+  getDocumentStatus,
   setupVault,
 } from "@/lib/services";
 
@@ -54,9 +55,71 @@ export function Upload() {
   const [reviewSummary, setReviewSummary] = useState("");
   const [duplicateDocumentId, setDuplicateDocumentId] = useState<string | null>(null);
 
+  const [retryCountdown, setRetryCountdown] = useState<number | null>(null);
+  const [isPolling, setIsPolling] = useState(false);
+  const [capturedDocId, setCapturedDocId] = useState<string | null>(null);
+  
+  const capturedDocIdRef = useRef<string | null>(null);
+  
+  // Keep ref synced with state
+  useEffect(() => {
+    capturedDocIdRef.current = capturedDocId;
+  }, [capturedDocId]);
+
+  // Unified retry wrapper for all upload forms
+  async function runWithRetryAndPolling<T>(
+    workFn: () => Promise<T>
+  ): Promise<T> {
+    let attempts = 0;
+    while (attempts < 4) {
+      try {
+        const result = await workFn();
+        setRetryCountdown(null);
+        setIsPolling(false);
+        return result; // Success
+      } catch (error: any) {
+        attempts++;
+        if (capturedDocIdRef.current) {
+          // Stream interrupted, but we have the ID -> just poll to finish
+          setIsPolling(true);
+          setRetryCountdown(null);
+          
+          // Poll effectively forever or till success/fail, since we can't fully upload now
+          while (true) {
+            try {
+              const res = await getDocumentStatus(capturedDocIdRef.current);
+              if (res.status === "success" || res.status === "failed") {
+                setIsPolling(false);
+                return { document_id: capturedDocIdRef.current } as unknown as T;
+              }
+            } catch (e) {
+               // ignore polling errors and just try again
+            }
+            await new Promise(r => setTimeout(r, 2000));
+          }
+        }
+
+        // On real failure without a captured doc id:
+        if (attempts >= 4) {
+            throw error; // Propagate up if max retries hit
+        }
+        
+        // Wait 3 seconds before next retry
+        for (let i = 3; i > 0; i--) {
+            setRetryCountdown(i);
+            await new Promise(r => setTimeout(r, 1000));
+        }
+        setRetryCountdown(null);
+        setStageMessage("Slow connection... retrying upload");
+      }
+    }
+    throw new Error("Max retries exceeded");
+  }
+
   const [uploadToVault, setUploadToVault] = useState(false);
   const [vaultPin, setVaultPin] = useState("");
   const [hasVault, setHasVault] = useState<boolean | null>(null);
+  const [vaultPinAcknowledged, setVaultPinAcknowledged] = useState(false);
 
   useEffect(() => {
     getVaultStatus().then(r => setHasVault(r.has_vault)).catch(() => {});
@@ -146,6 +209,10 @@ export function Upload() {
   }
 
   function applyProgressEvent(event: ExtractionProgressEvent, fileIndex: number, totalFiles: number) {
+    if (event.document_id) {
+      setCapturedDocId(event.document_id);
+      capturedDocIdRef.current = event.document_id;
+    }
     const stage = event.stage;
     if (!STAGE_ORDER.includes(stage)) {
       return;
@@ -203,6 +270,8 @@ export function Upload() {
       setDuplicateDocumentId(null);
       setUploading(true);
       setProgress(0);
+      setCapturedDocId(null);
+      capturedDocIdRef.current = null;
       resetPipelineTimeline();
       setStageMessage("Uploading files...");
 
@@ -213,15 +282,16 @@ export function Upload() {
           setStageMessage(`Processing file ${index + 1} of ${files.length}...`);
         }
 
-        const result = await streamUploadDocument(
-          file, 
-          (event) => applyProgressEvent(event, index, files.length),
-          currentVaultToken,
-          uploadToVault
-        );
-
+          const result = await runWithRetryAndPolling(() =>
+            streamUploadDocument(
+              file,
+              (event) => applyProgressEvent(event, index, files.length),
+              currentVaultToken,
+              uploadToVault
+            )
+          );
+          
         lastDocumentId = result.document_id;
-
         setCompletedStages([...STAGE_ORDER]);
         setActiveStage("review");
         if (typeof result.requires_confirmation_count === "number") {
@@ -282,14 +352,18 @@ export function Upload() {
       setDuplicateDocumentId(null);
       setUploading(true);
       setProgress(0);
+      setCapturedDocId(null);
+      capturedDocIdRef.current = null;
       resetPipelineTimeline();
       setStageMessage("Processing text with AI...");
-      const result = await streamTextDocument(
-        "Pasted Text", 
-        rawText.trim(), 
-        (event) => applyProgressEvent(event, 0, 1),
-        currentVaultToken,
-        uploadToVault
+      const result = await runWithRetryAndPolling(() =>
+        streamTextDocument(
+          "Pasted Text",
+          rawText.trim(),
+          (event) => applyProgressEvent(event, 0, 1),
+          currentVaultToken,
+          uploadToVault
+        )
       );
       setProgress(100);
       setCompletedStages([...STAGE_ORDER]);
@@ -337,13 +411,17 @@ export function Upload() {
       setDuplicateDocumentId(null);
       setUploading(true);
       setProgress(0);
+      setCapturedDocId(null);
+      capturedDocIdRef.current = null;
       resetPipelineTimeline();
       setStageMessage("Parsing chat and running AI extraction...");
-      const result = await streamWhatsAppUpload(
-        whatsAppFile, 
-        (event) => applyProgressEvent(event, 0, 1),
-        currentVaultToken,
-        uploadToVault
+      const result = await runWithRetryAndPolling(() =>
+        streamWhatsAppUpload(
+          whatsAppFile,
+          (event) => applyProgressEvent(event, 0, 1),
+          currentVaultToken,
+          uploadToVault
+        )
       );
       setProgress(100);
       setCompletedStages([...STAGE_ORDER]);
@@ -431,17 +509,49 @@ export function Upload() {
             </div>
           </div>
           {uploadToVault && (
-            <div className="pl-7 pt-1 animate-in fade-in slide-in-from-top-2">
-              <label className="text-sm font-medium block mb-1">
-                {hasVault ? "Enter your Vault PIN to unlock" : "Create a new Vault PIN (6+ chars)"}
-              </label>
-              <Input
-                type="password"
-                placeholder="Secure PIN"
-                value={vaultPin}
-                onChange={(e) => setVaultPin(e.target.value)}
-                className="max-w-xs"
-              />
+            <div className="pl-7 pt-1 animate-in fade-in slide-in-from-top-2 space-y-4">
+              {!hasVault && (
+                <div className="border-l-4 border-amber-500 bg-amber-50 dark:bg-amber-950/20 p-4 rounded-r-md">
+                  <div className="flex items-start gap-3">
+                    <Shield className="w-5 h-5 text-amber-600 mt-0.5" />
+                    <div className="space-y-2">
+                      <h4 className="font-medium text-amber-800 dark:text-amber-500">Important — read before creating your PIN</h4>
+                      <p className="text-sm text-amber-700/90 dark:text-amber-400/90 text-balance">
+                        Your vault PIN protects your documents. If you forget this PIN, your vaulted documents cannot be recovered by anyone — including us. There is no reset option. Store your PIN somewhere safe before continuing.
+                        <br/><span className="mt-1 block text-xs opacity-80">(PIN-protected storage. Zero-knowledge is currently in development.)</span>
+                      </p>
+                      <label className="flex items-start gap-2 mt-3 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={vaultPinAcknowledged}
+                          onChange={(e) => setVaultPinAcknowledged(e.target.checked)}
+                          className="mt-0.5 rounded border-amber-300 text-amber-600 focus:ring-amber-500"
+                        />
+                        <span className="text-sm font-medium text-amber-800 dark:text-amber-500">
+                          I understand that forgetting my PIN means permanent loss of vaulted documents.
+                        </span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              )}
+              <div>
+                <label className="text-sm font-medium block mb-1">
+                  {hasVault ? "Enter your Vault PIN to unlock" : "Create a new Vault PIN (6+ chars)"}
+                </label>
+                <Input
+                  type="password"
+                  placeholder="Secure PIN"
+                  value={vaultPin}
+                  onChange={(e) => setVaultPin(e.target.value)}
+                  className="max-w-xs"
+                />
+                {hasVault && (
+                  <p className="text-xs text-muted-foreground mt-1.5 focus-within:text-foreground">
+                    Forgotten your PIN? Vaulted documents cannot be recovered without it.
+                  </p>
+                )}
+              </div>
             </div>
           )}
         </CardContent>
@@ -553,7 +663,13 @@ export function Upload() {
             {(uploading || activeStage || completedStages.length > 0) && (
               <div className="space-y-2 pt-2">
                 <div className="flex justify-between text-sm">
-                  <span className="font-medium">{stageMessage || "Uploading..."}</span>
+                    {retryCountdown !== null ? (
+                      <span className="font-medium text-amber-500">Slow connection... retrying upload in {retryCountdown}s</span>
+                    ) : isPolling ? (
+                      <span className="font-medium text-blue-500 animate-pulse">Network interrupted, safely finalizing {capturedDocId ? "document" : ""}...</span>
+                    ) : (
+                      <span className="font-medium">{stageMessage || "Uploading..."}</span>
+                    )}
                   <span className="text-muted-foreground">{progress}%</span>
                 </div>
                 <Progress value={progress} className="h-2" />
@@ -603,7 +719,7 @@ export function Upload() {
               >
                 Clear
               </Button>
-              <Button onClick={currentAction} disabled={uploading || progress === 100}>
+              <Button onClick={currentAction} disabled={uploading || progress === 100 || (uploadToVault && !hasVault && !vaultPinAcknowledged)}>
                 {uploading ? "Processing..." : mode === "file" ? "Upload Files" : mode === "text" ? "Process Text" : "Upload Chat"}
               </Button>
             </div>

@@ -213,11 +213,36 @@ async def generate_previous_month_reports_job() -> None:
         target_month = now.month - 1
         target_year = now.year
 
+    from app.services.notification_service import send_notification, NotificationChannel, NotificationType
     async with AsyncSessionLocal() as session:
-        result = await session.execute(select(User.id))
-        user_ids = [row[0] for row in result.all()]
-        for user_id in user_ids:
+        result = await session.execute(select(User))
+        users = result.scalars().all()
+        for user in users:
             try:
-                await ReportService.generate_monthly_report(session, user_id, target_month, target_year)
+                # Idempotency guard: skip if already exists
+                existing = await session.execute(
+                    select(MonthlyReport).where(
+                        MonthlyReport.user_id == user.id,
+                        MonthlyReport.month == target_month,
+                        MonthlyReport.year == target_year,
+                    )
+                )
+                if existing.scalar_one_or_none():
+                    continue
+
+                report = await ReportService.generate_monthly_report(session, user.id, target_month, target_year)
+
+                channels = [NotificationChannel.email]
+                if getattr(user, 'whatsapp_notifications_enabled', False):
+                    channels.append(NotificationChannel.whatsapp)
+                
+                await send_notification(
+                    db=session,
+                    user_id=user.id,
+                    title=f"LifeSync Monthly AI Summary ({target_month:02d}/{target_year})",
+                    body=report.ai_summary,
+                    notification_type=NotificationType.system,
+                    channels=channels
+                )
             except Exception as e:
-                logger.error(f"Failed generating monthly report for user {user_id}: {e}")
+                logger.error(f"Failed generating monthly report for user {user.id}: {e}")

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { ApiError } from "@/lib/api";
-import { formatCurrencyPKR, formatDatePK, formatDateTimePK } from "@/lib/format";
+import { formatPKR, formatDatePK, formatDateTimePK } from "@/lib/format";
 import {
   bulkConfirmItems,
   bulkRejectItems,
@@ -319,7 +319,7 @@ export function DocumentDetail() {
                   {item.source_text ? <p className="text-xs text-muted-foreground">Source: {item.source_text}</p> : null}
                   <div className="text-xs text-muted-foreground flex items-center gap-3 flex-wrap">
                     <span className="inline-flex items-center gap-1"><Clock3 className="w-3 h-3" />{item.due_date ? formatDatePK(item.due_date) : "No due date"}</span>
-                    <span>{item.amount != null ? formatCurrencyPKR(Number(item.amount)) : "No amount"}</span>
+                    <span>{item.amount != null ? formatPKR(Number(item.amount)) : "No amount"}</span>
                   </div>
                 </div>
 

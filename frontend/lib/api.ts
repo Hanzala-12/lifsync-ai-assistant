@@ -63,13 +63,9 @@ export async function apiRequest<T = unknown>(
   options: ApiRequestOptions = {}
 ): Promise<T> {
   const { auth = true, body, headers, responseType = "json", ...rest } = options;
-  const token = typeof window !== "undefined" ? localStorage.getItem("lifesync_token") : null;
+  // Token is now in httpOnly cookie, no need for Authorization header
 
   const requestHeaders = new Headers(headers || {});
-  if (auth && token) {
-    requestHeaders.set("Authorization", `Bearer ${token}`);
-  }
-
   if (!isFormData(body) && body != null && !requestHeaders.has("Content-Type")) {
     requestHeaders.set("Content-Type", "application/json");
   }
@@ -111,7 +107,7 @@ export async function apiRequest<T = unknown>(
     }
 
     if (response.status === 401 && typeof window !== "undefined") {
-      localStorage.removeItem("lifesync_token");
+      // Cookie is invalid, dispatch unauthorized event
       window.dispatchEvent(new CustomEvent("lifesync:unauthorized"));
     }
 

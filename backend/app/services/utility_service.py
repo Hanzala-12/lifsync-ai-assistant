@@ -33,18 +33,10 @@ logger = logging.getLogger(__name__)
 PAKISTAN_TZ = ZoneInfo("Asia/Karachi")
 
 
-_PITC_PROVIDER_PATHS: dict[str, str] = {
-    "LESCO": "lescobill",
-    "IESCO": "iescobill",
-    "FESCO": "fescobill",
-    "GEPCO": "gepcobill",
-    "MEPCO": "mepcobill",
-    "HESCO": "hescobill",
-    "PESCO": "pescobill",
-    "QESCO": "qescobill",
-    "SEPCO": "sepcobill",
-    "TESCO": "tescobill",
-}
+ALLOWED_PROVIDER_BASE_URLS = [
+    "https://bill.pitc.com.pk/",
+    # Add other allowed provider base URLs here if needed
+]
 
 
 def _to_decimal(value: float | Decimal | None) -> Decimal | None:
@@ -119,7 +111,12 @@ def resolve_bill_source_url(provider_id: str, reference_number: str, raw_data: d
     if len(normalized_ref) < 8:
         return None
 
-    return f"https://bill.pitc.com.pk/{pitc_path}/general?refno={normalized_ref}"
+    constructed_url = f"https://bill.pitc.com.pk/{pitc_path}/general?refno={normalized_ref}"
+    if not any(constructed_url.startswith(base) for base in ALLOWED_PROVIDER_BASE_URLS):
+        logger.warning("Provider URL not in allowlist: %s", constructed_url)
+        return None
+
+    return constructed_url
 
 
 def _is_mock_bill(bill: UtilityBill) -> bool:
@@ -289,6 +286,7 @@ async def add_utility_account(
         UtilityAccount.user_id == user_id,
         UtilityAccount.provider_id == provider_id,
         UtilityAccount.reference_number == reference_number,
+        UtilityAccount.deleted_at.is_(None),
     )
     duplicate_result = await db.execute(duplicate_stmt)
     duplicate = duplicate_result.scalar_one_or_none()
@@ -618,6 +616,7 @@ async def get_analytics_for_user(user_id: UUID, db: AsyncSession) -> dict:
     due_candidates = []
     bills_overdue = 0
     bills_unpaid = 0
+    anomalies_map = {}
 
     today = now.date()
     next_week = today + timedelta(days=7)
@@ -625,6 +624,17 @@ async def get_analytics_for_user(user_id: UUID, db: AsyncSession) -> dict:
     for bill, account in rows:
         if _is_mock_bill(bill):
             continue
+
+        if bill.anomaly_explanation and str(bill.anomaly_explanation).strip() != "":
+            existing = anomalies_map.get(account.id)
+            if not existing or bill.billing_month_key > existing["billing_month_key"]:
+                anomalies_map[account.id] = {
+                    "provider": account.provider_id,
+                    "category": account.category,
+                    "property_label": account.property_label,
+                    "explanation": str(bill.anomaly_explanation).strip(),
+                    "billing_month_key": bill.billing_month_key
+                }
 
         amount = _float_or_none(bill.payable_amount) or 0.0
         totals_by_month[bill.billing_month_key] += amount
@@ -724,6 +734,7 @@ async def get_analytics_for_user(user_id: UUID, db: AsyncSession) -> dict:
         "bills_overdue": bills_overdue,
         "bills_unpaid": bills_unpaid,
         "accounts_count": accounts_count,
+        "recent_anomalies": list(anomalies_map.values()),
     }
 
 
@@ -1003,6 +1014,7 @@ def serialize_bill(
         "split_share": split_share,
         "paid_at": bill.paid_at,
         "paid_amount_pkr": _float_or_none(bill.paid_amount_pkr),
+        "anomaly_detected": bool(bill.anomaly_explanation and bill.anomaly_explanation.strip() != ""),
         "anomaly_explanation": bill.anomaly_explanation,
         "fetched_at": bill.fetched_at,
     }

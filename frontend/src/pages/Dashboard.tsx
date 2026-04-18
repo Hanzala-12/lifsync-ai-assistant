@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+﻿import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ArrowUpRight, Clock, FileText, Fuel, Package, Pill, Zap, Sparkles } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, Clock, FileText, Fuel, Package, Pill, Zap, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiError } from "@/lib/api";
-import { formatCurrencyPKR, formatDatePK, formatMonthShortPK } from "@/lib/format";
+import { formatPKR, formatPKRCompact, formatDatePK, formatMonthShortPK } from "@/lib/format";
 import {
   DashboardUpcomingResponse,
   DocumentItem,
@@ -17,6 +17,8 @@ import {
   getItemsSummary,
   getLatestReport,
   getUtilityAnalytics,
+  getGmailStatus,
+  getOutlookStatus,
   ItemsSummary,
   listDocuments,
   listItems,
@@ -58,21 +60,82 @@ export function Dashboard() {
   const [utilityAnalytics, setUtilityAnalytics] = useState<UtilityAnalytics | null>(null);
   const [upcomingAttention, setUpcomingAttention] = useState<DashboardUpcomingResponse | null>(null);
   const [lastMonthSummary, setLastMonthSummary] = useState<string>("");
+  const [showIntegrationBanner, setShowIntegrationBanner] = useState(false);
+  const [showWelcomeBanner, setShowWelcomeBanner] = useState(false);
 
   const chartData = useMemo(() => buildDocumentTrend(documents), [documents]);
   const recentDocs = documents.slice(0, 4);
 
+
+
+  const needsAttentionChips = useMemo(() => {
+    const chips: { label: string; icon: any; iconColor: string; bgColor: string; to: string }[] = [];
+    if (upcomingAttention) {
+      const overdueCount = upcomingAttention.counts.overdue || 0;
+      if (overdueCount > 0) chips.push({ label: `${overdueCount} Overdue Bill${overdueCount > 1 ? 's' : ''}`, icon: Zap, iconColor: 'text-red-700 dark:text-red-400', bgColor: 'bg-red-100/80 dark:bg-red-950/40', to: '/items?status=overdue' });
+
+      const dueSoonCount = upcomingAttention.counts.due_soon || 0;
+      if (dueSoonCount > 0) chips.push({ label: `${dueSoonCount} Bill${dueSoonCount > 1 ? 's' : ''} Due Soon`, icon: Clock, iconColor: 'text-amber-700 dark:text-amber-400', bgColor: 'bg-amber-100/80 dark:bg-amber-950/40', to: '/items?status=due_soon' });
+
+      const medCount = upcomingAttention.items.filter(i => i.kind === 'medication').length;
+      if (medCount > 0) chips.push({ label: `${medCount} Medication Refill${medCount > 1 ? 's' : ''}`, icon: Pill, iconColor: 'text-emerald-700 dark:text-emerald-400', bgColor: 'bg-emerald-100/80 dark:bg-emerald-950/40', to: '/medications' });
+    }
+
+    if (openItems > 0) {
+      chips.push({ label: `${openItems} Review Item${openItems > 1 ? 's' : ''}`, icon: FileText, iconColor: 'text-purple-700 dark:text-purple-400', bgColor: 'bg-purple-100/80 dark:bg-purple-950/40', to: '/items?status=pending' });
+    }
+
+    if (utilityAnalytics?.recent_anomalies && utilityAnalytics.recent_anomalies.length > 0) {
+      const anomalyCount = utilityAnalytics.recent_anomalies.length;
+      chips.push({ label: `${anomalyCount} Anomal${anomalyCount > 1 ? 'ies' : 'y'}`, icon: AlertTriangle, iconColor: 'text-orange-700 dark:text-orange-400', bgColor: 'bg-orange-100/80 dark:bg-orange-950/40', to: '/utility' });
+    }
+
+    return chips;
+  }, [upcomingAttention, utilityAnalytics, openItems]);
+
+
+
+
+
   const loadDashboard = useCallback(async () => {
     try {
       setIsLoading(true);
-      const [summaryData, documentsData, itemsData, utilityData, upcomingData, latestReport] = await Promise.all([
+      const [summaryData, documentsData, itemsData, utilityData, upcomingData, latestReport, gmailData, outlookData] = await Promise.all([
         getItemsSummary(),
         listDocuments(1, 80),
         listItems({ resolved: false, requires_confirmation: false }),
         getUtilityAnalytics(),
         getDashboardUpcoming(),
         getLatestReport().catch(() => null),
+        getGmailStatus().catch(() => null),
+        getOutlookStatus().catch(() => null),
       ]);
+
+      const hasAConnectedIntegration = gmailData?.connected || outlookData?.connected;
+      const dismissedBannerRaw = localStorage.getItem("lifesync_integration_banner_dismissed");
+      let shouldShowBanner = false;
+
+      if (!hasAConnectedIntegration) {
+        if (!dismissedBannerRaw) {
+          shouldShowBanner = true;
+        } else {
+          try {
+            const dismissedAt = new Date(dismissedBannerRaw).getTime();
+            const now = Date.now();
+            const sevenDaysInMs = 7 * 24 * 60 * 60 * 1000;
+            if (now - dismissedAt > sevenDaysInMs) {
+              shouldShowBanner = true;
+            }
+          } catch (e) {
+            shouldShowBanner = true;
+          }
+        }
+      }
+
+      setShowIntegrationBanner(shouldShowBanner);
+
+      const hasDismissedWelcome = localStorage.getItem("lifesync_welcome_banner_dismissed");
+      setShowWelcomeBanner(documentsData.items.length === 0 && !hasDismissedWelcome);
 
       setSummary(summaryData);
       setDocuments(documentsData.items);
@@ -162,6 +225,16 @@ export function Dashboard() {
     return <div className="text-sm text-muted-foreground">Loading dashboard...</div>;
   }
 
+  function handleDismissBanner() {
+    localStorage.setItem("lifesync_integration_banner_dismissed", new Date().toISOString());
+    setShowIntegrationBanner(false);
+  }
+
+  function handleDismissWelcome() {
+    localStorage.setItem("lifesync_welcome_banner_dismissed", new Date().toISOString());
+    setShowWelcomeBanner(false);
+  }
+
   return (
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
@@ -179,12 +252,45 @@ export function Dashboard() {
         </div>
       </div>
 
-      {!hasAnyData ? (
-          <Card className="border-dashed shadow-sm border-border/60">
+      {showIntegrationBanner && (
+        <Card className="border-blue-200 bg-blue-50/50 shadow-sm dark:bg-blue-900/10 dark:border-blue-900/50">
+          <CardContent className="p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div className="flex items-start md:items-center gap-3">
+              <Sparkles className="h-5 w-5 text-blue-600 dark:text-blue-400 mt-0.5 md:mt-0" />
+              <div>
+                <h3 className="font-semibold text-blue-900 dark:text-blue-300">Connect Gmail or Outlook</h3>
+                <p className="text-sm text-blue-700 dark:text-blue-400/80">
+                  Connect your email to automatically find and extract bills, invoices, and important documents. Never miss a due date again.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button asChild size="sm" className="bg-blue-600 hover:bg-blue-700 text-white dark:bg-blue-600 dark:hover:bg-blue-700">
+                <Link to="/settings" onClick={() => handleDismissBanner()}>Connect now</Link>
+              </Button>
+              <Button variant="ghost" size="sm" onClick={handleDismissBanner} className="text-blue-700 hover:bg-blue-100 dark:text-blue-400 dark:hover:bg-blue-900/30">
+                Dismiss
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {showWelcomeBanner ? (
+          <Card className="border-dashed shadow-sm border-border/60 relative">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="absolute top-2 right-2 h-6 w-6 rounded-full text-muted-foreground hover:bg-secondary"
+              onClick={handleDismissWelcome}
+            >
+              <span className="sr-only">Dismiss</span>
+              &times;
+            </Button>
             <EmptyState
               icon={<Sparkles />}
               title="Welcome to LifeSync"
-              description="Start by uploading a document or connecting a utility account. LifeSync will handle the rest."
+              description="Start by uploading a document or connecting a utility account. LifeSync will extract and organise everything."
             >
               <Button asChild>
                 <Link to="/upload">Upload a document</Link>
@@ -195,6 +301,37 @@ export function Dashboard() {
             </EmptyState>
           </Card>
         ) : null}
+
+      {needsAttentionChips.length > 0 && (
+        <div className="flex gap-2 overflow-x-auto pb-2 -mx-4 px-4 md:mx-0 md:px-0 hide-scrollbar">
+          {needsAttentionChips.map((chip, i) => (
+            <Link
+              key={i}
+              to={chip.to}
+              className={`flex items-center gap-2 whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium transition-colors hover:opacity-80 ${chip.bgColor} ${chip.iconColor}`}
+            >
+              <chip.icon className="h-4 w-4" />
+              {chip.label}
+            </Link>
+          ))}
+        </div>
+      )}
+
+
+      {needsAttentionChips.length > 0 && (
+        <div className="flex gap-2 overflow-x-auto pb-2 -mx-4 px-4 md:mx-0 md:px-0 hide-scrollbar">
+          {needsAttentionChips.map((chip, i) => (
+            <Link
+              key={i}
+              to={chip.to}
+              className={`flex items-center gap-2 whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium transition-colors hover:opacity-80 ${chip.bgColor} ${chip.iconColor}`}
+            >
+              <chip.icon className="h-4 pl-0.5" />
+              <span>{chip.label}</span>
+            </Link>
+          ))}
+        </div>
+      )}
 
         <Card className="border-border/50 shadow-sm border-border/60">
         <CardHeader className="pb-3">
@@ -258,7 +395,7 @@ export function Dashboard() {
           </CardHeader>
           <CardContent>
             <div className="text-3xl font-bold">{openItems}</div>
-            <p className="text-xs text-muted-foreground mt-1">{summary?.overdue || 0} overdue • {summary?.high_urgency || 0} high urgency</p>
+            <p className="text-xs text-muted-foreground mt-1">{summary?.overdue || 0} overdue â€¢ {summary?.high_urgency || 0} high urgency</p>
           </CardContent>
         </Card>
 
@@ -271,8 +408,11 @@ export function Dashboard() {
           </CardHeader>
           <CardContent>
             <div className="text-3xl font-bold">{utilityAnalytics?.upcoming_due?.length || 0}</div>
-            <p className="text-xs text-muted-foreground mt-1">{utilityAnalytics?.bills_overdue || 0} overdue bills</p>
-          </CardContent>
+            <p className="text-xs text-muted-foreground mt-1">{utilityAnalytics?.bills_overdue || 0} overdue bills</p>              {utilityAnalytics?.recent_anomalies && utilityAnalytics.recent_anomalies.length > 0 ? (
+                <div className="mt-2 inline-flex items-center rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-600/20">
+                  {utilityAnalytics.recent_anomalies.length} anomal{utilityAnalytics.recent_anomalies.length === 1 ? 'y' : 'ies'} detected
+                </div>
+              ) : null}          </CardContent>
         </Card>
 
         <Card className="border-none shadow-sm bg-secondary/50 border-border/60">
@@ -283,7 +423,7 @@ export function Dashboard() {
             </div>
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold">{formatCurrencyPKR(summary?.fuel?.total_spend_this_month || 0)}</div>
+            <div className="text-3xl font-bold">{formatPKR(summary?.fuel?.total_spend_this_month || 0)}</div>
             <p className="text-xs mt-1 text-muted-foreground">{summary?.fuel?.anomaly_detected ? summary?.fuel?.anomaly_message || "Anomaly detected" : "On track this month"}</p>
             <div className="mt-2">
               <Button variant="ghost" size="sm" asChild>
@@ -352,7 +492,7 @@ export function Dashboard() {
                     </linearGradient>
                   </defs>
                   <XAxis dataKey="name" stroke="#888888" fontSize={12} tickLine={false} axisLine={false} />
-                  <YAxis stroke="#888888" fontSize={12} tickLine={false} axisLine={false} allowDecimals={false} />
+                  <YAxis stroke="#888888" fontSize={12} tickLine={false} axisLine={false} allowDecimals={false} tickFormatter={(value) => formatPKRCompact(value as number)} />
                   <Tooltip contentStyle={{ borderRadius: "8px", border: "none", boxShadow: "0 4px 12px rgba(0,0,0,0.1)" }} />
                   <Area type="monotone" dataKey="total" stroke="var(--color-primary)" strokeWidth={2} fillOpacity={1} fill="url(#colorTotal)" />
                 </AreaChart>
@@ -404,3 +544,10 @@ export function Dashboard() {
     </div>
   );
 }
+
+
+
+
+
+
+

@@ -46,9 +46,9 @@ async def register_user(request: Request, body: RegisterRequest, db: AsyncSessio
     return new_user
 
 
-@router.post("/login", response_model=TokenResponse)
+@router.post("/login")
 @limiter.limit("5/minute")
-async def login_user(request: Request, body: LoginRequest, db: AsyncSession = Depends(get_db)):
+async def login_user(request: Request, body: LoginRequest, response: Response, db: AsyncSession = Depends(get_db)):
     normalized_email = str(body.email).strip().lower()
 
     result = await db.execute(select(User).where(func.lower(User.email) == normalized_email))
@@ -78,7 +78,15 @@ async def login_user(request: Request, body: LoginRequest, db: AsyncSession = De
         metadata={"status": "success"},
     )
     
-    return TokenResponse(access_token=access_token)
+    response.set_cookie(
+        key="lifesync_token",
+        value=access_token,
+        httponly=True,
+        secure=True,  # Set to False for local dev if not HTTPS
+        samesite="strict",
+        max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+    )
+    return {"message": "Login successful"}
 
 
 @router.get("/me", response_model=UserResponse)
@@ -90,7 +98,8 @@ async def get_current_user_profile(current_user: User = Depends(AuthService.get_
 @limiter.limit("5/minute")
 async def logout_user(
     request: Request,
-    token: str = Depends(oauth2_scheme),
+    response: Response,
+    token: str | None = Depends(AuthService.get_token_from_cookie),
     current_user: User = Depends(AuthService.get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -119,4 +128,5 @@ async def logout_user(
         metadata={"status": "success"},
     )
 
+    response.delete_cookie(key="lifesync_token", httponly=True, secure=True, samesite="strict")
     return Response(status_code=status.HTTP_204_NO_CONTENT)

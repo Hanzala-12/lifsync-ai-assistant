@@ -13,7 +13,7 @@ from sqlalchemy.orm import selectinload
 
 from app.database import AsyncSessionLocal
 from app.models.ai_response_log import AIResponseLog
-from app.models.extracted_item import ExtractedItem
+from app.models.audit_log import AuditLog
 from app.models.job_run_log import JobRunLog
 from app.models.notification import NotificationType
 from app.models.reminder import Reminder, ReminderChannel, ReminderRecurrencePattern
@@ -45,6 +45,22 @@ def _scheduler_database_url() -> str:
         return raw.replace("postgresql+asyncpg://", "postgresql://", 1)
     return raw
 
+from apscheduler.events import EVENT_JOB_ERROR, EVENT_JOB_EXECUTED
+
+async def job_listener(event):
+    if event.exception:
+        logger.error("Scheduled job failed: %s", event.job_id, exc_info=event.exception, extra={"job_id": event.job_id, "traceback": event.traceback})
+        # Admin alert for job failures
+        try:
+            # Send notification to admin (assuming admin user exists, or send to all users)
+            # For now, log as admin alert; in production, integrate with notification service
+            logger.error("ADMIN ALERT: Scheduled job '%s' failed with exception: %s", event.job_id, str(event.exception))
+            # TODO: Implement proper admin notification via email or in-app alert
+        except Exception as alert_exc:
+            logger.error("Failed to send admin alert: %s", alert_exc)
+    else:
+        logger.info("Scheduled job completed: %s", event.job_id)
+
 def _build_scheduler() -> AsyncIOScheduler:
     job_defaults = {"misfire_grace_time": 3600}
     try:
@@ -54,8 +70,7 @@ def _build_scheduler() -> AsyncIOScheduler:
             timezone=SCHEDULER_TIMEZONE,
         )
     except Exception as exc:
-        logger.warning(f"Scheduler DB jobstore unavailable, using in-memory scheduler: {exc}")
-        return AsyncIOScheduler(job_defaults=job_defaults, timezone=SCHEDULER_TIMEZONE)
+        raise RuntimeError(f"Failed to initialize SQLAlchemyJobStore: {exc}. Multi-worker deployment requires shared job storage.") from exc
 
 
 scheduler = _build_scheduler()
@@ -159,21 +174,28 @@ async def run_daily_utility_check() -> None:
     await _record_job_run(job_name, status, started_at, error_message)
 
 
-async def run_monthly_reports_job() -> None:
-    job_name = "monthly_reports_job"
+async def run_monthly_cleanup_job() -> None:
+    job_name = "monthly_cleanup"
     if await _job_already_succeeded_today(job_name):
-        logger.info("[Monthly Reports] skipped duplicate run for today")
+        logger.info("[Monthly Cleanup] skipped duplicate run for today")
         return
 
     started_at = datetime.now(timezone.utc)
     status = "success"
     error_message = None
-    try:
-        await generate_previous_month_reports_job()
-    except Exception as exc:
-        status = "failure"
-        error_message = str(exc)
-        logger.error(f"[Monthly Reports] Failed: {exc}")
+    cutoff_date = started_at - timedelta(days=90)
+    async with AsyncSessionLocal() as db:
+        try:
+            # Cleanup ai_usage (assuming AIUsage model exists, but from report it's ai_response_log)
+            ai_deleted = await db.execute(delete(AIResponseLog).where(AIResponseLog.created_at < cutoff_date))
+            audit_deleted = await db.execute(delete(AuditLog).where(AuditLog.created_at < cutoff_date))
+            job_deleted = await db.execute(delete(JobRunLog).where(JobRunLog.ran_at < cutoff_date))
+            await db.commit()
+            logger.info(f"[Monthly Cleanup] Deleted {ai_deleted.rowcount} AI logs, {audit_deleted.rowcount} audit logs, {job_deleted.rowcount} job logs older than {cutoff_date}")
+        except Exception as e:
+            status = "failure"
+            error_message = str(e)
+            logger.error(f"[Monthly Cleanup] Failed: {e}")
     await _record_job_run(job_name, status, started_at, error_message)
 
 
@@ -503,16 +525,17 @@ def start_scheduler() -> None:
         misfire_grace_time=3600,
     )
     scheduler.add_job(
-        run_weekly_extraction_eval_job,
+        run_monthly_cleanup_job,
         "cron",
-        day_of_week="sun",
-        hour=4,
+        day=1,
+        hour=3,
         minute=0,
         timezone=SCHEDULER_TIMEZONE,
-        id="weekly_extraction_accuracy_eval",
+        id="monthly_cleanup",
         replace_existing=True,
         misfire_grace_time=3600,
     )
+    scheduler.add_listener(job_listener, EVENT_JOB_ERROR | EVENT_JOB_EXECUTED)
     scheduler.start()
     logger.info("Reminder scheduler started")
 

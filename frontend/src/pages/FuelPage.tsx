@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
+import { MobileCard } from "../components/ui/mobile-card";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -30,7 +31,7 @@ import { EfficiencyTrendChart } from "@/src/components/charts/EfficiencyTrendCha
 import { useAuth } from "@/hooks/useAuth";
 import { useAddFuelLog, useCreateVehicle, useEfficiencyHistory, useFuelChart, useFuelLogs, useFuelSummary, useUpdateVehicle, useVehicles } from "@/hooks/useFuel";
 import { ApiError } from "@/lib/api";
-import { formatCurrencyPKR, formatDatePK, formatDateTimePK } from "@/lib/format";
+import { formatPKR, formatDatePK, formatDateTimePK } from "@/lib/format";
 
 const selectClassName =
   "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background " +
@@ -113,18 +114,13 @@ const fuelPriceMeta: Array<{
   },
 ];
 
-function formatPKR(value: number | null | undefined) {
-  if (value == null) {
-    return "-";
-  }
-  return formatCurrencyPKR(value);
-}
+
 
 function formatPriceWithUnit(value: number | null | undefined, unit: "L" | "Kg") {
   if (value == null) {
     return "-";
   }
-  return `${formatCurrencyPKR(value)} / ${unit}`;
+  return `${formatPKR(value)} / ${unit}`;
 }
 
 function suggestFuelTypeFromName(name: string): "petrol" | "diesel" | "cng" | "electric" {
@@ -146,7 +142,7 @@ function formatChangeValue(value: number | null) {
     return "-";
   }
   const prefix = value > 0 ? "+" : "";
-  return `${prefix}${formatCurrencyPKR(value)}`;
+  return `${prefix}${formatPKR(value)}`;
 }
 
 function changeClassName(value: number | null) {
@@ -156,7 +152,10 @@ function changeClassName(value: number | null) {
   return value > 0 ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400";
 }
 
+import { useIsMobile } from "../hooks/useIsMobile";
+
 export function FuelPage() {
+  const isMobile = useIsMobile();
   const { user } = useAuth();
   const [selectedVehicleId, setSelectedVehicleId] = useState<string>("all");
   const [hasAutoSelectedVehicle, setHasAutoSelectedVehicle] = useState(false);
@@ -848,25 +847,14 @@ export function FuelPage() {
       ) : null}
 
       {showVehicleEmptyState ? (
-        <Card className="border-dashed border-2 border-primary/30 bg-primary/5 shadow-sm border-border/60">
-          <CardContent className="pt-8 pb-8">
-            <div className="flex flex-col items-center gap-3 text-center">
-              <div className="w-12 h-12 rounded-full bg-primary/10 text-primary flex items-center justify-center">
-                <CarFront className="w-5 h-5" />
-              </div>
-              <h2 className="text-lg font-semibold">No vehicles yet</h2>
-              <p className="text-sm text-muted-foreground max-w-md">
-                Add your first vehicle to start tracking fill-ups, fuel spend, and efficiency trends.
-              </p>
-              <div className="flex flex-wrap justify-center gap-2 pt-1">
-                <Button onClick={openVehicleModal}>
-                  <Plus className="w-4 h-4 mr-2" /> Add first vehicle
-                </Button>
-                <Button variant="outline" asChild>
-                  <Link to="/upload">Upload fuel receipt</Link>
-                </Button>
-              </div>
-            </div>
+        <Card className="border-dashed shadow-sm border-border/60">
+          <CardContent className="p-0">
+            <EmptyState
+              icon={<CarFront />}
+              title="No vehicles added"
+              description="Add your car, motorcycle, or truck to start tracking fuel costs and efficiency."
+              primaryCta={{ label: "Add vehicle", onClick: openVehicleModal }}
+            />
           </CardContent>
         </Card>
       ) : (
@@ -1035,9 +1023,10 @@ export function FuelPage() {
                   />
                 ) : (
                 <>
-                  <div className="md:hidden">
+                  {isMobile ? (
+                  <div className="space-y-4">
                     {logsQuery.data.map((log) => (
-                      <div key={log.id} className="p-4 space-y-3 border-b border-border/50 last:border-0 text-sm">
+                      <MobileCard key={log.id} className="space-y-3 text-sm">
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
                             <p className="font-medium truncate">{formatDatePK(log.log_date)}</p>
@@ -1073,11 +1062,11 @@ export function FuelPage() {
                             <Trash2 className="w-4 h-4 mr-2" /> Delete
                           </Button>
                         </div>
-                      </div>
+                      </MobileCard>
                     ))}
                   </div>
-
-                  <div className="hidden md:block overflow-x-auto rounded-lg border">
+                  ) : (
+                  <div className="overflow-x-auto rounded-lg border">
                     <table className="w-full text-sm">
                       <thead className="bg-secondary/40 text-left">
                         <tr>
@@ -1115,6 +1104,7 @@ export function FuelPage() {
                       </tbody>
                     </table>
                   </div>
+                  )}
                   <div className="flex items-center justify-end gap-2 mt-3">
                     <Button variant="outline" size="sm" onClick={() => setLogsPage((prev) => Math.max(1, prev - 1))} disabled={logsPage <= 1}>
                       Previous
@@ -1333,3 +1323,4 @@ export function FuelPage() {
     </div>
   );
 }
+

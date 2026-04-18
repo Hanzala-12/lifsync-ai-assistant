@@ -18,13 +18,14 @@ import {
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
+import { MobileCard } from "@/components/ui/mobile-card";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api";
-import { formatCurrencyPKR, formatDatePK, formatDateTimePK } from "@/lib/format";
+import { formatPKR, formatDatePK, formatDateTimePK } from "@/lib/format";
 import {
   createUtilityAccount,
   deleteUtilityAccount,
@@ -104,7 +105,7 @@ function toCurrency(value: number | null | undefined) {
   if (value == null) {
     return "N/A";
   }
-  return formatCurrencyPKR(value);
+  return formatPKR(value);
 }
 
 function getDueDateLabel(dueDate: string | null) {
@@ -146,7 +147,10 @@ function triggerBrowserNotification(title: string, body: string) {
   }
 }
 
+import { useIsMobile } from "../hooks/useIsMobile";
+
 export function UtilityAccounts() {
+  const isMobile = useIsMobile();
   const [isLoading, setIsLoading] = useState(true);
   const [taxonomy, setTaxonomy] = useState<UtilityTaxonomy["taxonomy"]>({});
   const [accounts, setAccounts] = useState<UtilityAccount[]>([]);
@@ -273,7 +277,7 @@ export function UtilityAccounts() {
 
   const aiInsights = useMemo(() => {
     return accounts
-      .filter((a) => a.latest_bill?.anomaly_explanation && a.latest_bill.anomaly_explanation.strip().length > 0)
+      .filter((a) => a.latest_bill?.anomaly_detected && a.latest_bill?.anomaly_explanation && a.latest_bill.anomaly_explanation.trim().length > 0)
       .map((a) => ({
         account: a,
         explanation: a.latest_bill.anomaly_explanation,
@@ -283,6 +287,18 @@ export function UtilityAccounts() {
   const upcomingDueTotal = useMemo(() => {
     return (analytics?.upcoming_due || []).reduce((sum, due) => sum + (due.amount || 0), 0);
   }, [analytics]);
+
+  const adjustedUpcomingDueTotal = useMemo(() => {
+    const upcomingItems = analytics?.upcoming_due || [];
+    return upcomingItems.reduce((sum, due) => {
+      // Find the account for this provider to get split_count
+      const account = accounts.find((acc) => acc.provider_name === due.provider);
+      if (account && account.split_count > 1) {
+        return sum + ((due.amount || 0) / account.split_count);
+      }
+      return sum + (due.amount || 0);
+    }, 0);
+  }, [analytics, accounts]);
 
   const clusteredTotal = useMemo(() => {
     return (analytics?.clustered_due_dates || []).reduce((sum, cluster) => sum + (cluster.total || 0), 0);
@@ -686,7 +702,7 @@ export function UtilityAccounts() {
         <Card className="border-border/50 shadow-sm border-border/60">
           <CardContent className="pt-6">
             <p className="text-xs uppercase text-muted-foreground">Upcoming (7 days)</p>
-            <p className="text-2xl font-bold mt-1">{toCurrency(upcomingDueTotal)}</p>
+            <p className="text-2xl font-bold mt-1">{toCurrency(adjustedUpcomingDueTotal)}</p>
             <p className="text-xs text-muted-foreground mt-1">{analytics?.upcoming_due?.length || 0} bill(s)</p>
           </CardContent>
         </Card>
@@ -857,7 +873,7 @@ export function UtilityAccounts() {
                   {/* Mobile Layout */}
                   <div
                     id={`utility-account-mobile-${account.id}`}
-                    className={`md:hidden flex flex-col py-4 px-4 -mx-4 border-b border-border/40 ${isHighlighted ? "bg-primary/5" : ""}`}
+                    className={`${isMobile ? "flex" : "hidden"} flex-col py-4 px-4 -mx-4 border-b border-border/40 ${isHighlighted ? "bg-primary/5" : ""}`}
                   >
                     <div className="flex items-start justify-between gap-2 mb-3">
                       <div className="flex items-center gap-3 min-w-0">
@@ -895,10 +911,12 @@ export function UtilityAccounts() {
                       <div>
                         <p className="text-xs text-muted-foreground mb-1">Latest Bill</p>
                         <p className="text-sm font-semibold">{toCurrency(latestBill?.payable_amount)}</p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-muted-foreground mb-1">Next Due</p>
-                        <p className="text-sm font-medium mt-1">{getDueDateLabel(latestBill?.due_date || null)}</p>
+                          {latestBill && account.split_count > 1 ? (
+                            <div className="mt-2">
+                              <p className="text-xs text-foreground">Your share: {toCurrency((latestBill.payable_amount || 0) / account.split_count)}</p>
+                              <p className="text-xs text-muted-foreground">Split {account.split_count} ways</p>
+                            </div>
+                          ) : null}
                       </div>
                     </div>
 
@@ -1029,7 +1047,7 @@ export function UtilityAccounts() {
                   {/* Desktop Layout */}
                   <Card
                     id={`utility-account-${account.id}`}
-                    className={`hidden md:block border-border/50 shadow-sm hover:shadow-md transition-shadow mb-4 md:mb-0 ${isHighlighted ? "ring-2 ring-primary/60 bg-primary/5" : ""}`}
+                    className={`${isMobile ? "hidden" : "block"} border-border/50 shadow-sm hover:shadow-md transition-shadow mb-4 md:mb-0 ${isHighlighted ? "ring-2 ring-primary/60 bg-primary/5" : ""}`}
                   >
                   <CardHeader className="flex flex-row items-start justify-between pb-2 gap-2">
                     <div className="flex items-center gap-3 min-w-0">
@@ -1069,10 +1087,12 @@ export function UtilityAccounts() {
                       <div>
                         <p className="text-xs text-muted-foreground mb-1">Latest Bill</p>
                         <p className="text-lg font-semibold">{toCurrency(latestBill?.payable_amount)}</p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-muted-foreground mb-1">Next Due</p>
-                        <p className="text-sm font-medium mt-1">{getDueDateLabel(latestBill?.due_date || null)}</p>
+                          {latestBill && account.split_count > 1 ? (
+                            <div className="mt-2">
+                              <p className="text-xs text-foreground">Your share: {toCurrency((latestBill.payable_amount || 0) / account.split_count)}</p>
+                              <p className="text-xs text-muted-foreground">Split {account.split_count} ways</p>
+                            </div>
+                          ) : null}
                       </div>
                     </div>
 
@@ -1250,6 +1270,12 @@ export function UtilityAccounts() {
               <div className="rounded-lg border p-3 bg-secondary/20">
                 <p className="text-xs text-muted-foreground">Payable</p>
                 <p className="font-medium mt-1">{toCurrency(viewingBill.payable_amount)}</p>
+                {viewingAccount && viewingAccount.split_count > 1 ? (
+                  <div className="mt-2">
+                    <p className="text-xs text-foreground">Your share: {toCurrency((viewingBill.payable_amount || 0) / viewingAccount.split_count)}</p>
+                    <p className="text-xs text-muted-foreground">Split {viewingAccount.split_count} ways</p>
+                  </div>
+                ) : null}
               </div>
               <div className="rounded-lg border p-3 bg-secondary/20">
                 <p className="text-xs text-muted-foreground">After Due</p>
@@ -1299,3 +1325,5 @@ export function UtilityAccounts() {
     </div>
   );
 }
+
+

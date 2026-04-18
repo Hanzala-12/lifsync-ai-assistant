@@ -59,7 +59,7 @@ async def list_items(
     stmt = (
         select(ExtractedItem)
         .where(*filters)
-        .order_by(ExtractedItem.due_date.asc().nulls_last())
+        .order_by(ExtractedItem.confidence.asc().nulls_first(), ExtractedItem.due_date.asc().nulls_last())
         .offset(offset)
         .limit(limit)
     )

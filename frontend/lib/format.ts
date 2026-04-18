@@ -43,13 +43,32 @@ export function formatDateTimePK(value: string | Date | null | undefined): strin
   return `${datePart} ${timePart} PKT`;
 }
 
-export function formatCurrencyPKR(value: number | null | undefined): string {
+export function formatPKR(value: number | null | undefined): string {
   const normalized = Number(value || 0);
   if (!Number.isFinite(normalized)) {
-    return "PKR 0";
+    return "Rs 0";
   }
 
-  return `PKR ${Math.round(normalized).toLocaleString("en-PK")}`;
+  return `Rs ${Math.round(normalized).toLocaleString("en-IN")}`;
+}
+
+export function formatPKRCompact(value: number | null | undefined): string {
+  const normalized = Number(value || 0);
+  if (!Number.isFinite(normalized)) {
+    return "0";
+  }
+  
+  if (Math.abs(normalized) >= 1_000_000_0) {
+    return `${(normalized / 1_000_000_0).toLocaleString("en-IN", { maximumFractionDigits: 1 })}Cr`;
+  }
+  if (Math.abs(normalized) >= 1_00_000) {
+    return `${(normalized / 1_00_000).toLocaleString("en-IN", { maximumFractionDigits: 1 })}L`;
+  }
+  if (Math.abs(normalized) >= 1_000) {
+    return `${(normalized / 1_000).toLocaleString("en-IN", { maximumFractionDigits: 1 })}k`;
+  }
+  
+  return normalized.toLocaleString("en-IN");
 }
 
 export function formatNumberPK(value: number | null | undefined): string {
@@ -57,7 +76,7 @@ export function formatNumberPK(value: number | null | undefined): string {
   if (!Number.isFinite(normalized)) {
     return "0";
   }
-  return normalized.toLocaleString("en-PK");
+  return normalized.toLocaleString("en-IN");
 }
 
 export function formatMonthShortPK(value: string | Date): string {

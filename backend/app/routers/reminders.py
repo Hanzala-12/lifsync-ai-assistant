@@ -56,6 +56,7 @@ async def _fetch_reminder_or_404(
         .where(
             Reminder.id == reminder_id,
             Reminder.user_id == current_user.id,
+            Reminder.deleted_at.is_(None),
             ExtractedItem.deleted_at.is_(None),
         )
     )
@@ -80,7 +81,7 @@ async def list_reminders(
         select(Reminder)
         .join(ExtractedItem, Reminder.extracted_item_id == ExtractedItem.id)
         .options(selectinload(Reminder.extracted_item))
-        .where(Reminder.user_id == current_user.id, ExtractedItem.deleted_at.is_(None))
+        .where(Reminder.user_id == current_user.id, Reminder.deleted_at.is_(None), ExtractedItem.deleted_at.is_(None))
     )
 
     if unread_only:
@@ -89,7 +90,7 @@ async def list_reminders(
             func.coalesce(Reminder.snoozed_until, Reminder.remind_at) <= now,
         )
     offset = (page - 1) * limit
-    total_stmt = select(func.count()).select_from(Reminder).where(Reminder.user_id == current_user.id)
+    total_stmt = select(func.count()).select_from(Reminder).where(Reminder.user_id == current_user.id, Reminder.deleted_at.is_(None))
     if unread_only:
         total_stmt = total_stmt.where(
             Reminder.sent.is_(False),

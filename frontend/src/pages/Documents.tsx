@@ -1,14 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
+﻿import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { FileText, Search, Filter, MoreHorizontal, Download, Trash2, Eye } from "lucide-react";
+import { FileText, Search, Filter, MoreHorizontal, Download, Trash2, Eye, Shield } from "lucide-react";
 import { toast } from "sonner";
 
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Card } from "@/components/ui/card";
+import { MobileCard } from "@/components/ui/mobile-card";
 import { Badge } from "@/components/ui/badge";
 import { formatDatePK, formatNumberPK } from "@/lib/format";
+import { useIsMobile } from "../hooks/useIsMobile";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -29,6 +31,7 @@ import {
 } from "@/lib/services";
 
 export function Documents() {
+  const isMobile = useIsMobile();
   const navigate = useNavigate();
   const [isLoading, setIsLoading] = useState(true);
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
@@ -42,6 +45,7 @@ export function Documents() {
   const [hasVault, setHasVault] = useState<boolean>(false);
   const [vaultPin, setVaultPin] = useState("");
   const [isUnlocking, setIsUnlocking] = useState(false);
+  const [vaultPinAcknowledged, setVaultPinAcknowledged] = useState(false);
 
   useEffect(() => {
     if (view === "vault") {
@@ -202,13 +206,43 @@ export function Documents() {
     return (
       <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 max-w-sm mx-auto mt-20">
         <Card className="p-6 text-center space-y-4 shadow-md border-border/50 border-border/60 shadow-sm">
-          <div className="w-12 h-12 bg-primary/10 rounded-full flex items-center justify-center text-primary mx-auto mb-2">
+          {!hasVault ? <div className="w-12 h-12 bg-primary/10 rounded-full flex items-center justify-center text-primary mx-auto mb-2 text-center">
+            <Shield className="w-6 h-6" />
+          </div> : <div className="w-12 h-12 bg-primary/10 rounded-full flex items-center justify-center text-primary mx-auto mb-2 text-center">
             <Eye className="w-6 h-6" />
-          </div>
+          </div>}
+
           <h2 className="text-xl font-semibold">Document Vault</h2>
           <p className="text-sm text-muted-foreground mb-4">
             {hasVault ? "Enter your 6-digit PIN to unlock your vault." : "Secure your sensitive documents with a 6-digit PIN."}
           </p>
+
+          {!hasVault && (
+            <div className="border-l-4 border-amber-500 bg-amber-50 dark:bg-amber-950/20 p-4 rounded-r-md text-left mb-4">
+              <div className="flex items-start gap-3">
+                <Shield className="w-5 h-5 text-amber-600 mt-0.5 shrink-0" />
+                <div className="space-y-2">
+                  <h4 className="font-medium text-amber-800 dark:text-amber-500">Important â€” read before creating your PIN</h4>
+                  <p className="text-sm text-amber-700/90 dark:text-amber-400/90">
+                    Your vault PIN protects your documents. If you forget this PIN, your vaulted documents cannot be recovered by anyone â€” including us. There is no reset option. Store your PIN somewhere safe before continuing.
+                    <br/><span className="mt-1 block text-xs opacity-80">(PIN-protected storage. Zero-knowledge is currently in development.)</span>
+                  </p>
+                  <label className="flex items-start gap-2 mt-3 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={vaultPinAcknowledged}
+                      onChange={(e) => setVaultPinAcknowledged(e.target.checked)}
+                      className="mt-0.5 rounded border-amber-300 text-amber-600 focus:ring-amber-500 shrink-0"
+                    />
+                    <span className="text-sm font-medium text-amber-800 dark:text-amber-500">
+                      I understand that forgetting my PIN means permanent loss of vaulted documents.
+                    </span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          )}
+
           <form onSubmit={handleUnlockVault} className="space-y-4">
             <Input
               type="password"
@@ -218,7 +252,12 @@ export function Documents() {
               className="text-center tracking-[0.5em] font-mono"
               maxLength={6}
             />
-            <Button type="submit" className="w-full" disabled={isUnlocking || vaultPin.length !== 6}>
+            {hasVault && (
+              <p className="text-xs text-muted-foreground mt-1 text-left">
+                Forgotten your PIN? Vaulted documents cannot be recovered without it.
+              </p>
+            )}
+            <Button type="submit" className="w-full" disabled={isUnlocking || vaultPin.length !== 6 || (!hasVault && !vaultPinAcknowledged)}>
               {isUnlocking ? "Verifying..." : (hasVault ? "Unlock Vault" : "Create Vault PIN")}
             </Button>
             <Button type="button" variant="ghost" className="w-full" onClick={() => setView("all")}>
@@ -268,82 +307,59 @@ export function Documents() {
         </div>
       </div>
 
-      <Card className="border-border/50 shadow-sm overflow-hidden border-border/60">
-        <div className="md:hidden">
+      {isMobile ? (
+        <div className="space-y-4">
           {isLoading ? (
-            <div className="px-4 py-6 text-sm text-muted-foreground">Loading documents...</div>
+            <div className="px-4 py-6 text-sm text-center text-muted-foreground">Loading documents...</div>
           ) : filteredDocuments.length === 0 ? (
-            <div className="px-4 py-10">
-                {documents.length === 0 ? (
-                  <EmptyState
-                    icon={<FileText />}
-                    title="No documents yet"
-                    description="Upload a bill, prescription, or any document and LifeSync will extract the key information automatically."
-                    ctaLabel="Upload your first document"
-                    onCta={() => navigate("/upload")}
-                  />
-                ) : (
-                  <EmptyState
-                    icon={<Search />}
-                    title="No matches for current filters"
-                    description="Try resetting search and status filters to see all documents again."
-                    ctaLabel="Clear filters"
-                    onCta={() => {
-                      setSearchQuery("");
-                      setView("all");
-                    }}
-                  />
-                )}
-              </div>
+            <Card className="p-6 border-border/50 shadow-sm border-border/60">
+              {documents.length === 0 ? (
+                <EmptyState
+                  icon={<FileText />}
+                  title="No documents yet"
+                  description="Upload a bill, prescription, or any document and LifeSync will extract the key information automatically."
+                  primaryCta={{ label: "Upload your first document", onClick: () => navigate("/upload") }}
+                />
+              ) : (
+                <EmptyState
+                  icon={<Search />}
+                  title="No matches for current filters"
+                  description="Try resetting search and status filters to see all documents again."
+                  primaryCta={{ label: "Clear filters", onClick: () => { setSearchQuery(""); setView("all"); } }}
+                />
+              )}
+            </Card>
           ) : (
-            <div className="divide-y divide-border/50">
-              {filteredDocuments.map((doc) => (
-                <div key={doc.id} className="p-4 space-y-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="font-medium truncate">{doc.title}</p>
-                      <p className="text-xs text-muted-foreground mt-1">{formatDatePK(doc.created_at)}</p>
-                    </div>
-                    {doc.ai_processed ? (
-                      <span className="inline-flex items-center gap-1.5 text-emerald-500 text-xs font-medium shrink-0">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                        Processed
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5 text-amber-500 text-xs font-medium shrink-0">
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                        Pending
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <Badge variant="outline" className="font-normal bg-background uppercase">{doc.source}</Badge>
-                    <span>{formatNumberPK(doc.raw_text?.length || 0)} chars</span>
-                  </div>
-
-                  <div className="flex flex-wrap gap-2">
-                    <Button size="sm" variant="outline" onClick={() => navigate(`/documents/${doc.id}`)}>
-                      <Eye className="w-4 h-4 mr-2" /> Open
-                    </Button>
-                    <Button size="sm" variant="outline" onClick={() => downloadText(doc)}>
-                      <Download className="w-4 h-4 mr-2" /> Download
-                    </Button>
-                    <Button size="sm" variant="outline" onClick={() => handleToggleVault(doc)}>
-                      <Eye className="w-4 h-4 mr-2" /> 
-                      {(doc as any).is_vaulted ? "Remove from Vault" : "Move to Vault"}
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => removeDocument(doc.id)} disabled={isDeleting === doc.id}>
-                      <Trash2 className="w-4 h-4 mr-2" /> Delete
-                    </Button>
-                  </div>
+            filteredDocuments.map((doc) => (
+              <MobileCard key={doc.id} onClick={() => navigate(`/documents/${doc.id}`)}>
+                <div className="flex items-start justify-between gap-3 mb-1">
+                  <p className="font-bold truncate">{doc.title}</p>
+                  {doc.ai_processed ? (
+                    <span className="inline-flex items-center gap-1.5 text-emerald-500 text-xs font-medium shrink-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                      Processed
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 text-amber-500 text-xs font-medium shrink-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                      Pending
+                    </span>
+                  )}
                 </div>
-              ))}
-            </div>
+                <div className="flex items-center justify-between text-xs text-muted-foreground mb-2">
+                  <span>{doc.document_type || "Document"}</span>
+                  <span>{formatDatePK(doc.created_at)}</span>
+                </div>
+                {doc.source && (
+                  <Badge variant="outline" className="font-normal bg-background uppercase text-[10px] h-4 px-1">{doc.source}</Badge>
+                )}
+              </MobileCard>
+            ))
           )}
         </div>
-
-        <div className="hidden md:block overflow-x-auto">
+      ) : (
+        <Card className="border-border/50 shadow-sm overflow-hidden border-border/60">
+          <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
             <thead className="text-xs text-muted-foreground uppercase bg-secondary/50 border-b">
               <tr>
@@ -370,19 +386,14 @@ export function Documents() {
                           icon={<FileText />}
                           title="No documents yet"
                           description="Upload a bill, prescription, or any document and LifeSync will extract the key information automatically."
-                          ctaLabel="Upload your first document"
-                          onCta={() => navigate("/upload")}
+                          primaryCta={{ label: "Upload your first document", onClick: () => navigate("/upload") }}
                         />
                       ) : (
                         <EmptyState
                           icon={<Search />}
                           title="No matches for current filters"
                           description="Try resetting search and status filters to see all documents again."
-                          ctaLabel="Clear filters"
-                          onCta={() => {
-                            setSearchQuery("");
-                            setView("all");
-                          }}
+                          primaryCta={{ label: "Clear filters", onClick: () => { setSearchQuery(""); setView("all"); } }}
                         />
                       )}
                     </td>
@@ -451,6 +462,7 @@ export function Documents() {
           </table>
         </div>
       </Card>
+      )}
 
       <div className="flex items-center justify-between">
         <Button variant="outline" onClick={() => setPage((prev) => Math.max(1, prev - 1))} disabled={page === 1 || isLoading}>
@@ -464,3 +476,7 @@ export function Documents() {
     </div>
   );
 }
+
+
+
+

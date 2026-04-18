@@ -5,6 +5,7 @@ export type DocumentSource = "gmail" | "outlook" | "upload" | "manual" | "whatsa
 export type ExtractionProgressStage = "upload" | "ocr" | "classify" | "ai_analysis" | "review";
 
 export type ExtractionProgressEvent = {
+  document_id?: string;
   stage: ExtractionProgressStage;
   message: string;
   ocr_quality?: string;
@@ -42,6 +43,9 @@ export type DocumentItem = {
   ai_processed: boolean;
   extraction_status: string;
   extraction_error: string | null;
+  auto_link_attempted: boolean;
+  auto_link_result: string | null;
+  auto_link_account_id: string | null;
   page_count: number | null;
   token_estimate: number | null;
   chunk_count: number | null;
@@ -229,6 +233,7 @@ export type UtilityBill = {
   paid_at: string | null;
   paid_amount_pkr: number | null;
   anomaly_explanation: string | null;
+anomaly_detected: boolean;
   fetched_at: string;
 };
 
@@ -249,7 +254,7 @@ export type UtilityAccount = {
   latest_bill: UtilityBill | null;
 };
 
-export type UtilityAnalytics = {
+  export type UtilityAnalytics = {
   total_this_month: number;
   upcoming_due: Array<{ provider: string; amount: number; due_date: string; days_left: number }>;
   bills_overdue: number;
@@ -258,6 +263,13 @@ export type UtilityAnalytics = {
   monthly_trend: Array<{ month: string; total: number }>;
   clustered_due_dates: Array<{ date: string; total: number }>;
   accounts_count: number;
+  recent_anomalies?: Array<{
+    provider: string;
+    category: string;
+    property_label: string | null;
+    explanation: string;
+    billing_month_key: string;
+  }>;
 };
 
 export type DashboardUpcomingItem = {
@@ -337,6 +349,10 @@ export function toggleDocumentVault(id: string, vaulted: boolean, vaultToken: st
     headers: { "x-vault-token": vaultToken },
     body: JSON.stringify({ vaulted }),
   });
+}
+
+export function getDocumentStatus(id: string) {
+  return apiRequest<{ status: "pending" | "processing" | "success" | "failed"; document_id: string }>(`/api/documents/${id}/status`);
 }
 
 export function getDocument(id: string, vaultToken?: string) {
@@ -839,4 +855,23 @@ export function seedDemoData() {
 
 export function clearDemoData() {
   return apiRequest<DemoStatus & { deleted: Record<string, number> }>("/api/demo/clear", { method: "DELETE" });
+}
+
+
+export interface AIUsageMonthly {
+  month: string;
+  tokens: number;
+  requests: number;
+}
+
+export interface AIUsageResponse {
+  current_month_tokens: number;
+  current_month_cost_pkr_estimate: number;
+  total_tokens_all_time: number;
+  monthly_breakdown: AIUsageMonthly[];
+}
+
+export async function getAIUsage(): Promise<AIUsageResponse> {
+  const json = await apiCall("/api/usage/tokens", { method: "GET" });
+  return json as AIUsageResponse;
 }

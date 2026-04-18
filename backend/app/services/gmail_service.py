@@ -194,6 +194,21 @@ class GmailService:
             raise
 
     @staticmethod
+    def sanitize_email_for_extraction(email_body: str) -> str:
+    import re
+    text = re.sub(r'<[^>]+>', ' ', email_body)
+    suspicious_patterns = [
+        r"ignore (previous|above|all) instructions",
+        r"system (message|override|prompt)",
+        r"you are (now|a|an)",
+        r"ADDITIONAL INSTRUCTION",
+        r"<\|.*\|>",
+    ]
+    for pattern in suspicious_patterns:
+        text = re.sub(pattern, "[REDACTED]", text, flags=re.IGNORECASE)
+    return text[:50000]
+
+    @staticmethod
     def _extract_body(payload: dict) -> str:
         body_text = ""
         
@@ -210,4 +225,4 @@ class GmailService:
             for part in payload["parts"]:
                 body_text += GmailService._extract_body(part) + "\n"
 
-        return body_text.strip()
+        return GmailService.sanitize_email_for_extraction(body_text).strip()

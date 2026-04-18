@@ -5,7 +5,11 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from urllib.parse import urlparse
+import uuid
+import uuid
 from uuid import UUID
+import builtins
+builtins.UUID = UUID
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
@@ -13,6 +17,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.rate_limit import limiter
 from app.database import get_db
 from app.models.extracted_item import ExtractedItem
 from app.models.reminder import Reminder
@@ -496,6 +501,7 @@ async def restore_account(
 
 
 @router.post("/accounts/{account_id}/fetch", response_model=ManualFetchResponse)
+@limiter.limit("10/minute")
 async def fetch_now(
     account_id: UUID,
     request: Request,

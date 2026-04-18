@@ -28,6 +28,8 @@ import {
   syncOutlook,
   unsubscribePush,
   updateNotificationPreferences,
+  getAIUsage,
+  AIUsageResponse,
 } from "@/lib/services";
 import { registerServiceWorker, requestNotificationPermission, subscribeToNotifications } from "@/services/pushNotifications";
 
@@ -49,6 +51,8 @@ export function Settings() {
   const searchKey = searchParams.toString();
 
   const [isLoading, setIsLoading] = useState(true);
+  const [aiUsage, setAiUsage] = useState<AIUsageResponse | null>(null);
+  const [aiUsageLoading, setAiUsageLoading] = useState(true);
   const [gmailStatus, setGmailStatus] = useState<IntegrationStatus>(disconnectedStatus);
   const [outlookStatus, setOutlookStatus] = useState<IntegrationStatus>(disconnectedStatus);
 
@@ -96,7 +100,20 @@ export function Settings() {
     loadPushStatus();
     void loadNotificationPreferences();
     void loadKnownSenderRules();
+    void loadAIUsage();
   }, [searchKey, setSearchParams]);
+
+  async function loadAIUsage() {
+    try {
+      setAiUsageLoading(true);
+      const data = await getAIUsage();
+      setAiUsage(data);
+    } catch {
+      setAiUsage(null);
+    } finally {
+      setAiUsageLoading(false);
+    }
+  }
 
   async function loadStatuses() {
     try {
@@ -559,28 +576,14 @@ export function Settings() {
                 />
               </label>
 
-              <label className="flex items-center justify-between rounded-lg border p-3 bg-secondary/20">
+              {/* WHATSAPP_HIDDEN: Unhide when WhatsApp service is confirmed working. */}
+              {/* See: notification_service.py send_whatsapp() — verify Twilio config. */}
+              <div className="flex items-center justify-between rounded-lg border p-3 bg-secondary/20 opacity-75">
                 <div>
-                  <p className="font-medium">WhatsApp</p>
-                  <p className="text-sm text-muted-foreground">Use WhatsApp when configured for high-visibility reminders.</p>
+                  <p className="font-medium text-muted-foreground">WhatsApp notifications — coming soon</p>
+                  <p className="text-sm text-muted-foreground">Coming soon for confirmed reminders.</p>
                 </div>
-                <input
-                  type="checkbox"
-                  className="h-4 w-4"
-                  checked={whatsappEnabled}
-                  onChange={(event) => setWhatsappEnabled(event.target.checked)}
-                  disabled={preferencesLoading}
-                />
-              </label>
-
-              <div className="space-y-2">
-                <label className="text-sm font-medium">WhatsApp number</label>
-                <Input
-                  placeholder="+923001234567"
-                  value={whatsappNumber}
-                  onChange={(event: React.ChangeEvent<HTMLInputElement>) => setWhatsappNumber(event.target.value)}
-                  disabled={preferencesLoading}
-                />
+                <Badge variant="outline" className="text-xs">In development</Badge>
               </div>
 
               <div className="flex justify-end">

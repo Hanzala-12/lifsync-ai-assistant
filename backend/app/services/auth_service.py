@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, cast
 
 import bcrypt
-from fastapi import Depends, HTTPException, status
+from fastapi import Cookie, Request
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
 from sqlalchemy import select
@@ -16,6 +16,9 @@ from app.models.token_blocklist import TokenBlocklist
 from app.models.user import User
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
+
+def get_token_from_cookie(lifesync_token: str | None = Cookie(None)) -> str | None:
+    return lifesync_token
 
 SECRET_KEY = os.getenv("SECRET_KEY", "your-jwt-secret-key-here")
 ALGORITHM = os.getenv("ALGORITHM", "HS256")
@@ -51,9 +54,15 @@ class AuthService:
 
     @staticmethod
     async def get_current_user(
-        token: str = Depends(oauth2_scheme),
+        token: str | None = Depends(get_token_from_cookie),
         db: AsyncSession = Depends(get_db),
     ) -> User:
+        if not token:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="No token provided",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
         email: str
         jti: uuid.UUID
         credentials_exception = HTTPException(

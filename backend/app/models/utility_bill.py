@@ -37,6 +37,12 @@ class UtilityBill(Base):
     anomaly_explanation: Mapped[str | None] = mapped_column(Text, nullable=True)
     raw_data: Mapped[dict | None] = mapped_column(JSONB(astext_type=Text()), nullable=True)
     notification_sent: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    source: Mapped[str] = mapped_column(String(50), nullable=False, default="scraper", server_default="scraper")
+    document_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("documents.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     extracted_item_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("extracted_items.id", ondelete="SET NULL"),

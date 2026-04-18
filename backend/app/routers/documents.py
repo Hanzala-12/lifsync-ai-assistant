@@ -33,6 +33,7 @@ from app.services.auth_service import AuthService
 from app.services.nlp_service import NLPService
 from app.services.ocr_service import OCRService
 from app.services.sender_classification_service import classify_email_by_sender
+from app.services.document_service import DocumentService
 from app.services.user_ai_context_service import update_user_context_from_items
 from app.services.whatsapp_service import WhatsAppService
 
@@ -241,6 +242,7 @@ async def process_document_logic(
         await progress_callback(
             "progress",
             {
+                "document_id": str(new_doc.id),
                 "stage": "classify",
                 "message": "Classifying document type...",
             },
@@ -268,6 +270,7 @@ async def process_document_logic(
             endpoint=f"documents.{source.value}",
             document_id=new_doc.id,
             document_type=document_type,
+            source=source,
             db=db,
         )
         items = cast("list[dict]", extraction_result.get("items", []))
@@ -399,8 +402,19 @@ async def process_document_logic(
     new_doc.ai_processed = True
     new_doc.extraction_status = "success"
     new_doc.extraction_error = None
+
     await db.commit()
     await db.refresh(new_doc)
+
+    items_res = await db.execute(select(ExtractedItem).where(ExtractedItem.document_id == new_doc.id, ExtractedItem.deleted_at.is_(None)))
+    fetched_items = items_res.scalars().all()
+
+    await DocumentService.attempt_utility_auto_link(
+        db=db,
+        document=new_doc,
+        extracted_items=list(fetched_items),
+        user_id=user.id
+    )
 
     if progress_callback is not None:
         await progress_callback(
@@ -1000,6 +1014,19 @@ async def list_documents(
         logger.error(f"Error fetching documents: {e}")
         raise HTTPException(status_code=500, detail="Internal Server Error")
 
+@router.get("/{document_id}/status")
+async def get_document_status(document_id: UUID, db: AsyncSession = Depends(get_db), user: User = Depends(AuthService.get_current_user)):
+    result = await db.execute(
+        select(Document)
+        .where(Document.id == document_id, Document.user_id == user.id, Document.deleted_at.is_(None))
+    )
+    doc = result.scalar_one_or_none()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+    
+    # Just return whatever progress state can be sent back
+    return {"status": doc.extraction_status, "document_id": str(doc.id)}
+
 @router.get("/{document_id}")
 async def get_document(document_id: UUID, db: AsyncSession = Depends(get_db), user: User = Depends(AuthService.get_current_user)):
     result = await db.execute(
@@ -1017,7 +1044,7 @@ async def get_document(document_id: UUID, db: AsyncSession = Depends(get_db), us
             ExtractedItem.user_id == user.id,
             ExtractedItem.deleted_at.is_(None),
         )
-        .order_by(ExtractedItem.created_at.asc())
+        .order_by(ExtractedItem.confidence.asc().nulls_first(), ExtractedItem.created_at.asc())
     )
     active_items = items_result.scalars().all()
 

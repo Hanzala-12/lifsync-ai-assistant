@@ -26,7 +26,8 @@ const navItems = [
   { name: "Utility", href: "/utility", icon: Zap },
   { name: "Fuel", href: "/fuel", icon: Fuel },
   { name: "Medications", href: "/medications", icon: Pill },
-  { name: "Groceries", href: "/groceries", icon: ShoppingCart },
+  // GROCERIES_HIDDEN: Re-add when live price feed is integrated.
+  // Component: Groceries.tsx — static data stub, not production ready.
   { name: "Replies", href: "/replies", icon: MessageSquare },
   { name: "Search", href: "/search", icon: Search },
   { name: "Settings", href: "/settings", icon: Settings },

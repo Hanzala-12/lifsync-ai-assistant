@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
+import { useIsMobile } from "../hooks/useIsMobile";
 import { AlertTriangle, Clock3, MoreHorizontal, Search, Trash2, Package } from "lucide-react";
 import { toast } from "sonner";
 
@@ -8,9 +9,10 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { MobileCard } from "@/components/ui/mobile-card";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { ApiError } from "@/lib/api";
-import { formatCurrencyPKR, formatDatePK } from "@/lib/format";
+import { formatPKR, formatDatePK } from "@/lib/format";
 import {
   bulkConfirmItems,
   bulkRejectItems,
@@ -24,6 +26,7 @@ import {
 } from "@/lib/services";
 
 export function Items() {
+  const isMobile = useIsMobile();
   const [isLoading, setIsLoading] = useState(true);
   const [items, setItems] = useState<Item[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
@@ -300,7 +303,7 @@ export function Items() {
           </label>
         </div>
         <div className="text-sm font-medium text-muted-foreground px-2">
-          Total Amount: <span className="text-foreground">{formatCurrencyPKR(totalAmount)}</span>
+          Total Amount: <span className="text-foreground">{formatPKR(totalAmount)}</span>
         </div>
       </div>
 
@@ -382,7 +385,7 @@ export function Items() {
                   Due: {item.due_date ? formatDatePK(item.due_date) : "No due date"}
                 </div>
                 <div className="text-sm font-medium">
-                  {item.amount != null ? formatCurrencyPKR(Number(item.amount)) : "No amount"}
+                  {item.amount != null ? formatPKR(Number(item.amount)) : "No amount"}
                 </div>
                 {item.source_text ? (
                   <div className="text-xs text-muted-foreground line-clamp-2">Source: {item.source_text}</div>
@@ -451,3 +454,4 @@ export function Items() {
     </div>
   );
 }
+
