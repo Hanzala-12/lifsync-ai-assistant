@@ -117,10 +117,28 @@ jobs:
           npx cap add android
           npx --yes @capacitor/assets@3 generate --android --iconBackgroundColor '#0d9488' --splashBackgroundColor '#0d9488'
           cd android && ./gradlew assembleDebug
+      # The same key on every build lets a new APK install over the old one.
+      - name: Sign with the LifeSync key
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          if [ -n "$SIGNING_KEY" ]; then
+            echo "$SIGNING_KEY" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/lifesync.p12"
+            "$tools/apksigner" sign --ks "$RUNNER_TEMP/lifesync.p12" --ks-key-alias lifesync --ks-pass env:SIGNING_PASSWORD "$apk"
+            rm "$RUNNER_TEMP/lifesync.p12"
+          else
+            echo "::warning::No SIGNING_KEY secret, so this APK cannot update an installed one."
+          fi
+          "$tools/apksigner" verify --print-certs "$apk" | grep -i 'SHA-256' > signing.txt
       - uses: actions/upload-artifact@v4
         with:
           name: lifesync-debug-apk
-          path: frontend/android/app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            frontend/android/app/build/outputs/apk/debug/app-debug.apk
+            frontend/signing.txt
 
   # Puts the phone version's APK at a fixed link anyone can download without signing in.
   release:
@@ -138,8 +156,8 @@ jobs:
           name: lifesync-debug-apk
       - name: Publish the APK
         run: |
-          mv app-debug.apk lifesync.apk
+          mv android/app/build/outputs/apk/debug/app-debug.apk lifesync.apk
           gh release view phone-latest >/dev/null 2>&1 || gh release create phone-latest \
             --target "$GITHUB_SHA" --title "LifeSync for Android" \
             --notes "Download lifesync.apk, open it and allow the install. Then add your Gemini key in Settings."
-          gh release upload phone-latest lifesync.apk --clobber
+          gh release upload phone-latest lifesync.apk signing.txt --clobber
