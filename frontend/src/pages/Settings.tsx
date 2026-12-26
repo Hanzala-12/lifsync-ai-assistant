@@ -378,11 +378,11 @@ export function Settings() {
       </div>
 
       <Tabs defaultValue="profile" className="space-y-6">
-        <TabsList className="bg-secondary/50 p-1 rounded-xl">
-          <TabsTrigger value="profile" className="rounded-lg px-6">Profile</TabsTrigger>
-          <TabsTrigger value="integrations" className="rounded-lg px-6">Integrations</TabsTrigger>
-          <TabsTrigger value="notifications" className="rounded-lg px-6">Notifications</TabsTrigger>
-          <TabsTrigger value="security" className="rounded-lg px-6">Security</TabsTrigger>
+        <TabsList className="bg-secondary/50 p-1 rounded-xl w-full sm:w-fit">
+          <TabsTrigger value="profile" className="rounded-lg px-1.5 text-xs sm:px-6 sm:text-sm">Profile</TabsTrigger>
+          <TabsTrigger value="integrations" className="rounded-lg px-1.5 text-xs sm:px-6 sm:text-sm">Integrations</TabsTrigger>
+          <TabsTrigger value="notifications" className="rounded-lg px-1.5 text-xs sm:px-6 sm:text-sm">Notifications</TabsTrigger>
+          <TabsTrigger value="security" className="rounded-lg px-1.5 text-xs sm:px-6 sm:text-sm">Security</TabsTrigger>
         </TabsList>
 
         <TabsContent value="profile" className="space-y-6">

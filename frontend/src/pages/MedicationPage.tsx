@@ -228,7 +228,7 @@ export function MedicationPage() {
         pharmacy_name: medForm.pharmacy_name || null,
         notes: medForm.notes || null,
       });
-      toast.success("Step 2 saved. Medication details updated.");
+      toast.success("Medication details saved.");
       setAddModalOpen(false);
       resetAddFlow();
       await reloadAll();
@@ -389,23 +389,23 @@ export function MedicationPage() {
             <DialogTitle>Add medication</DialogTitle>
             <DialogDescription>
               {addStep === 1
-                ? "Step 1: enter 2 fields to create immediately."
-                : "Step 2: expand and save optional details."}
+                ? "Just a name and dosage to start."
+                : "Optional details."}
             </DialogDescription>
           </DialogHeader>
           {addStep === 1 ? (
             <form className="space-y-3" onSubmit={handleCreateMedicationStepOne}>
               <div className="space-y-2">
-                <label className="text-sm font-medium">Medication name (Step 1)</label>
+                <label className="text-sm font-medium">Medication name</label>
                 <Input value={medForm.name} onChange={(event) => setMedForm((prev) => ({ ...prev, name: event.target.value }))} required />
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium">Dosage (Step 1)</label>
+                <label className="text-sm font-medium">Dosage</label>
                 <Input value={medForm.dosage} onChange={(event) => setMedForm((prev) => ({ ...prev, dosage: event.target.value }))} required />
               </div>
               <DialogFooter>
                 <Button type="submit" disabled={createMedicationMutation.isLoading}>
-                  Create medication (Step 1)
+                  Create medication
                 </Button>
               </DialogFooter>
             </form>
@@ -445,7 +445,7 @@ export function MedicationPage() {
                 <Button type="button" variant="ghost" onClick={() => { setAddModalOpen(false); resetAddFlow(); }}>
                   Finish with defaults
                 </Button>
-                <Button type="submit" disabled={updateMedicationMutation.isLoading}>Save details (Step 2)</Button>
+                <Button type="submit" disabled={updateMedicationMutation.isLoading}>Save details</Button>
               </DialogFooter>
             </form>
           )}

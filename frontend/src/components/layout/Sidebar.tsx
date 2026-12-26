@@ -55,7 +55,7 @@ export function Sidebar() {
         <div className="w-8 h-8 rounded-xl bg-primary flex items-center justify-center">
           <Zap className="w-5 h-5 text-primary-foreground" />
         </div>
-        <span className="font-semibold text-lg tracking-tight">LifSync AI</span>
+        <span className="font-semibold text-lg tracking-tight">LifeSync AI</span>
       </div>
       
       <div className="flex-1 px-4 py-2 space-y-1 overflow-y-auto">

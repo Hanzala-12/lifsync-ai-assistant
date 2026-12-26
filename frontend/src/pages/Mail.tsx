@@ -122,7 +122,7 @@ export function Mail() {
           </div>
           <h2 className="text-3xl font-semibold tracking-tight mb-3">Connect your Inbox</h2>
           <p className="text-muted-foreground max-w-md mb-8 text-lg">
-            Give LifSync secure access to read your emails so it can automatically extract receipts, bills, and action items effortlessly.
+            Give LifeSync secure access to read your emails so it can automatically extract receipts, bills, and action items effortlessly.
           </p>
           <div className="flex gap-4">
             <Button size="lg" onClick={handleConnectGmail} className="gap-2 text-base h-12 px-8">

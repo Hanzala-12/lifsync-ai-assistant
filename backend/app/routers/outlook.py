@@ -39,7 +39,7 @@ def get_auth_url(request: Request, user: User = Depends(AuthService.get_current_
         return {"url": url}
     except Exception as e:
         logger.error(f"Error getting Outlook auth URL: {e}")
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail="Outlook connection is not set up on this server yet.")
 
 
 @router.get("/callback")

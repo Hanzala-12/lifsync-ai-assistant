@@ -520,7 +520,7 @@ export function FuelPage() {
         expected_distance_km: vehicleForm.expected_distance_km ? Number(vehicleForm.expected_distance_km) : null,
         expected_mileage_kmpl: vehicleForm.expected_mileage_kmpl ? Number(vehicleForm.expected_mileage_kmpl) : null,
       });
-      toast.success("Step 2 saved. Vehicle details updated.");
+      toast.success("Vehicle details saved.");
       setVehicleModalOpen(false);
       resetVehicleFlow();
       await reloadAll();
@@ -654,9 +654,11 @@ export function FuelPage() {
                   {adminFetchLoading ? "Fetching..." : "Fetch Latest"}
                 </Button>
               ) : null}
-              <Badge variant="secondary" className="bg-emerald-500/10 text-emerald-700 border-none">
-                Live
-              </Badge>
+              {fuelPricesCurrent ? (
+                <Badge variant="secondary" className="bg-emerald-500/10 text-emerald-700 border-none">
+                  Live
+                </Badge>
+              ) : null}
             </div>
           </div>
         </CardHeader>
@@ -1140,14 +1142,14 @@ export function FuelPage() {
             <DialogTitle>Add vehicle</DialogTitle>
             <DialogDescription>
               {vehicleStep === 1
-                ? "Step 1: enter 2 fields to create immediately."
-                : "Step 2: expand and save optional details."}
+                ? "Just a name and fuel type to start."
+                : "Optional details."}
             </DialogDescription>
           </DialogHeader>
           {vehicleStep === 1 ? (
             <form className="space-y-3" onSubmit={handleCreateVehicleStepOne}>
               <div className="space-y-2">
-                <label className="text-sm font-medium">Vehicle name (Step 1)</label>
+                <label className="text-sm font-medium">Vehicle name</label>
                 <Input
                   value={vehicleForm.name}
                   onChange={(event) =>
@@ -1161,7 +1163,7 @@ export function FuelPage() {
                 />
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium">Fuel type (Step 1)</label>
+                <label className="text-sm font-medium">Fuel type</label>
                 <select
                   className={selectClassName}
                   value={vehicleForm.fuel_type}
@@ -1178,7 +1180,7 @@ export function FuelPage() {
               <DialogFooter>
                 <Button type="submit" disabled={createVehicleMutation.isLoading}>
                   <CarFront className="w-4 h-4 mr-2" />
-                  Create vehicle (Step 1)
+                  Create vehicle
                 </Button>
               </DialogFooter>
             </form>
@@ -1207,7 +1209,7 @@ export function FuelPage() {
                   Finish with defaults
                 </Button>
                 <Button type="submit" disabled={updateVehicleMutation.isLoading}>
-                  Save details (Step 2)
+                  Save details
                 </Button>
               </DialogFooter>
             </form>

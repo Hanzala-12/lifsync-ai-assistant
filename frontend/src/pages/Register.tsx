@@ -7,9 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { apiRequest, ApiError } from "@/lib/api";
+import { useAuth } from "@/hooks/useAuth";
 
 export function Register() {
   const navigate = useNavigate();
+  const { login } = useAuth();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -34,8 +36,9 @@ export function Register() {
           full_name: fullName.trim() || null,
         },
       });
-      toast.success("Account created. Please sign in.");
-      navigate("/login", { replace: true });
+      await login(normalizedEmail, password);
+      toast.success("Welcome to LifeSync.");
+      navigate("/dashboard", { replace: true });
     } catch (error) {
       const message =
         error instanceof ApiError

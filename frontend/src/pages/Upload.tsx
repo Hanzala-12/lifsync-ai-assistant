@@ -568,10 +568,10 @@ export function Upload() {
               <UploadCloud className={`w-8 h-8 ${isDragActive ? "text-primary" : "text-muted-foreground"}`} />
             </div>
             <h3 className="text-lg font-semibold mb-1">
-              {isDragActive ? "Drop files here" : "Drag & drop files here"}
+              {isDragActive ? "Drop files here" : "Choose a file"}
             </h3>
             <p className="text-sm text-muted-foreground mb-4">
-              or click to browse from your computer
+              Tap to pick a photo or PDF, or drag it here
             </p>
             <div className="text-xs text-muted-foreground flex items-center justify-center gap-4">
               <span>PDF, PNG, JPG, TIFF supported</span>

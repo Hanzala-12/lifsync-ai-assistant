@@ -78,7 +78,7 @@ async def fuel_prices_current(
         return payload
     raise HTTPException(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-        detail="Fuel prices are unavailable right now. Please ask an admin to run a fetch.",
+        detail="Fuel prices are not available yet. Please check back later.",
     )
 
 

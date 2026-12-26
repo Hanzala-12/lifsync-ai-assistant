@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
-import { FileText, LayoutDashboard, Package, Plus, UploadCloud, Zap } from "lucide-react";
+import { FileText, LayoutDashboard, Package, UploadCloud, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
@@ -184,7 +184,7 @@ export function AppLayout() {
           </div>
         ) : null}
         <main className={cn(
-          "flex-1 overflow-y-auto w-full pb-24 md:pb-0",
+          "flex-1 overflow-y-auto w-full pb-40 md:pb-0",
           !isMailRoute && "p-6 md:p-8"
         )}>
           <div className={cn("w-full mx-auto", !isMailRoute && "max-w-6xl")}>
@@ -194,16 +194,6 @@ export function AppLayout() {
             <Outlet />
           </div>
         </main>
-
-        <Button
-          asChild
-          size="icon"
-          className="fixed bottom-24 left-4 z-40 h-12 w-12 rounded-full shadow-xl md:hidden"
-        >
-          <Link to="/upload" aria-label="Quick add">
-            <Plus className="w-5 h-5" />
-          </Link>
-        </Button>
 
         <nav className="fixed bottom-0 left-0 right-0 z-30 border-t bg-background/95 backdrop-blur md:hidden">
           <div className="grid grid-cols-5">

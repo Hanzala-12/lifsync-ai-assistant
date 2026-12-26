@@ -102,7 +102,7 @@ export function AIAssistant() {
                     <Sparkles className="w-4 h-4 text-primary" />
                   </div>
                   <div>
-                    <h3 className="font-medium text-sm">LifSync AI</h3>
+                    <h3 className="font-medium text-sm">LifeSync AI</h3>
                     <p className="text-xs text-muted-foreground">Always here to help</p>
                   </div>
                 </div>
