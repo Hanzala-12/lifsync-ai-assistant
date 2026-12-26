@@ -56,6 +56,20 @@ class DocumentService:
 
         document.auto_link_attempted = True
 
+        if account_found and matched_account:
+            # One bill per account per month: a second upload must not fail on the unique key.
+            existing = await db.execute(
+                select(UtilityBill.id).where(
+                    UtilityBill.utility_account_id == matched_account.id,
+                    UtilityBill.billing_month_key == doc_to_billing_month(document.created_at).strftime("%Y-%m"),
+                )
+            )
+            if existing.first() is not None:
+                document.auto_link_result = "bill_already_recorded"
+                document.auto_link_account_id = matched_account.id
+                await db.commit()
+                return
+
         if account_found and matched_account and matched_item:
             # Create a UtilityBill linked to the account
             now = datetime.now(timezone.utc)
@@ -74,7 +88,7 @@ class DocumentService:
                 payable_amount=matched_item.amount,
                 after_due_amount=None,
                 units_consumed=None,
-                bill_status="unpaid",
+                bill_status="new",
                 fetched_at=now,
                 raw_data=None,
                 source="document_extraction"
