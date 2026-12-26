@@ -28,7 +28,6 @@ import {
 } from "@/api/fuel";
 import { MonthlySpendChart } from "@/src/components/charts/MonthlySpendChart";
 import { EfficiencyTrendChart } from "@/src/components/charts/EfficiencyTrendChart";
-import { useAuth } from "@/hooks/useAuth";
 import { useAddFuelLog, useCreateVehicle, useEfficiencyHistory, useFuelChart, useFuelLogs, useFuelSummary, useUpdateVehicle, useVehicles } from "@/hooks/useFuel";
 import { ApiError } from "@/lib/api";
 import { formatPKR, formatDatePK, formatDateTimePK } from "@/lib/format";
@@ -156,7 +155,6 @@ import { useIsMobile } from "../hooks/useIsMobile";
 
 export function FuelPage() {
   const isMobile = useIsMobile();
-  const { user } = useAuth();
   const [selectedVehicleId, setSelectedVehicleId] = useState<string>("all");
   const [hasAutoSelectedVehicle, setHasAutoSelectedVehicle] = useState(false);
   const [logsPage, setLogsPage] = useState(1);
@@ -203,8 +201,8 @@ export function FuelPage() {
     notes: "",
   });
 
-  const adminEmail = String(import.meta.env.VITE_ADMIN_EMAIL || "admin@lifesync.app").trim().toLowerCase();
-  const isAdmin = (user?.email || "").trim().toLowerCase() === adminEmail;
+  // The phone has one owner, who can always refresh prices.
+  const isAdmin = true;
 
   const vehiclesQuery = useVehicles(1, 100);
   const vehicles = vehiclesQuery.data;
@@ -791,7 +789,7 @@ export function FuelPage() {
         <Card className="border-border/50 border-dashed shadow-sm border-border/60">
           <CardHeader>
             <CardTitle className="inline-flex items-center gap-2">
-              <ShieldCheck className="w-5 h-5" /> Admin Fetch Controls
+              <ShieldCheck className="w-5 h-5" /> Price updates
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">

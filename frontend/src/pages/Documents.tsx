@@ -1,4 +1,4 @@
-﻿import { saveFile } from "@/lib/saveFile";
+import { saveFile } from "@/lib/saveFile";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { FileText, Search, Filter, MoreHorizontal, Download, Trash2, Eye, Shield } from "lucide-react";
@@ -219,8 +219,7 @@ export function Documents() {
                 <div className="space-y-2">
                   <h4 className="font-medium text-amber-800 dark:text-amber-500">Important — read before creating your PIN</h4>
                   <p className="text-sm text-amber-700/90 dark:text-amber-400/90">
-                    Your vault PIN protects your documents. Vaulted text is encrypted on the server and hidden until you unlock it; titles are not encrypted. There is no PIN reset yet, so store your PIN somewhere safe.
-                    <br/><span className="mt-1 block text-xs opacity-80">(Not zero-knowledge: whoever runs the server can decrypt vaulted text.)</span>
+                    Your vault PIN protects your documents. Vaulted text is encrypted on this phone and hidden until you unlock it; titles are not encrypted. There is no PIN reset yet, so store your PIN somewhere safe.
                   </p>
                   <label className="flex items-start gap-2 mt-3 cursor-pointer">
                     <input

@@ -1,4 +1,4 @@
-import { Bell, Search, Menu, LayoutDashboard, Mail as MailIcon, FileText, UploadCloud, Package, Zap, Fuel, Pill, ShoppingCart, MessageSquare, Settings as SettingsIcon, LogOut } from "lucide-react";
+import { Bell, Search, Menu, LayoutDashboard, FileText, UploadCloud, Package, Zap, Fuel, Pill, ShoppingCart, Settings as SettingsIcon } from "lucide-react";
 import { FormEvent, useEffect, useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Input } from "@/components/ui/input";
@@ -14,7 +14,6 @@ import type { AppNotification } from "@/lib/services";
 
 const navItems = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-  { name: "Mail", href: "/mail", icon: MailIcon },
   { name: "Documents", href: "/documents", icon: FileText },
   { name: "Upload", href: "/upload", icon: UploadCloud },
   { name: "Items", href: "/items", icon: Package },
@@ -23,13 +22,12 @@ const navItems = [
   { name: "Medications", href: "/medications", icon: Pill },
   // GROCERIES_HIDDEN: Re-add when live price feed is integrated.
   // Component: Groceries.tsx — static data stub, not production ready.
-  { name: "Replies", href: "/replies", icon: MessageSquare },
   { name: "Search", href: "/search", icon: Search },
   { name: "Settings", href: "/settings", icon: SettingsIcon },
 ];
 
 export function Header() {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const [unreadCount, setUnreadCount] = useState(0);
@@ -118,11 +116,6 @@ export function Header() {
       return;
     }
     navigate(`/search?q=${encodeURIComponent(trimmed)}`);
-  }
-
-  function handleLogout() {
-    logout();
-    navigate("/login", { replace: true });
   }
 
   return (
@@ -219,9 +212,6 @@ export function Header() {
           <AvatarImage src="" />
           <AvatarFallback>{initials}</AvatarFallback>
         </Avatar>
-        <Button variant="ghost" size="icon" className="rounded-full" onClick={handleLogout}>
-          <LogOut className="w-4 h-4" />
-        </Button>
       </div>
     </header>
   );

@@ -50,7 +50,6 @@ const mobileNavItems = [
 
 export function AppLayout() {
   const location = useLocation();
-  const isMailRoute = location.pathname.startsWith("/mail");
   const [demoActive, setDemoActive] = useState(false);
   const [clearingDemo, setClearingDemo] = useState(false);
   const [isOnline, setIsOnline] = useState(
@@ -185,9 +184,9 @@ export function AppLayout() {
         ) : null}
         <main className={cn(
           "flex-1 overflow-y-auto w-full pb-40 md:pb-0",
-          !isMailRoute && "p-6 md:p-8"
+          "p-6 md:p-8"
         )}>
-          <div className={cn("w-full mx-auto", !isMailRoute && "max-w-6xl")}>
+          <div className={"w-full mx-auto max-w-6xl"}>
             <div className="mb-3 flex justify-end text-xs text-muted-foreground">
               Last updated {lastUpdatedLabel}
             </div>

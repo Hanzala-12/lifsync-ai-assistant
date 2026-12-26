@@ -9,7 +9,6 @@ import { motion, AnimatePresence } from "motion/react";
 import { toast } from "sonner";
 
 import { apiRequest, ApiError } from "@/lib/api";
-import { useAuth } from "@/hooks/useAuth";
 
 type ChatMessage = {
   role: "user" | "assistant";
@@ -28,7 +27,6 @@ const starterQuestions = [
 ];
 
 export function AIAssistant() {
-  const { token } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState("");
   const [isSending, setIsSending] = useState(false);
@@ -46,7 +44,7 @@ export function AIAssistant() {
 
   async function sendMessage(rawText: string) {
     const text = rawText.trim();
-    if (!text || isSending || !token) {
+    if (!text || isSending) {
       return;
     }
 
@@ -78,10 +76,6 @@ export function AIAssistant() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     await sendMessage(input);
-  }
-
-  if (!token) {
-    return null;
   }
 
   return (

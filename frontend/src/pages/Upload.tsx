@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef, type ChangeEvent } from "react";
+import { useState, useCallback, useEffect, type ChangeEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { UploadCloud, File, X, CheckCircle2, MessageSquareText, Type, Shield, ShieldCheck } from "lucide-react";
 import { useDropzone } from "react-dropzone";
@@ -16,7 +16,6 @@ import {
   streamWhatsAppUpload,
   unlockVault,
   getVaultStatus,
-  getDocumentStatus,
   setupVault,
 } from "@/lib/services";
 
@@ -55,65 +54,9 @@ export function Upload() {
   const [reviewSummary, setReviewSummary] = useState("");
   const [duplicateDocumentId, setDuplicateDocumentId] = useState<string | null>(null);
 
-  const [retryCountdown, setRetryCountdown] = useState<number | null>(null);
-  const [isPolling, setIsPolling] = useState(false);
-  const [capturedDocId, setCapturedDocId] = useState<string | null>(null);
-  
-  const capturedDocIdRef = useRef<string | null>(null);
-  
-  // Keep ref synced with state
-  useEffect(() => {
-    capturedDocIdRef.current = capturedDocId;
-  }, [capturedDocId]);
-
-  // Unified retry wrapper for all upload forms
-  async function runWithRetryAndPolling<T>(
-    workFn: () => Promise<T>
-  ): Promise<T> {
-    let attempts = 0;
-    while (attempts < 4) {
-      try {
-        const result = await workFn();
-        setRetryCountdown(null);
-        setIsPolling(false);
-        return result; // Success
-      } catch (error: any) {
-        attempts++;
-        if (capturedDocIdRef.current) {
-          // Stream interrupted, but we have the ID -> just poll to finish
-          setIsPolling(true);
-          setRetryCountdown(null);
-          
-          // Poll effectively forever or till success/fail, since we can't fully upload now
-          while (true) {
-            try {
-              const res = await getDocumentStatus(capturedDocIdRef.current);
-              if (res.status === "success" || res.status === "failed") {
-                setIsPolling(false);
-                return { document_id: capturedDocIdRef.current } as unknown as T;
-              }
-            } catch (e) {
-               // ignore polling errors and just try again
-            }
-            await new Promise(r => setTimeout(r, 2000));
-          }
-        }
-
-        // On real failure without a captured doc id:
-        if (attempts >= 4) {
-            throw error; // Propagate up if max retries hit
-        }
-        
-        // Wait 3 seconds before next retry
-        for (let i = 3; i > 0; i--) {
-            setRetryCountdown(i);
-            await new Promise(r => setTimeout(r, 1000));
-        }
-        setRetryCountdown(null);
-        setStageMessage("Slow connection... retrying upload");
-      }
-    }
-    throw new Error("Max retries exceeded");
+  // Processing happens on this phone; a failed request is shown at once rather than re-sent to the AI.
+  async function runWithRetryAndPolling<T>(workFn: () => Promise<T>): Promise<T> {
+    return workFn();
   }
 
   const [uploadToVault, setUploadToVault] = useState(false);
@@ -209,10 +152,6 @@ export function Upload() {
   }
 
   function applyProgressEvent(event: ExtractionProgressEvent, fileIndex: number, totalFiles: number) {
-    if (event.document_id) {
-      setCapturedDocId(event.document_id);
-      capturedDocIdRef.current = event.document_id;
-    }
     const stage = event.stage;
     if (!STAGE_ORDER.includes(stage)) {
       return;
@@ -238,7 +177,7 @@ export function Upload() {
     setFiles((prev) => [...prev, ...acceptedFiles]);
   }, []);
 
-  const { getRootProps, getInputProps, isDragActive } = useDropzone({ onDrop });
+  const { getRootProps, getInputProps, isDragActive } = useDropzone({ onDrop, accept: { "application/pdf": [".pdf"], "image/png": [".png"], "image/jpeg": [".jpg", ".jpeg"], "image/webp": [".webp"] }, maxSize: 10 * 1024 * 1024, onDropRejected: () => toast.error("Use a PDF or photo (PNG, JPG, WEBP) up to 10 MB.") });
 
   const removeFile = (name: string) => {
     setFiles(files.filter(f => f.name !== name));
@@ -270,8 +209,6 @@ export function Upload() {
       setDuplicateDocumentId(null);
       setUploading(true);
       setProgress(0);
-      setCapturedDocId(null);
-      capturedDocIdRef.current = null;
       resetPipelineTimeline();
       setStageMessage("Uploading files...");
 
@@ -352,8 +289,6 @@ export function Upload() {
       setDuplicateDocumentId(null);
       setUploading(true);
       setProgress(0);
-      setCapturedDocId(null);
-      capturedDocIdRef.current = null;
       resetPipelineTimeline();
       setStageMessage("Processing text with AI...");
       const result = await runWithRetryAndPolling(() =>
@@ -411,8 +346,6 @@ export function Upload() {
       setDuplicateDocumentId(null);
       setUploading(true);
       setProgress(0);
-      setCapturedDocId(null);
-      capturedDocIdRef.current = null;
       resetPipelineTimeline();
       setStageMessage("Parsing chat and running AI extraction...");
       const result = await runWithRetryAndPolling(() =>
@@ -517,8 +450,7 @@ export function Upload() {
                     <div className="space-y-2">
                       <h4 className="font-medium text-amber-800 dark:text-amber-500">Important — read before creating your PIN</h4>
                       <p className="text-sm text-amber-700/90 dark:text-amber-400/90 text-balance">
-                        Your vault PIN protects your documents. Vaulted text is encrypted on the server and hidden until you unlock it; titles are not encrypted. There is no PIN reset yet, so store your PIN somewhere safe.
-                        <br/><span className="mt-1 block text-xs opacity-80">(Not zero-knowledge: whoever runs the server can decrypt vaulted text.)</span>
+                        Your vault PIN protects your documents. Vaulted text is encrypted on this phone and hidden until you unlock it; titles are not encrypted. There is no PIN reset yet, so store your PIN somewhere safe.
                       </p>
                       <label className="flex items-start gap-2 mt-3 cursor-pointer">
                         <input
@@ -574,7 +506,7 @@ export function Upload() {
               Tap to pick a photo or PDF, or drag it here
             </p>
             <div className="text-xs text-muted-foreground flex items-center justify-center gap-4">
-              <span>PDF, PNG, JPG, TIFF supported</span>
+              <span>PDF, PNG, JPG or WEBP, up to 10 MB</span>
             </div>
           </div>
         </Card>
@@ -618,7 +550,7 @@ export function Upload() {
       {duplicateDocumentId ? (
         <Card className="border-amber-500/40 bg-amber-500/10 border-border/60 shadow-sm">
           <CardContent className="pt-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <p className="text-sm text-amber-800">This file already exists in your account.</p>
+            <p className="text-sm text-amber-800">This file already exists on this phone.</p>
             <Button asChild variant="secondary">
               <Link to={`/documents/${duplicateDocumentId}`}>Open existing document</Link>
             </Button>
@@ -663,13 +595,7 @@ export function Upload() {
             {(uploading || activeStage || completedStages.length > 0) && (
               <div className="space-y-2 pt-2">
                 <div className="flex justify-between text-sm">
-                    {retryCountdown !== null ? (
-                      <span className="font-medium text-amber-500">Slow connection... retrying upload in {retryCountdown}s</span>
-                    ) : isPolling ? (
-                      <span className="font-medium text-blue-500 animate-pulse">Network interrupted, safely finalizing {capturedDocId ? "document" : ""}...</span>
-                    ) : (
-                      <span className="font-medium">{stageMessage || "Uploading..."}</span>
-                    )}
+                  <span className="font-medium">{stageMessage || "Uploading..."}</span>
                   <span className="text-muted-foreground">{progress}%</span>
                 </div>
                 <Progress value={progress} className="h-2" />

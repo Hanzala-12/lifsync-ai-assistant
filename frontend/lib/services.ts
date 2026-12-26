@@ -1,4 +1,5 @@
-import { API_BASE_URL, ApiError, apiRequest, withQuery } from "@/lib/api";
+import { apiRequest, withQuery } from "@/lib/api";
+import { handle } from "@/local";
 
 export type DocumentSource = "gmail" | "outlook" | "upload" | "manual" | "whatsapp";
 
@@ -385,131 +386,12 @@ async function streamDocumentProcessingRequest(
   vaultToken?: string,
   vaulted?: boolean,
 ): Promise<DocumentProcessingResult> {
-  const token = typeof window !== "undefined" ? localStorage.getItem("lifesync_token") : null;
-
-  const headers = new Headers();
-  if (token) {
-    headers.set("Authorization", `Bearer ${token}`);
-  }
-  if (!(body instanceof FormData)) {
-    headers.set("Content-Type", "application/json");
-  }
-  if (vaultToken) {
-    headers.set("x-vault-token", vaultToken);
-  }
-
-  const urlPath = vaulted ? (path.includes("?") ? `${path}&vaulted=true` : `${path}?vaulted=true`) : path;
-
-  const response = await fetch(`${API_BASE_URL}${urlPath}`, {
+  return handle<DocumentProcessingResult>(vaulted ? `${path}?vaulted=true` : path, {
     method: "POST",
-    headers,
-    body: body instanceof FormData ? body : JSON.stringify(body),
+    body,
+    headers: vaultToken ? { "x-vault-token": vaultToken } : undefined,
+    progress: (event) => onProgress?.(event as ExtractionProgressEvent),
   });
-
-  if (!response.ok) {
-    let details: unknown = null;
-    try {
-      details = await response.json();
-    } catch {
-      try {
-        details = await response.text();
-      } catch {
-        details = null;
-      }
-    }
-    const detailField = (details as { detail?: unknown } | null)?.detail;
-    const structuredDetail =
-      typeof detailField === "object" && detailField !== null
-        ? (detailField as { message?: unknown })
-        : null;
-    const message =
-      (typeof detailField === "string" ? detailField : null) ||
-      (typeof structuredDetail?.message === "string" ? structuredDetail.message : null) ||
-      (typeof details === "string" ? details : `Request failed with status ${response.status}`);
-    throw new ApiError(message, response.status, details);
-  }
-
-  if (!response.body) {
-    throw new ApiError("Streaming response body is empty", 500, null);
-  }
-
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let finalResult: DocumentProcessingResult | null = null;
-
-  const parsePayload = (raw: string): unknown => {
-    try {
-      return JSON.parse(raw);
-    } catch {
-      return { message: raw };
-    }
-  };
-
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) {
-      break;
-    }
-
-    buffer += decoder.decode(value, { stream: true });
-
-    while (true) {
-      const boundaryIndex = buffer.indexOf("\n\n");
-      if (boundaryIndex === -1) {
-        break;
-      }
-
-      const block = buffer.slice(0, boundaryIndex).trim();
-      buffer = buffer.slice(boundaryIndex + 2);
-      if (!block) {
-        continue;
-      }
-
-      let eventName = "message";
-      const dataParts: string[] = [];
-
-      for (const line of block.split("\n")) {
-        if (line.startsWith("event:")) {
-          eventName = line.slice(6).trim();
-          continue;
-        }
-        if (line.startsWith("data:")) {
-          dataParts.push(line.slice(5).trim());
-        }
-      }
-
-      const payloadText = dataParts.join("\n");
-      const payload = parsePayload(payloadText) as Record<string, unknown>;
-
-      if (eventName === "progress") {
-        onProgress?.(payload as unknown as ExtractionProgressEvent);
-        continue;
-      }
-
-      if (eventName === "result") {
-        finalResult = payload as unknown as DocumentProcessingResult;
-        continue;
-      }
-
-      if (eventName === "error") {
-        const status = Number(payload.status || 500);
-        const detail = payload.detail ?? payload;
-        const detailRecord = typeof detail === "object" && detail !== null ? (detail as Record<string, unknown>) : null;
-        const message =
-          typeof detail === "string"
-            ? detail
-            : String(detailRecord?.message || payload.message || "Streaming request failed");
-        throw new ApiError(message, status, { detail });
-      }
-    }
-  }
-
-  if (!finalResult) {
-    throw new ApiError("Streaming request completed without a result", 500, null);
-  }
-
-  return finalResult;
 }
 
 export async function streamUploadDocument(

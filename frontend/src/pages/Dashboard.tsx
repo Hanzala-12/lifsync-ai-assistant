@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { AlertTriangle, ArrowUpRight, Clock, FileText, Fuel, Package, Pill, Zap, Sparkles } from "lucide-react";
@@ -17,8 +17,6 @@ import {
   getItemsSummary,
   getLatestReport,
   getUtilityAnalytics,
-  getGmailStatus,
-  getOutlookStatus,
   ItemsSummary,
   listDocuments,
   listItems,
@@ -60,7 +58,6 @@ export function Dashboard() {
   const [utilityAnalytics, setUtilityAnalytics] = useState<UtilityAnalytics | null>(null);
   const [upcomingAttention, setUpcomingAttention] = useState<DashboardUpcomingResponse | null>(null);
   const [lastMonthSummary, setLastMonthSummary] = useState<string>("");
-  const [showIntegrationBanner, setShowIntegrationBanner] = useState(false);
   const [showWelcomeBanner, setShowWelcomeBanner] = useState(false);
 
   const chartData = useMemo(() => buildDocumentTrend(documents), [documents]);
@@ -100,39 +97,14 @@ export function Dashboard() {
   const loadDashboard = useCallback(async () => {
     try {
       setIsLoading(true);
-      const [summaryData, documentsData, itemsData, utilityData, upcomingData, latestReport, gmailData, outlookData] = await Promise.all([
+      const [summaryData, documentsData, itemsData, utilityData, upcomingData, latestReport] = await Promise.all([
         getItemsSummary(),
         listDocuments(1, 80),
         listItems({ resolved: false, requires_confirmation: false }),
         getUtilityAnalytics(),
         getDashboardUpcoming(),
         getLatestReport().catch(() => null),
-        getGmailStatus().catch(() => null),
-        getOutlookStatus().catch(() => null),
       ]);
-
-      const hasAConnectedIntegration = gmailData?.connected || outlookData?.connected;
-      const dismissedBannerRaw = localStorage.getItem("lifesync_integration_banner_dismissed");
-      let shouldShowBanner = false;
-
-      if (!hasAConnectedIntegration) {
-        if (!dismissedBannerRaw) {
-          shouldShowBanner = true;
-        } else {
-          try {
-            const dismissedAt = new Date(dismissedBannerRaw).getTime();
-            const now = Date.now();
-            const sevenDaysInMs = 7 * 24 * 60 * 60 * 1000;
-            if (now - dismissedAt > sevenDaysInMs) {
-              shouldShowBanner = true;
-            }
-          } catch (e) {
-            shouldShowBanner = true;
-          }
-        }
-      }
-
-      setShowIntegrationBanner(shouldShowBanner);
 
       const hasDismissedWelcome = localStorage.getItem("lifesync_welcome_banner_dismissed");
       setShowWelcomeBanner(documentsData.items.length === 0 && !hasDismissedWelcome);
@@ -225,11 +197,6 @@ export function Dashboard() {
     return <div className="text-sm text-muted-foreground">Loading dashboard...</div>;
   }
 
-  function handleDismissBanner() {
-    localStorage.setItem("lifesync_integration_banner_dismissed", new Date().toISOString());
-    setShowIntegrationBanner(false);
-  }
-
   function handleDismissWelcome() {
     localStorage.setItem("lifesync_welcome_banner_dismissed", new Date().toISOString());
     setShowWelcomeBanner(false);
@@ -251,30 +218,6 @@ export function Dashboard() {
           </Button>
         </div>
       </div>
-
-      {showIntegrationBanner && (
-        <Card className="border-blue-200 bg-blue-50/50 shadow-sm dark:bg-blue-900/10 dark:border-blue-900/50">
-          <CardContent className="p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-            <div className="flex items-start md:items-center gap-3">
-              <Sparkles className="h-5 w-5 text-blue-600 dark:text-blue-400 mt-0.5 md:mt-0" />
-              <div>
-                <h3 className="font-semibold text-blue-900 dark:text-blue-300">Connect Gmail or Outlook</h3>
-                <p className="text-sm text-blue-700 dark:text-blue-400/80">
-                  Connect your email to automatically find and extract bills, invoices, and important documents. Never miss a due date again.
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button asChild size="sm" className="bg-blue-600 hover:bg-blue-700 text-white dark:bg-blue-600 dark:hover:bg-blue-700">
-                <Link to="/settings" onClick={() => handleDismissBanner()}>Connect now</Link>
-              </Button>
-              <Button variant="ghost" size="sm" onClick={handleDismissBanner} className="text-blue-700 hover:bg-blue-100 dark:text-blue-400 dark:hover:bg-blue-900/30">
-                Dismiss
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      )}
 
       {showWelcomeBanner ? (
           <Card className="border-dashed shadow-sm border-border/60 relative">
@@ -382,7 +325,7 @@ export function Dashboard() {
           </CardHeader>
           <CardContent>
             <div className="text-3xl font-bold">{documents.length}</div>
-            <p className="text-xs text-muted-foreground mt-1">Recent imports from upload, Gmail, Outlook, and WhatsApp.</p>
+            <p className="text-xs text-muted-foreground mt-1">Recent imports from uploads, photos and pasted messages.</p>
           </CardContent>
         </Card>
 

@@ -1,25 +1,20 @@
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink } from "react-router-dom";
 import { 
   LayoutDashboard, 
-  Mail as MailIcon,
   FileText, 
   UploadCloud, 
   Settings, 
   Search, 
-  MessageSquare, 
   Zap, 
   Fuel,
   Pill,
   ShoppingCart,
-  Package,
-  LogOut
+  Package
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useAuth } from "@/hooks/useAuth";
 
 const navItems = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-  { name: "Mail", href: "/mail", icon: MailIcon },
   { name: "Documents", href: "/documents", icon: FileText },
   { name: "Upload", href: "/upload", icon: UploadCloud },
   { name: "Items", href: "/items", icon: Package },
@@ -28,27 +23,11 @@ const navItems = [
   { name: "Medications", href: "/medications", icon: Pill },
   // GROCERIES_HIDDEN: Re-add when live price feed is integrated.
   // Component: Groceries.tsx — static data stub, not production ready.
-  { name: "Replies", href: "/replies", icon: MessageSquare },
   { name: "Search", href: "/search", icon: Search },
   { name: "Settings", href: "/settings", icon: Settings },
 ];
 
 export function Sidebar() {
-  const { user, logout } = useAuth();
-  const navigate = useNavigate();
-
-  const initials = (user?.full_name || user?.email || "U")
-    .split(" ")
-    .map((part) => part[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-
-  function handleLogout() {
-    logout();
-    navigate("/login", { replace: true });
-  }
-
   return (
     <aside className="hidden md:flex flex-col w-64 border-r bg-background/50 backdrop-blur-xl h-screen sticky top-0">
       <div className="p-6 flex items-center gap-3">
@@ -79,20 +58,7 @@ export function Sidebar() {
         ))}
       </div>
 
-      <div className="p-4 border-t space-y-3">
-        <div className="px-3">
-          <p className="text-xs text-muted-foreground">Signed in as</p>
-          <p className="text-sm font-medium truncate">{user?.full_name || user?.email}</p>
-        </div>
-        <button
-          onClick={handleLogout}
-          className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-all duration-200 w-full"
-        >
-          <span className="inline-flex w-5 h-5 items-center justify-center rounded-full bg-secondary text-xs font-semibold">{initials}</span>
-          <LogOut className="w-4 h-4" />
-          Logout
-        </button>
-      </div>
+      <p className="p-4 border-t text-xs text-muted-foreground">Your data is saved on this phone.</p>
     </aside>
   );
 }

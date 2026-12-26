@@ -31,7 +31,6 @@ import {
   createUtilityAccount,
   deleteUtilityAccount,
   downloadUtilityBillPdf,
-  downloadUtilityOriginalBillPdf,
   fetchUtilityNow,
   getUtilityAnalytics,
   getUtilityTaxonomy,
@@ -162,7 +161,6 @@ export function UtilityAccounts() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [markingBillId, setMarkingBillId] = useState<string | null>(null);
   const [paymentDrafts, setPaymentDrafts] = useState<Record<string, { amount: string; paidAt: string }>>({});
-  const [downloadingOriginalPdfBillId, setDownloadingOriginalPdfBillId] = useState<string | null>(null);
   const [downloadingSnapshotBillId, setDownloadingSnapshotBillId] = useState<string | null>(null);
   const [viewingAccountId, setViewingAccountId] = useState<string | null>(null);
   const [highlightAccountId, setHighlightAccountId] = useState<string | null>(null);
@@ -627,17 +625,11 @@ export function UtilityAccounts() {
       return;
     }
 
-    try {
-      setDownloadingOriginalPdfBillId(bill.id);
-      const blob = await downloadUtilityOriginalBillPdf(bill.id);
-      await saveFile(blob, `${account.provider_id}_${account.reference_number}_${bill.billing_month_key}_original.pdf`);
-      toast.success("Original provider bill PDF downloaded.");
-    } catch (error) {
-      const message = error instanceof ApiError ? error.message : "Failed to download original provider bill PDF";
-      toast.error(message);
-    } finally {
-      setDownloadingOriginalPdfBillId(null);
+    if (!bill.bill_source_url) {
+      toast.error("There is no official web page for this bill.");
+      return;
     }
+    window.open(bill.bill_source_url, "_blank", "noopener");
   }
 
   async function handleDownloadBillPdf(account: UtilityAccount) {
@@ -669,7 +661,7 @@ export function UtilityAccounts() {
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Utility Accounts</h1>
-          <p className="text-muted-foreground mt-1">Manage your recurring bills and utility providers. Accounts auto-refresh every minute while this tab is open.</p>
+          <p className="text-muted-foreground mt-1">Manage your recurring bills and utility providers. The Android app checks for new bills when you open it.</p>
         </div>
       </div>
 
@@ -958,9 +950,8 @@ export function UtilityAccounts() {
                           size="sm"
                           className="flex-1 text-xs h-8 px-0"
                           onClick={() => handleDownloadOriginalPdf(account)}
-                          disabled={latestBill ? downloadingOriginalPdfBillId === latestBill.id : false}
                         >
-                          {latestBill && downloadingOriginalPdfBillId === latestBill.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
+                          <Download className="w-3 h-3" />
                         </Button>
                         <Button
                           variant="outline"
@@ -1141,9 +1132,8 @@ export function UtilityAccounts() {
                           variant="outline"
                           size="sm"
                           onClick={() => handleDownloadOriginalPdf(account)}
-                          disabled={latestBill ? downloadingOriginalPdfBillId === latestBill.id : false}
                         >
-                          {latestBill && downloadingOriginalPdfBillId === latestBill.id ? <Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" /> : <Download className="w-3.5 h-3.5 mr-2" />}
+                          <Download className="w-3.5 h-3.5 mr-2" />
                           Download
                         </Button>
                         <Button
@@ -1290,10 +1280,9 @@ export function UtilityAccounts() {
               <Button
                 variant="outline"
                 onClick={() => handleDownloadOriginalPdf(viewingAccount)}
-                disabled={downloadingOriginalPdfBillId === viewingBill.id}
               >
-                {downloadingOriginalPdfBillId === viewingBill.id ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Download className="w-4 h-4 mr-2" />}
-                Download Original PDF
+                <Download className="w-4 h-4 mr-2" />
+                Open official bill
               </Button>
             ) : null}
             {viewingAccount && viewingBill ? (
