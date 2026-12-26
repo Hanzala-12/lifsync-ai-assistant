@@ -1,33 +1,14 @@
-import {createRoot} from 'react-dom/client';
-import { BrowserRouter } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Toaster } from 'sonner';
-import App from './App.tsx';
-import { AuthProvider } from './context/AuthContext.tsx';
-import './index.css';
+import { createRoot } from "react-dom/client";
+import { BrowserRouter } from "react-router-dom";
+import { Toaster } from "sonner";
+import App from "./App.tsx";
+import "./index.css";
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 5 * 60_000,
-      gcTime: 30 * 60_000,
-      retry: 2,
-      retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 10_000),
-      refetchOnWindowFocus: true,
-      refetchOnReconnect: true,
-    },
-  },
-});
-
-createRoot(document.getElementById('root')!).render(
-  <QueryClientProvider client={queryClient}>
-    <AuthProvider>
-      <BrowserRouter basename={import.meta.env.BASE_URL}>
-        <App />
-        <Toaster position="top-right" />
-      </BrowserRouter>
-    </AuthProvider>
-  </QueryClientProvider>,
+createRoot(document.getElementById("root")!).render(
+  <BrowserRouter basename={import.meta.env.BASE_URL}>
+    <App />
+    <Toaster position="top-center" theme="system" duration={3000} offset={{ top: "calc(var(--safe-t) + 8px)" }} mobileOffset={{ top: "calc(var(--safe-t) + 8px)" }} />
+  </BrowserRouter>,
 );
 
 if ("serviceWorker" in navigator && import.meta.env.PROD) {

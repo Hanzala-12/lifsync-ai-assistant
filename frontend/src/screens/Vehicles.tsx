@@ -1,0 +1,122 @@
+import { useState } from "react";
+import { Calculator, Car, Fuel, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { deleteFuelLog, deleteVehicle, FuelLog, getFuelLogs, getFuelPricesCurrent, getFuelSummary, getVehicles, restoreFuelLog, runFuelPricesFetch } from "@/api/fuel";
+import { canReadWebsites } from "@/local/http";
+import { run, rupees, shortDate, useData } from "../ui/data";
+import { Button, Confirm, Empty, Field, Group, IconButton, Loading, Row, Screen, Sheet } from "../ui/kit";
+import { AddFuel, AddVehicle } from "../ui/forms";
+
+export function Vehicles() {
+  const vehicles = useData(() => getVehicles(1, 100));
+  const [selected, setSelected] = useState("");
+  const list = vehicles.data?.data ?? [];
+  const current = list.find((v) => v.id === selected) ?? list[0];
+  const id = current?.id ?? "";
+  const logs = useData(async () => (id ? (await getFuelLogs(id, 1, 50)).data : []), id);
+  const summary = useData(async () => (id ? getFuelSummary(id) : null), id);
+  const prices = useData(() => getFuelPricesCurrent().catch(() => null));
+  const [sheet, setSheet] = useState<"vehicle" | "fuel" | "remove" | "estimate" | null>(null);
+  const [log, setLog] = useState<FuelLog | null>(null);
+  const [fetching, setFetching] = useState(false);
+
+  async function updatePrices() {
+    setFetching(true);
+    await run(async () => {
+      const result = await runFuelPricesFetch();
+      if (result.status !== "saved") throw new Error(result.message);
+      toast.success("Prices updated.");
+    });
+    setFetching(false);
+  }
+
+  async function removeLog(entry: FuelLog) {
+    setLog(null);
+    if (await run(() => deleteFuelLog(entry.vehicle_id, entry.id))) {
+      toast.success("Fill-up deleted.", { action: { label: "Undo", onClick: () => void run(() => restoreFuelLog(entry.vehicle_id, entry.id)) } });
+    }
+  }
+
+  const price = prices.data;
+
+  return (
+    <Screen title="Vehicles and fuel" back action={<IconButton icon={Plus} label="Add a vehicle" onClick={() => setSheet("vehicle")} />}>
+      {!vehicles.data ? (
+        <Loading />
+      ) : !current ? (
+        <Empty icon={Car} title="No vehicles yet" hint="Add your car or bike to see what fuel costs you.">
+          <Button onClick={() => setSheet("vehicle")}><Plus className="size-5" /> Add a vehicle</Button>
+        </Empty>
+      ) : (
+        <>
+          {list.length > 1 ? (
+            <div className="scrollbar-none flex gap-2 overflow-x-auto py-1">
+              {list.map((v) => (
+                <button key={v.id} type="button" aria-pressed={v.id === id} onClick={() => setSelected(v.id)} className={`min-h-10 shrink-0 rounded-full px-4 text-sm font-semibold ${v.id === id ? "bg-tint text-brand" : "bg-surface text-dim"}`}>{v.name}</button>
+              ))}
+            </div>
+          ) : null}
+          <div className="mt-2 rounded-3xl bg-surface p-5">
+            <p className="text-sm font-medium text-dim">{current.name}, this month</p>
+            <p className="mt-1 text-4xl font-bold tabular-nums">{rupees(summary.data?.total_spend_this_month ?? 0)}</p>
+            <p className="mt-1 text-sm text-dim">{summary.data?.total_litres_this_month ?? 0} litres</p>
+            {summary.data?.anomaly_message ? <p className="mt-3 rounded-xl bg-warn-tint p-3 text-sm text-warn">{summary.data.anomaly_message}</p> : null}
+            <div className="mt-4"><Button onClick={() => setSheet("fuel")}><Fuel className="size-5" /> Add fill-up</Button></div>
+          </div>
+          {logs.data?.length ? (
+            <Group title="Fill-ups">
+              {logs.data.map((l) => (
+                <Row key={l.id} icon={Fuel} title={`${l.litres} litres`} detail={l.efficiency_km_per_litre ? `${l.efficiency_km_per_litre} km per litre` : `${rupees(l.price_per_litre)} per litre`} value={rupees(l.amount_pkr)} note={shortDate(l.log_date)} onClick={() => setLog(l)} />
+              ))}
+            </Group>
+          ) : null}
+        </>
+      )}
+
+      <Group title="Fuel prices">
+        {price ? (
+          <>
+            {([["Petrol", price.petrol_price], ["Diesel", price.diesel_hsd_price], ["Light diesel", price.diesel_lsd_price], ["Kerosene", price.kerosene_price]] as const).map(([name, value]) =>
+              value ? <Row key={name} title={name} value={`Rs ${value.toFixed(2)}`} /> : null,
+            )}
+            <p className="px-3 py-2 text-[13px] text-dim">From {price.source_name}, from {shortDate(price.revision_date)}</p>
+          </>
+        ) : null}
+        <Row icon={RefreshCw} title={fetching ? "Getting prices…" : "Get today's prices"} detail={canReadWebsites() ? undefined : "Works in the Android app"} onClick={() => void updatePrices()} />
+        <Row icon={Calculator} title="Estimate monthly cost" onClick={() => setSheet("estimate")} />
+      </Group>
+
+      {current ? <div className="mt-4"><Button kind="danger" onClick={() => setSheet("remove")}><Trash2 className="size-5" /> Remove {current.name}</Button></div> : null}
+
+      {sheet === "vehicle" ? <AddVehicle onClose={() => setSheet(null)} /> : null}
+      {sheet === "fuel" ? <AddFuel vehicleId={id} onClose={() => setSheet(null)} /> : null}
+      {sheet === "estimate" ? <Estimate price={price?.petrol_price ?? undefined} onClose={() => setSheet(null)} /> : null}
+      {sheet === "remove" && current ? (
+        <Confirm title={`Remove ${current.name}?`} text="Its fill-ups are deleted too." action="Remove" onClose={() => setSheet(null)} onYes={() => void run(() => deleteVehicle(current.id), "Vehicle removed.")} />
+      ) : null}
+      {log ? (
+        <Sheet title={`${rupees(log.amount_pkr)} on ${shortDate(log.log_date)}`} onClose={() => setLog(null)}>
+          <p className="pb-4 text-dim">{log.litres} litres at {rupees(log.price_per_litre)} per litre{log.odometer_km ? `, meter ${log.odometer_km} km` : ""}</p>
+          <Button kind="danger" onClick={() => void removeLog(log)}>Delete fill-up</Button>
+        </Sheet>
+      ) : null}
+    </Screen>
+  );
+}
+
+function Estimate({ price, onClose }: { price?: number; onClose: () => void }) {
+  const [km, setKm] = useState("");
+  const [average, setAverage] = useState("");
+  const [rate, setRate] = useState(price ? String(price) : "");
+  const cost = Number(average) > 0 ? (Number(km) / Number(average)) * Number(rate) : 0;
+  return (
+    <Sheet title="Monthly fuel estimate" onClose={onClose}>
+      <div className="space-y-3">
+        <Field spec={{ name: "km", label: "Distance in a month (km)", type: "number" }} value={km} onChange={setKm} />
+        <Field spec={{ name: "average", label: "Average (km per litre)", type: "number" }} value={average} onChange={setAverage} />
+        <Field spec={{ name: "rate", label: "Price per litre (Rs)", type: "number" }} value={rate} onChange={setRate} />
+        <p className="py-2 text-center text-3xl font-bold tabular-nums">{rupees(cost)}</p>
+      </div>
+    </Sheet>
+  );
+}
