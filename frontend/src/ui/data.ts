@@ -4,15 +4,24 @@ import { Haptics, ImpactStyle } from "@capacitor/haptics";
 import { toast } from "sonner";
 import { DATA_UPDATED_EVENT } from "@/lib/api";
 
+const recent = new Map<string, unknown>();
+export const forgetRecent = () => recent.clear();
+
 /** Loads data for a screen and reloads it whenever something on the phone changes. */
-export function useData<T>(loader: () => Promise<T>, key = "") {
-  const [data, setData] = useState<T>();
+export function useData<T>(loader: () => Promise<T>, key = "", keepAs = "") {
+  // With a name, the last result is shown at once while fresh data loads. Never used for vault data.
+  const slot = keepAs && `${keepAs}:${key}`;
+  const [data, setData] = useState<T | undefined>(() => recent.get(slot) as T | undefined);
+  const slotRef = useRef(slot);
+  slotRef.current = slot;
   const [error, setError] = useState<string>();
   const latest = useRef(loader);
   latest.current = loader;
   const reload = useCallback(async () => {
     try {
-      setData(await latest.current());
+      const result = await latest.current();
+      if (slotRef.current) recent.set(slotRef.current, result);
+      setData(result);
       setError(undefined);
     } catch (e) {
       setError(message(e));

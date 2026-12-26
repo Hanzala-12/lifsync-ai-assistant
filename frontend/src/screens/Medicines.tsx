@@ -6,7 +6,7 @@ import { Button, Confirm, Empty, Form, Group, IconButton, Loading, Row, Screen, 
 import { AddMedicine } from "../ui/forms";
 
 export function Medicines() {
-  const { data } = useData(() => getMedications(1, 100, true));
+  const { data } = useData(() => getMedications(1, 100, true), "", "medicines");
   const [openId, setOpenId] = useState<string | null>(null);
   const [sheet, setSheet] = useState<"add" | "refill" | "edit" | "remove" | null>(null);
   const medicines = data?.data ?? [];
@@ -25,7 +25,7 @@ export function Medicines() {
       ) : (
         <Group>
           {medicines.map((m) => (
-            <Row key={m.id} icon={Pill} tone={m.is_active ? (tone(m) === "plain" ? "brand" : tone(m)) : "plain"} title={m.name} detail={m.dosage} note={!m.is_active ? "Stopped" : m.next_refill_date ? `Refill ${when(m.next_refill_date).toLowerCase()}` : "Add a refill"} noteTone={tone(m)} onClick={() => setOpenId(m.id)} />
+            <Row key={m.id} icon={Pill} tone={m.is_active ? tone(m) : "plain"} title={m.name} detail={m.dosage} note={!m.is_active ? "Stopped" : m.next_refill_date ? `Refill ${when(m.next_refill_date).toLowerCase()}` : "Add a refill"} noteTone={tone(m)} onClick={() => setOpenId(m.id)} />
           ))}
         </Group>
       )}

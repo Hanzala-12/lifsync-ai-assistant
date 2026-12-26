@@ -7,7 +7,7 @@ import { Group, Row, Screen, Sheet } from "../ui/kit";
 
 export function More() {
   const navigate = useNavigate();
-  const report = useData(getLatestReport);
+  const report = useData(getLatestReport, "", "report");
   const [open, setOpen] = useState(false);
   const spending = Object.entries(report.data?.report_data.spending_by_type ?? {});
   return (

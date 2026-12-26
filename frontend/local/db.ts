@@ -12,6 +12,7 @@ export type Database = Record<Collection, Row[]> & { meta: Row };
 
 const DB_NAME = "lifesync";
 const STORE = "state";
+const FILES = "files";
 
 function emptyDatabase(): Database {
   const db = { meta: {} } as Database;
@@ -21,8 +22,12 @@ function emptyDatabase(): Database {
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(STORE);
+    const request = indexedDB.open(DB_NAME, 2);
+    request.onupgradeneeded = () => {
+      const names = request.result.objectStoreNames;
+      if (!names.contains(STORE)) request.result.createObjectStore(STORE);
+      if (!names.contains(FILES)) request.result.createObjectStore(FILES);
+    };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
@@ -67,6 +72,29 @@ export async function replaceAll(next: Partial<Database>): Promise<void> {
   Object.assign(db, emptyDatabase(), next);
   await save();
 }
+
+/** An original photo or PDF. `iv` is set when the bytes are encrypted for the vault. */
+export type StoredFile = { name: string; type: string; data: ArrayBuffer; iv?: Uint8Array<ArrayBuffer> };
+
+async function files<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  const handle = await open();
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      const tx = handle.transaction(FILES, mode);
+      const request = work(tx.objectStore(FILES));
+      tx.oncomplete = () => resolve(request.result);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    handle.close();
+  }
+}
+
+export const putFile = (id: string, file: StoredFile) => files("readwrite", (s) => s.put(file, id));
+export const getFile = (id: string) => files<StoredFile | undefined>("readonly", (s) => s.get(id));
+export const deleteFile = (id: string) => files("readwrite", (s) => s.delete(id));
+export const clearFiles = () => files("readwrite", (s) => s.clear());
 
 export const uid = () => crypto.randomUUID();
 export const nowIso = () => new Date().toISOString();

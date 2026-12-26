@@ -1,17 +1,23 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bell, CalendarDays, Camera, Check, CircleAlert, FileText, Fuel, Pill, Receipt, Search, Sparkles, Zap } from "lucide-react";
+import { Bell, CalendarDays, Camera, Check, CircleAlert, Fuel, Lock, Pill, Receipt, ScanLine, Search, Sparkles, Zap } from "lucide-react";
 import { getDashboardUpcoming, getDemoStatus, listItems, listNotifications, markItemDone, markUtilityBillPaid, seedDemoData, clearDemoData, DashboardUpcomingItem } from "@/lib/services";
 import { daysFromNow, dueTone, run, rupees, shortDate, useData, when } from "../ui/data";
+import { vault } from "../ui/vaultToken";
 import { Button, Empty, Group, IconButton, Loading, Row, Screen, Sheet } from "../ui/kit";
 
 const icons = { bill: Zap, task: Receipt, medication: Pill, alert: CircleAlert };
 
+function greeting() {
+  const hour = new Date().getHours();
+  return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+}
+
 export function Home() {
   const navigate = useNavigate();
-  const upcoming = useData(getDashboardUpcoming);
-  const alerts = useData(() => listNotifications(1, 1));
-  const review = useData(() => listItems({ requires_confirmation: true, limit: 1 }));
+  const upcoming = useData(getDashboardUpcoming, "", "upcoming");
+  const alerts = useData(() => listNotifications(1, 1), "", "unread");
+  const review = useData(() => listItems({ requires_confirmation: true, limit: 1 }), "", "to-check");
   const demo = useData(getDemoStatus);
   const [open, setOpen] = useState<DashboardUpcomingItem | null>(null);
 
@@ -28,7 +34,7 @@ export function Home() {
 
   return (
     <Screen
-      title="LifeSync"
+      title={greeting()}
       action={
         <>
           <IconButton icon={Search} label="Search" onClick={() => navigate("/search")} />
@@ -40,15 +46,27 @@ export function Home() {
         <Loading />
       ) : (
         <>
-          {total > 0 ? (
-            <div className="mt-1 rounded-3xl bg-brand p-5 text-on-brand">
-              <p className="text-sm font-medium opacity-90">To pay in the next 30 days</p>
-              <p className="mt-1 text-4xl font-bold tabular-nums">{rupees(total)}</p>
-              <p className="mt-2 text-sm opacity-90">
-                {payable.length ? `${payable.length} payment${payable.length > 1 ? "s" : ""}, next ${payable[0].due_date ? shortDate(payable[0].due_date) : "has no date"}` : "Nothing to pay right now."}
-              </p>
-            </div>
-          ) : null}
+          <div className="mt-1 rounded-[28px] bg-surface p-5 shadow-[0_8px_24px_rgb(16_20_32/0.06)]">
+            <p className="text-sm font-semibold text-dim">To pay in the next 30 days</p>
+            <p className="mt-1 text-[40px] font-extrabold leading-tight tracking-tight tabular-nums">{rupees(total)}</p>
+            <p className="text-sm text-dim">
+              {payable.length ? `${payable.length} payment${payable.length > 1 ? "s" : ""}${payable[0].due_date ? `, next on ${shortDate(payable[0].due_date)}` : ""}` : "You're all caught up."}
+            </p>
+          </div>
+
+          <div className="mt-4 grid grid-cols-4 gap-2">
+            {([
+              ["Scan", ScanLine, () => navigate("/add/photo")],
+              ["Vault", Lock, () => { vault.viewing = true; navigate("/files"); }],
+              ["Fuel", Fuel, () => navigate("/vehicles")],
+              ["Medicines", Pill, () => navigate("/medicines")],
+            ] as const).map(([label, Icon, go]) => (
+              <button key={label} type="button" onClick={go} className="flex flex-col items-center gap-1.5 rounded-2xl py-1 text-[13px] font-semibold active:scale-95">
+                <span className="grid size-14 place-items-center rounded-[20px] bg-tint text-brand"><Icon className="size-6" /></span>
+                {label}
+              </button>
+            ))}
+          </div>
 
           {toCheck ? (
             <Group>
@@ -63,7 +81,7 @@ export function Home() {
                   <Row
                     key={`${i.kind}-${i.id}`}
                     icon={icons[i.kind]}
-                    tone={i.status === "overdue" ? "bad" : i.status === "due_soon" ? "warn" : "brand"}
+                    tone={i.status === "overdue" ? "bad" : i.status === "due_soon" ? "warn" : "plain"}
                     title={i.title}
                     detail={i.subtitle}
                     value={rupees(i.amount_pkr)}
@@ -83,11 +101,6 @@ export function Home() {
             </Empty>
           ) : null}
 
-          <Group title="Shortcuts">
-            <Row icon={FileText} title="My files" chevron onClick={() => navigate("/files")} />
-            <Row icon={Fuel} title="Vehicles and fuel" chevron onClick={() => navigate("/vehicles")} />
-            <Row icon={Pill} title="Medicines" chevron onClick={() => navigate("/medicines")} />
-          </Group>
 
           {demo.data?.active ? (
             <div className="mt-4"><Button kind="soft" onClick={() => void run(clearDemoData, "Sample data removed.")}>Remove sample data</Button></div>

@@ -12,10 +12,10 @@ export function Tasks() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const tab = (params.get("tab") as Tab) || "open";
-  const { data } = useData(() => listItems(tab === "check" ? { requires_confirmation: true, limit: 200 } : { requires_confirmation: false, resolved: tab === "done", limit: 200 }), tab);
+  const { data } = useData(() => listItems(tab === "check" ? { requires_confirmation: true, limit: 200 } : { requires_confirmation: false, resolved: tab === "done", limit: 200 }), tab, "tasks");
   const [open, setOpen] = useState<Item | null>(null);
   const items = [...(data?.items ?? [])].sort((a, b) => (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999"));
-  const toCheck = useData(() => listItems({ requires_confirmation: true, limit: 1 })).data?.total ?? 0;
+  const toCheck = useData(() => listItems({ requires_confirmation: true, limit: 1 }), "", "to-check").data?.total ?? 0;
 
   async function remove(item: Item) {
     setOpen(null);

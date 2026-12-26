@@ -11,6 +11,14 @@ function toBase64(blob: Blob): Promise<string> {
   });
 }
 
+const shared = new Set<string>();
+
+/** Removes copies made for other apps, so vault files do not linger. */
+export async function clearShared(): Promise<void> {
+  for (const path of shared) await Filesystem.deleteFile({ path, directory: Directory.Cache }).catch(() => {});
+  shared.clear();
+}
+
 /** Downloads in a browser; in the Android app, where download links do nothing, opens the share sheet. */
 export async function saveFile(blob: Blob, filename: string): Promise<void> {
   if (Capacitor.isNativePlatform()) {
@@ -19,6 +27,7 @@ export async function saveFile(blob: Blob, filename: string): Promise<void> {
       data: await toBase64(blob),
       directory: Directory.Cache,
     });
+    shared.add(filename);
     await Share.share({ title: filename, files: [uri] }).catch(() => {});
     return;
   }

@@ -11,7 +11,7 @@ const icons: Record<string, typeof Zap> = { Electricity: Zap, Gas: Flame, Intern
 const title = (a: UtilityAccount) => a.nickname || a.provider_name;
 
 export function Bills() {
-  const { data } = useData(() => listUtilityAccounts(1, 100));
+  const { data } = useData(() => listUtilityAccounts(1, 100), "", "bills");
   const [openId, setOpenId] = useState<string | null>(null);
   const [sheet, setSheet] = useState<"add" | "edit" | "remove" | null>(null);
   const [checking, setChecking] = useState(false);

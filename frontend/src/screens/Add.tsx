@@ -8,10 +8,11 @@ import { emitChange } from "../ui/events";
 import { getApiKey } from "@/local/ai";
 import { message } from "../ui/data";
 import { Button, Empty, Field, Screen } from "../ui/kit";
-import { PinSheet } from "./Files";
+import { PinScreen } from "../ui/Pin";
+import { apiRequest } from "@/lib/api";
 import { vault } from "../ui/vaultToken";
 
-const titles = { photo: "Take a photo", file: "Add a file", text: "Paste a message", whatsapp: "WhatsApp chat" };
+const titles = { photo: "Take a photo", file: "Add a file", text: "Paste a message", whatsapp: "WhatsApp chat", private: "Add to vault" };
 type Mode = keyof typeof titles;
 
 export function Add() {
@@ -20,7 +21,7 @@ export function Add() {
   const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
   const [toVault, setToVault] = useState(false);
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState(mode === "private" && !vault.token);
   const [progress, setProgress] = useState<string | null>(null);
 
   async function process(work: (onProgress: (e: ExtractionProgressEvent) => void, token?: string) => Promise<DocumentProcessingResult>) {
@@ -36,15 +37,40 @@ export function Add() {
     }
   }
 
+  async function keep(file: File) {
+    setProgress("Encrypting…");
+    const form = new FormData();
+    form.append("file", file);
+    form.append("title", text);
+    try {
+      const result = await apiRequest<{ document_id: string }>("/api/documents/private", { method: "POST", body: form, headers: { "x-vault-token": vault.token ?? "" } });
+      toast.success("Saved in your vault.");
+      navigate(`/files/${result.document_id}`, { replace: true });
+    } catch (error) {
+      toast.error(message(error));
+      setProgress(null);
+    }
+  }
+
   function picked(file: File | undefined) {
     if (!file) return;
+    if (mode === "private") return void keep(file);
     const send = mode === "whatsapp" ? streamWhatsAppUpload : streamUploadDocument;
     void process((onProgress, token) => send(file, onProgress, token, toVault));
   }
 
   return (
     <Screen title={titles[mode] ?? "Add"} back>
-      {!getApiKey() ? (
+      {mode === "private" && !progress ? (
+        <div className="space-y-4 pt-2">
+          <p className="px-1 text-dim">Encrypted on this phone. Never sent to the AI.</p>
+          <Field spec={{ name: "name", label: "Name", optional: true, placeholder: "CNIC, degree, contract" }} value={text} onChange={setText} />
+          <Button disabled={!vault.token} onClick={() => { input.current!.setAttribute("capture", "environment"); input.current!.accept = "image/*"; input.current!.click(); }}><Camera className="size-5" /> Take photo</Button>
+          <Button kind="soft" disabled={!vault.token} onClick={() => { input.current!.removeAttribute("capture"); input.current!.accept = "application/pdf,image/png,image/jpeg,image/webp"; input.current!.click(); }}><FileUp className="size-5" /> Choose photo or PDF</Button>
+          {!vault.token ? <Button kind="soft" onClick={() => setAsking(true)}>Unlock vault</Button> : null}
+          <input ref={input} type="file" hidden aria-label="File" onChange={(e) => { picked(e.target.files?.[0]); e.target.value = ""; }} />
+        </div>
+      ) : !getApiKey() && !progress ? (
         <Empty icon={KeyRound} title="Add your AI key first" hint="LifeSync uses your own free Gemini key to read documents.">
           <Button onClick={() => navigate("/settings")}>Open settings</Button>
         </Empty>
@@ -81,12 +107,12 @@ export function Add() {
           )}
           <label className="flex min-h-14 items-center gap-3 rounded-2xl bg-surface px-3">
             <Lock className="size-5 text-dim" />
-            <span className="flex-1 font-medium">Keep in vault (private, no reminders)</span>
+            <span className="flex-1 font-medium">Move to vault after the AI reads it</span>
             <input type="checkbox" className="size-5 accent-[var(--brand)]" checked={toVault} onChange={(e) => { setToVault(e.target.checked); if (e.target.checked && !vault.token) setAsking(true); }} />
           </label>
         </div>
       )}
-      {asking ? <PinSheet onClose={() => { setAsking(false); if (!vault.token) setToVault(false); }} onUnlocked={() => setAsking(false)} /> : null}
+      {asking ? <PinScreen title="Open vault" enroll="once" onClose={() => { setAsking(false); if (!vault.token) setToVault(false); }} onDone={() => setAsking(false)} /> : null}
     </Screen>
   );
 }

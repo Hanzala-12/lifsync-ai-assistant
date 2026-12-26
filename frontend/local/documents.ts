@@ -1,8 +1,8 @@
 /** Documents: AI reads pasted text, photos and PDFs and pulls out the things to act on. */
-import { nowIso, uid, USER_ID, type Database, type Row } from "./db";
+import { nowIso, uid, USER_ID, type Database, type Row, getFile, putFile } from "./db";
 import { fail, find, paginate, route, type Request } from "./router";
 import { generate, parseJson, type Part } from "./ai";
-import { decrypt, encrypt, vaultKey } from "./vault";
+import { decrypt, decryptFile, encrypt, encryptFile, vaultKey } from "./vault";
 import { addReminder, flagDuplicate, newItem, withUrgency } from "./items";
 
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -43,6 +43,11 @@ async function fileToBase64(file: Blob): Promise<string> {
 
 type Source = { title: string; source: string; text?: string; file?: File };
 
+async function storeOriginal(id: string, file: File, key: CryptoKey | null) {
+  const stored = { name: file.name, type: file.type, data: await file.arrayBuffer() };
+  await putFile(id, key ? await encryptFile(key, stored) : stored);
+}
+
 async function process(request: Request, input: Source) {
   const { db, progress } = request;
   const isVaulted = request.query.get("vaulted") === "true";
@@ -68,7 +73,7 @@ async function process(request: Request, input: Source) {
   const document: Row = {
     id: uid(), user_id: USER_ID, title: input.title, source: input.source,
     raw_text: key ? await encrypt(key, text) : text,
-    document_type: parsed.document_type ?? "general", original_filename: input.file?.name ?? null, file_path: null,
+    document_type: parsed.document_type ?? "general", original_filename: input.file?.name ?? null, file_path: input.file && input.source === "upload" ? "device" : null,
     ai_processed: true, is_vaulted: isVaulted, extraction_status: "success", extraction_error: null,
     auto_link_attempted: false, auto_link_result: null, auto_link_account_id: null,
     page_count: null, token_estimate: Math.ceil(text.length / 3), chunk_count: 1,
@@ -104,6 +109,7 @@ async function process(request: Request, input: Source) {
     });
   });
 
+  if (document.file_path) await storeOriginal(document.id, input.file!, key);
   db.documents.push(document);
   for (const item of items) {
     db.items.push(item);
@@ -151,6 +157,31 @@ async function whatsapp(request: Request) {
   const result = await process(request, { title: `WhatsApp: ${file.name.replace(/\.txt$/i, "")}`, source: "whatsapp", text });
   return { ...result, messages_parsed: messages.length };
 }
+
+/** Straight into the vault: encrypted on the phone and never sent to the AI. */
+route("POST", "/api/documents/private", async (request) => {
+  const file = uploadedFile(request);
+  if (!FILE_TYPES.includes(file.type)) fail(415, "Choose a photo or a PDF.");
+  const key = vaultKey(request.vaultToken);
+  const now = nowIso();
+  const document: Row = {
+    id: uid(), user_id: USER_ID, title: String(request.form?.get("title") || "").trim() || file.name, source: "private",
+    raw_text: await encrypt(key, ""), document_type: "private", original_filename: file.name, file_path: "device",
+    ai_processed: false, is_vaulted: true, extraction_status: "success", extraction_error: null,
+    deleted_at: null, created_at: now, updated_at: now,
+  };
+  await storeOriginal(document.id, file, key);
+  request.db.documents.push(document);
+  return { document_id: document.id };
+});
+
+route("GET", "/api/documents/:id/file", async ({ db, params, vaultToken }) => {
+  const document = find(db.documents, params.id, "Document");
+  let file = await getFile(document.id);
+  if (!file) fail(404, "The original file is not saved.");
+  if (document.is_vaulted) file = await decryptFile(vaultKey(vaultToken), file);
+  return new Blob([file.data], { type: file.type });
+});
 
 for (const suffix of ["", "/stream"]) {
   route("POST", `/api/documents/upload${suffix}`, upload);
@@ -200,6 +231,8 @@ route("POST", "/api/documents/:id/vault", async ({ db, params, body, vaultToken 
   const vaulted = Boolean(body.vaulted);
   if (vaulted !== document.is_vaulted) {
     document.raw_text = vaulted ? await encrypt(key, document.raw_text) : await decrypt(key, document.raw_text);
+    const file = await getFile(document.id);
+    if (file) await putFile(document.id, vaulted ? await encryptFile(key, file) : await decryptFile(key, file));
     document.is_vaulted = vaulted;
     // Quotes copied from the document would give its contents away.
     if (vaulted) for (const item of itemsOf(db, document.id)) item.source_text = null;

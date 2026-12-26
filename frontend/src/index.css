@@ -1,7 +1,8 @@
 @import "tailwindcss";
+@import "@fontsource-variable/manrope";
 
 @theme inline {
-  --font-sans: system-ui, Roboto, "Segoe UI", sans-serif;
+  --font-sans: "Manrope Variable", system-ui, Roboto, "Segoe UI", sans-serif;
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-fill: var(--fill);
@@ -19,18 +20,24 @@
 
 :root {
   color-scheme: light dark;
-  --bg: #f3f6f5; --surface: #ffffff; --fill: #edf1f0; --ink: #14201e; --dim: #5d6b68; --line: #e3e9e7;
-  --brand: #0f766e; --on-brand: #ffffff; --tint: #d9efeb;
-  --bad: #b42318; --bad-tint: #fde8e6; --warn: #92590a; --warn-tint: #fcefd4;
+  --bg: #f5f6f8; --surface: #ffffff; --fill: #eef0f4; --ink: #13151b; --dim: #5b6170; --line: #e7e9ee;
+  --brand: #2b59d9; --on-brand: #ffffff; --tint: #e6ecfd;
+  --bad: #b3261e; --bad-tint: #fce9e7; --warn: #8a5300; --warn-tint: #fdefd6;
   --safe-t: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
   --safe-b: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
 }
+:root[data-accent="violet"] { --brand: #6d45d8; --tint: #efe9fd; }
+:root[data-accent="coral"] { --brand: #c2462c; --tint: #fceae5; }
+:root[data-accent="graphite"] { --brand: #2a2e37; --tint: #e7e9ee; }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0d1312; --surface: #161e1d; --fill: #222c2a; --ink: #e8efed; --dim: #9baba7; --line: #25302e;
-    --brand: #4fd1c0; --on-brand: #04231f; --tint: #173a35;
-    --bad: #ff9b91; --bad-tint: #3d1d1a; --warn: #f2c46b; --warn-tint: #3a2c10;
+    --bg: #0c0d10; --surface: #17181d; --fill: #23252c; --ink: #eef0f5; --dim: #a0a6b4; --line: #282a32;
+    --brand: #8fabff; --on-brand: #0b1330; --tint: #1e2747;
+    --bad: #ff9d94; --bad-tint: #3b1c1a; --warn: #f3c46d; --warn-tint: #372a10;
   }
+  :root[data-accent="violet"] { --brand: #b6a0ff; --on-brand: #1c0f45; --tint: #2a2248; }
+  :root[data-accent="coral"] { --brand: #ff9d86; --on-brand: #3d0f04; --tint: #3b221d; }
+  :root[data-accent="graphite"] { --brand: #dfe2ea; --on-brand: #13151b; --tint: #2b2d35; }
 }
 
 html, body, #root { height: 100%; }

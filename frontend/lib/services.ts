@@ -1,7 +1,7 @@
 import { apiRequest, withQuery } from "@/lib/api";
 import { handle } from "@/local";
 
-export type DocumentSource = "gmail" | "outlook" | "upload" | "manual" | "whatsapp";
+export type DocumentSource = "private" | "gmail" | "outlook" | "upload" | "manual" | "whatsapp";
 
 export type ExtractionProgressStage = "upload" | "ocr" | "classify" | "ai_analysis" | "review";
 
@@ -34,6 +34,7 @@ export type DocumentProcessingResult = {
 };
 
 export type DocumentItem = {
+  file_path?: string | null;
   is_vaulted?: boolean;
   id: string;
   user_id: string;

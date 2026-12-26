@@ -8,7 +8,7 @@ const tones: Record<Tone, string> = {
   brand: "bg-tint text-brand",
   bad: "bg-bad-tint text-bad",
   warn: "bg-warn-tint text-warn",
-  plain: "bg-fill text-dim",
+  plain: "bg-fill text-ink",
 };
 const valueTones: Record<Tone, string> = { brand: "text-brand", bad: "text-bad", warn: "text-warn", plain: "text-dim" };
 
@@ -20,13 +20,31 @@ export const closeTopSheet = () => {
   return Boolean(close);
 };
 
+/** Lets the back button (and Escape) close whatever is on top. */
+export function useSheetEntry(onClose: () => void) {
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const entry = () => close.current();
+    openSheets.push(entry);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && openSheets.at(-1) === entry && entry();
+    window.addEventListener("keydown", onKey);
+    document.body.style.overflow = "hidden";
+    return () => {
+      openSheets.splice(openSheets.indexOf(entry), 1);
+      window.removeEventListener("keydown", onKey);
+      if (!openSheets.length) document.body.style.overflow = "";
+    };
+  }, []);
+}
+
 export function Screen({ title, back, action, children }: { title: string; back?: boolean; action?: ReactNode; children: ReactNode }) {
   const navigate = useNavigate();
   return (
     <div className={back ? "push-in" : ""}>
       <header className="sticky top-0 z-20 flex min-h-14 items-center gap-1 bg-bg px-2" style={{ paddingTop: "var(--safe-t)" }}>
         {back ? <IconButton icon={ArrowLeft} label="Back" onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate("/dashboard"))} /> : null}
-        <h1 className="min-w-0 flex-1 truncate px-2 text-[22px] font-semibold">{title}</h1>
+        <h1 className="min-w-0 flex-1 truncate px-2 text-[22px] font-extrabold tracking-tight">{title}</h1>
         {action}
       </header>
       <div className="mx-auto max-w-xl px-3 pb-32">{children}</div>
@@ -47,7 +65,7 @@ export function Group({ title, children }: { title?: string; children: ReactNode
   return (
     <section className="mt-4">
       {title ? <h2 className="px-2 pb-2 text-sm font-semibold text-dim">{title}</h2> : null}
-      <div className="divide-y divide-line overflow-hidden rounded-2xl bg-surface">{children}</div>
+      <div className="divide-y divide-line overflow-hidden rounded-3xl bg-surface shadow-[0_1px_2px_rgb(16_20_32/0.05)]">{children}</div>
     </section>
   );
 }
@@ -65,10 +83,10 @@ type RowProps = {
   onClick?: () => void;
 };
 
-export function Row({ icon: Icon, tone = "brand", lead, title, detail, value, note, noteTone = "plain", chevron, onClick }: RowProps) {
+export function Row({ icon: Icon, tone = "plain", lead, title, detail, value, note, noteTone = "plain", chevron, onClick }: RowProps) {
   const body = (
     <>
-      {Icon ? <span className={`grid size-11 shrink-0 place-items-center rounded-full ${tones[tone]}`}><Icon className="size-5" /></span> : null}
+      {Icon ? <span className={`grid size-11 shrink-0 place-items-center rounded-2xl ${tones[tone]}`}><Icon className="size-5" /></span> : null}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-base font-medium">{title}</span>
         {detail ? <span className="block truncate text-sm text-dim">{detail}</span> : null}
@@ -116,7 +134,7 @@ export function Loading() {
 export function Button({ children, onClick, kind = "main", type = "button", disabled }: { children: ReactNode; onClick?: () => void; kind?: "main" | "soft" | "danger"; type?: "button" | "submit"; disabled?: boolean }) {
   const style = { main: "bg-brand text-on-brand", soft: "bg-fill text-ink", danger: "bg-bad-tint text-bad" }[kind];
   return (
-    <button type={type} disabled={disabled} onClick={onClick} className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-5 text-base font-semibold active:brightness-90 ${style}`}>
+    <button type={type} disabled={disabled} onClick={onClick} className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl px-5 text-base font-bold transition-transform active:scale-[0.98] active:brightness-90 ${style}`}>
       {children}
     </button>
   );
@@ -135,21 +153,8 @@ export function Segments<T extends string>({ value, options, onChange }: { value
 }
 
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  const close = useRef(onClose);
-  close.current = onClose;
   const titleId = useId();
-  useEffect(() => {
-    const entry = () => close.current();
-    openSheets.push(entry);
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && openSheets.at(-1) === entry && entry();
-    window.addEventListener("keydown", onKey);
-    document.body.style.overflow = "hidden";
-    return () => {
-      openSheets.splice(openSheets.indexOf(entry), 1);
-      window.removeEventListener("keydown", onKey);
-      if (!openSheets.length) document.body.style.overflow = "";
-    };
-  }, []);
+  useSheetEntry(onClose);
   return createPortal(
     <div className="fixed inset-0 z-50 flex flex-col justify-end">
       <div className="dim-in absolute inset-0 bg-black/45" onClick={onClose} />

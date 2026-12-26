@@ -1,9 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { App as NativeApp } from "@capacitor/app";
 import { Capacitor, SystemBars, SystemBarsStyle } from "@capacitor/core";
 import { Camera, CircleCheckBig, Ellipsis, FileUp, Fuel, House, MessageCircle, Pill, Plus, Receipt, TextCursorInput, Zap } from "lucide-react";
 import { syncLocalReminders } from "@/lib/localReminders";
+import { PinScreen } from "./ui/Pin";
+import { lockEnabled, lockOffered, lockVaultNow, setLockEnabled } from "./ui/security";
+import { vault } from "./ui/vaultToken";
+import { Button } from "./ui/kit";
 import { tap } from "./ui/data";
 import { closeTopSheet, Group, Row, Sheet } from "./ui/kit";
 import { AddAccount, AddFuel, AddMedicine } from "./ui/forms";
@@ -63,6 +67,73 @@ function useSystemLook() {
   }, []);
 }
 
+const AWAY_MS = 30_000;
+
+/** Locks the app when it opens and after time away; offers to set that up the first time. */
+function useAppLock() {
+  const { pathname } = useLocation();
+  const [locked, setLocked] = useState(lockEnabled);
+  const [setup, setSetup] = useState<"offer" | "pin" | null>(() => (lockOffered() ? null : "offer"));
+  // Bumped when the vault locks by itself, so screens stop showing what was in it.
+  const [, setAway] = useState(0);
+  const path = useRef(pathname);
+  path.current = pathname;
+
+  // Leaving the vault closes it, so it asks again next time.
+  useEffect(() => {
+    if (!/^\/(files|add)/.test(pathname)) {
+      vault.viewing = false;
+      lockVaultNow();
+    }
+  }, [pathname]);
+
+  useEffect(() => {
+    let leftAt = 0;
+    const onChange = () => {
+      if (document.visibilityState === "hidden") leftAt = Date.now();
+      else if (leftAt && Date.now() - leftAt > AWAY_MS) {
+        // A file being added must survive a slow trip to the camera.
+        if (!path.current.startsWith("/add")) {
+          lockVaultNow();
+          setAway((n) => n + 1);
+        }
+        if (lockEnabled()) setLocked(true);
+      }
+    };
+    document.addEventListener("visibilitychange", onChange);
+    return () => document.removeEventListener("visibilitychange", onChange);
+  }, []);
+
+  // Nothing behind the lock can be reached by keyboard or screen reader.
+  useEffect(() => {
+    document.getElementById("root")!.inert = locked;
+  }, [locked]);
+
+  const unlocked = () => {
+    if (!path.current.startsWith("/add")) lockVaultNow();
+    setLocked(false);
+  };
+
+  if (locked) return <PinScreen title="LifeSync is locked" gate onDone={unlocked} />;
+  if (setup === "pin") {
+    const later = () => { setLockEnabled(false); setSetup(null); };
+    return <PinScreen title="Turn on app lock" enroll="always" onClose={later} onDone={() => { setLockEnabled(true); lockVaultNow(); setSetup(null); }} />;
+  }
+  if (setup === "offer") {
+    const later = () => { setLockEnabled(false); setSetup(null); };
+    return (
+      <Sheet title="Lock LifeSync?" onClose={later}>
+        <p className="pb-4 text-dim">Ask for your fingerprint or a PIN, so nobody else holding your phone can see your bills and files.</p>
+        <div className="space-y-2">
+          <Button onClick={() => setSetup("pin")}>Turn on lock</Button>
+          <Button kind="soft" onClick={later}>Not now</Button>
+        </div>
+      </Sheet>
+    );
+  }
+  return null;
+}
+
 type Adding = "menu" | "bill" | "fuel" | "medicine" | null;
 
 export default function App() {
@@ -70,6 +141,7 @@ export default function App() {
   const { pathname } = useLocation();
   const [adding, setAdding] = useState<Adding>(null);
   useBackButton();
+  const lockScreen = useAppLock();
   useSystemLook();
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -112,7 +184,7 @@ export default function App() {
                   )}
                 </NavLink>
               ) : (
-                <button key="add" type="button" aria-label="Add" onClick={() => { tap(); setAdding("menu"); }} className="mx-auto grid size-14 -translate-y-4 place-items-center rounded-2xl bg-brand text-on-brand shadow-lg active:brightness-90">
+                <button key="add" type="button" aria-label="Add" onClick={() => { tap(); setAdding("menu"); }} className="mx-auto grid size-14 -translate-y-4 place-items-center rounded-[20px] bg-brand text-on-brand shadow-lg active:brightness-90">
                   <Plus className="size-7" />
                 </button>
               ),
@@ -120,6 +192,8 @@ export default function App() {
           </div>
         </nav>
       ) : null}
+
+      {lockScreen}
 
       {adding === "menu" ? (
         <Sheet title="Add" onClose={() => setAdding(null)}>

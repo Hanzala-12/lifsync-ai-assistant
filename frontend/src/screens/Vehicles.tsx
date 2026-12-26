@@ -8,7 +8,7 @@ import { Button, Confirm, Empty, Field, Group, IconButton, Loading, Row, Screen,
 import { AddFuel, AddVehicle } from "../ui/forms";
 
 export function Vehicles() {
-  const vehicles = useData(() => getVehicles(1, 100));
+  const vehicles = useData(() => getVehicles(1, 100), "", "vehicles");
   const [selected, setSelected] = useState("");
   const list = vehicles.data?.data ?? [];
   const current = list.find((v) => v.id === selected) ?? list[0];
