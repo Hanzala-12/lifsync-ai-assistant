@@ -22,11 +22,12 @@ export type BillResult = { bill: Bill } | { error: "No bill found" | "Provider u
 const DISCOS = ["IESCO", "LESCO", "FESCO", "GEPCO", "MEPCO", "PESCO", "HESCO", "SEPCO", "QESCO", "TESCO"];
 
 const PAGES: Record<string, string> = {
-  SNGPL: "https://www.sngpl.com.pk/",
-  SSGC: "https://viewbill.ssgc.com.pk/",
+  SNGPL: "https://www.sngpl.com.pk/login.jsp?mdids=85",
+  SSGC: "https://viewbill.ssgc.com.pk/web/",
   STORMFIBER: "https://my.stormfiber.com/",
   NAYATEL: "https://billing.nayatel.com/",
-  WASA_LHR: "https://wasa.punjab.gov.pk/",
+  WASA_LHR: "https://cms.wasalhr.pk/DuplicateBill/searchBill",
+  WASA_RWP: "https://wasarwp.gop.pk/printbill",
   KWSB: "https://www.kwsc.gos.pk/",
   PTCL_BB: "https://dbill.ptcl.net.pk/PTCLSearchInvoiceEVO.aspx?linkId=5016",
   PTCL_LANDLINE: "https://dbill.ptcl.net.pk/PTCLSearchInvoiceEVO.aspx?linkId=5016",

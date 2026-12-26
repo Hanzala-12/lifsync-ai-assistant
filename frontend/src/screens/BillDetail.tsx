@@ -7,7 +7,7 @@ import { saveFile, shareText } from "@/lib/saveFile";
 import { canReadWebsites, WEB_ONLY_MESSAGE } from "@/local/http";
 import { daysFromNow, run, rupees, shortDate, useData } from "../ui/data";
 import { Button, Confirm, Empty, Form, Group, IconButton, Loading, Row, Screen } from "../ui/kit";
-import { accountName, GetBill, monthName, spaced, UsageChart, usageNote } from "../ui/bill";
+import { accountName, GetBill, monthName, spaced, UsageChart, usageNote, openOfficial } from "../ui/bill";
 
 function countdown(bill: UtilityBill) {
   if (bill.bill_status === "paid") return "Paid";
@@ -77,7 +77,7 @@ export function BillDetail() {
     )
   ) : (
     <>
-      <p className="px-1 text-sm text-dim">LifeSync cannot fetch {account.provider_name} bills by itself. Add a photo or screenshot of the bill and the AI will read it.</p>
+      <p className="px-1 text-sm text-dim">LifeSync cannot fetch {account.provider_name} bills by itself. Open their website below, take a screenshot of the bill, and add it here for the AI to read.</p>
       <Button onClick={() => navigate("/add/file")}><Camera className="size-5" /> Add photo of the bill</Button>
     </>
   );
@@ -117,7 +117,7 @@ export function BillDetail() {
 
       <Group>
         {bill ? <Row icon={Share2} title="Send to family" detail="Amount, due date and reference" onClick={() => void run(() => shareText(`${accountName(account)} bill, ${monthName(bill.billing_month_key, "long")}: ${rupees(bill.payable_amount)}${bill.due_date ? `, due ${shortDate(bill.due_date)}` : ""}. Reference ${account.reference_number}.`))} /> : null}
-        {account.official_url ? <Row icon={ExternalLink} title="Open official website" detail="To check or print the real bill" onClick={() => window.open(account.official_url!, "_blank", "noopener")} /> : null}
+        {account.official_url ? <Row icon={ExternalLink} title="Open official website" detail="Copies your number, then opens their bill page" onClick={() => openOfficial(account)} /> : null}
         {bill ? <Row icon={canGet ? FileDown : Download} title="Save summary as PDF" onClick={() => void run(async () => saveFile(await downloadUtilityBillPdf(bill.id), `${account.provider_id}_${bill.billing_month_key}.pdf`))} /> : null}
         <Row icon={Trash2} tone="bad" title="Remove this bill" onClick={() => setSheet("remove")} />
       </Group>

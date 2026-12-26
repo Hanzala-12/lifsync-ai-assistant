@@ -11,6 +11,12 @@ export const accountName = (a: UtilityAccount) => a.nickname || a.provider_name;
 /** A reference printed the way the bill prints it: 2, 5 and 7 digits. */
 export const spaced = (ref: string) => (/^\d{14}$/.test(ref) ? `${ref.slice(0, 2)} ${ref.slice(2, 7)} ${ref.slice(7)}` : ref);
 
+/** Opens the company's own bill page, with the number copied so it can be pasted there. */
+export function openOfficial(a: UtilityAccount) {
+  void navigator.clipboard?.writeText(a.reference_number).then(() => toast.success("Number copied. Paste it on their page."), () => {});
+  window.open(a.official_url!, "_blank", "noopener");
+}
+
 /** Electricity bills come monthly; true once the saved one is from an earlier month. */
 export const billIsOld = (a: UtilityAccount) => a.needs_code && (!a.latest_bill || a.latest_bill.billing_month_key < today().slice(0, 7));
 
@@ -111,7 +117,7 @@ export function GetBill({ account, onClose }: { account: UtilityAccount; onClose
         ) : !busy ? (
           <>
             <Button onClick={() => void ask()}>Try again</Button>
-            {account.official_url ? <Button kind="soft" onClick={() => window.open(account.official_url!, "_blank", "noopener")}>Open official website</Button> : null}
+            {account.official_url ? <Button kind="soft" onClick={() => openOfficial(account)}>Open official website</Button> : null}
           </>
         ) : null}
       </form>

@@ -10,7 +10,7 @@ const CATEGORIES: Array<[string, string, string, Array<[string, string, string]>
   ["Electricity", "Electricity", "zap", [["LESCO", "LESCO", "Lahore"], ["IESCO", "IESCO", "Islamabad"], ["FESCO", "FESCO", "Faisalabad"], ["GEPCO", "GEPCO", "Gujranwala"], ["MEPCO", "MEPCO", "Multan"], ["HESCO", "HESCO", "Hyderabad"], ["PESCO", "PESCO", "Peshawar"], ["QESCO", "QESCO", "Quetta"], ["SEPCO", "SEPCO", "Sukkur"], ["TESCO", "TESCO", "Tribal Areas"]]],
   ["Gas", "Gas", "flame", [["SNGPL", "SNGPL", "North Pakistan"], ["SSGC", "SSGC", "South Pakistan"]]],
   ["Internet", "Internet & Telecom", "wifi", [["PTCL_BB", "PTCL Broadband", "Nationwide"], ["PTCL_LANDLINE", "PTCL Landline", "Nationwide"], ["STORMFIBER", "StormFiber", "Karachi/Lahore"], ["NAYATEL", "Nayatel", "Islamabad"]]],
-  ["Water", "Water", "droplets", [["WASA_LHR", "WASA Lahore", "Lahore"], ["KWSB", "KW&SB", "Karachi"]]],
+  ["Water", "Water", "droplets", [["WASA_LHR", "WASA Lahore", "Lahore"], ["WASA_RWP", "WASA Rawalpindi", "Rawalpindi"], ["KWSB", "KW&SB", "Karachi"]]],
 ];
 
 export const TAXONOMY = Object.fromEntries(
