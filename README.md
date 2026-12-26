@@ -8,6 +8,12 @@ LifeSync converts unstructured personal admin — paper bills, emails, prescript
 
 ---
 
+## Download the phone app
+
+**[Download page](https://hanzala-12.github.io/lifsync-ai-assistant/)** · [Android APK](https://github.com/Hanzala-12/lifsync-ai-assistant/releases/download/phone-latest/lifesync.apk) · [Try it in your browser](https://hanzala-12.github.io/lifsync-ai-assistant/demo/)
+
+The phone app keeps its data on your phone and needs no server. Its code is on the [`phone-storage`](https://github.com/Hanzala-12/lifsync-ai-assistant/tree/phone-storage) branch. The rest of this README describes the server version.
+
 ## Live Demo
 
 Deploy to Railway, Render, or Fly.io — your `docker-compose.yml` works directly. Once deployed, replace this line with your live URL. Demo mode seeds a full month of realistic data in one click — no sign-up required.
