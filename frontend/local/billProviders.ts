@@ -29,8 +29,8 @@ const PAGES: Record<string, string> = {
   WASA_LHR: "https://cms.wasalhr.pk/DuplicateBill/searchBill",
   WASA_RWP: "https://wasarwp.gop.pk/printbill",
   KWSB: "https://www.kwsc.gos.pk/",
-  PTCL_BB: "https://dbill.ptcl.net.pk/",
-  PTCL_LANDLINE: "https://dbill.ptcl.net.pk/",
+  PTCL_BB: "https://dbill.ptcl.net.pk/PTCLSearchInvoice.aspx",
+  PTCL_LANDLINE: "https://dbill.ptcl.net.pk/PTCLSearchInvoice.aspx",
 };
 
 /** A link the person can open to see the official bill themselves. */
@@ -173,9 +173,12 @@ function hiddenFields(root: ParentNode): Record<string, string> {
   return fields;
 }
 
-export const needsCode = (provider: string) => DISCOS.includes(provider);
+export const isDisco = (provider: string) => DISCOS.includes(provider);
+export const isPtcl = (provider: string) => provider.startsWith("PTCL");
+/** Companies whose own website shows the bill after the person types a picture code. */
+export const needsCode = (provider: string) => isDisco(provider) || isPtcl(provider);
 
-export type CodeSession = { provider: string; url: string; get: boolean; fields: Record<string, string>; referenceName: string; codeName: string; suffix: { name: string; U: string; R: string } | null };
+export type CodeSession = { provider: string; url: string; get: boolean; fields: Record<string, string>; referenceName: string; codeName: string; suffix: { name: string; U: string; R: string } | null; phoneName?: string };
 export type CodeChallenge = { session: CodeSession; image: string };
 
 /** Reads the search form on an already loaded page, including its picture code. */
@@ -226,8 +229,9 @@ const searchPage = (provider: string) => `https://bill.pitc.com.pk/${provider.to
 
 /** Opens the company's search page and returns the picture for the person to read. */
 export async function startCodeCheck(provider: string): Promise<CodeChallenge | null> {
-  const page = await fetchPage(searchPage(provider));
+  const page = await fetchPage(isPtcl(provider) ? PAGES[provider] : searchPage(provider));
   if (page.status >= 400) return null;
+  if (isPtcl(provider)) return ptclChallengeFrom(provider, page.text, page.url);
   return challengeFrom(provider, page.text, page.url);
 }
 
@@ -254,5 +258,82 @@ export async function submitCode(session: CodeSession, reference: string, code: 
   }
 }
 
-/** Whether the app can fetch this company's bill itself. PTCL now wants a captcha, so only electricity. */
+/*
+ * PTCL's duplicate bill page asks for the phone number (with area code), the Account ID and a picture code.
+ * The boxes are found by their place under the "Subscriber Information" heading, not by their names.
+ */
+async function ptclChallengeFrom(provider: string, html: string, pageUrl: string): Promise<CodeChallenge | null> {
+  const document = parseHtml(html);
+  const heading = [...document.body.querySelectorAll("*")].find((e) => e.children.length === 0 && /subscriber\s+information/i.test(e.textContent ?? ""));
+  const below = (e: Element) => !heading || Boolean(heading.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const describe = (e: Element) => `${e.getAttribute("name")} ${e.id} ${e.getAttribute("src")} ${e.getAttribute("alt")} ${e.getAttribute("value")}`;
+  const boxes = [...document.querySelectorAll<HTMLInputElement>("input")].filter(
+    (i) => below(i) && i.name && ["", "text", "tel", "number"].includes((i.getAttribute("type") ?? "").toLowerCase()) && !/search/i.test(describe(i))
+  );
+  const images = [...document.querySelectorAll("img")].filter((i) => below(i) && i.getAttribute("src"));
+  const picture = images.find((i) => /captcha/i.test(describe(i))) ?? (heading ? images[0] : undefined);
+  if (boxes.length < 3 || !picture) return null;
+  const [phone, account, code] = boxes;
+  const form = phone.closest("form");
+  if (!form) return null;
+
+  const fields = hiddenFields(form);
+  const button = [...form.querySelectorAll<HTMLInputElement>('input[type="submit"], button')].find((b) => below(b) && /search|submit/i.test(`${b.textContent} ${describe(b)}`));
+  if (button?.name) fields[button.name] = button.getAttribute("value") ?? "";
+  const action = new URL(form.getAttribute("action") || pageUrl, pageUrl);
+  const source = new URL(picture.getAttribute("src")!, pageUrl);
+  // Only ever talk to the bill website itself.
+  if (action.protocol !== "https:" || action.host !== new URL(pageUrl).host) return null;
+  if (source.protocol !== "data:" && source.host !== action.host) return null;
+  const image = source.protocol === "data:" ? source.href : await fetchImage(source.href);
+  return { image, session: { provider, url: action.href, get: false, fields, referenceName: account.name, codeName: code.name, suffix: null, phoneName: phone.name } };
+}
+
+/** The bill PTCL shows on the page, under the same labels as its PDF. */
+export function parsePtclBill(html: string, accountId: string): BillResult {
+  const text = pageText(html);
+  if (!text.replace(/[^0-9 ]/g, "").includes(accountId)) return { error: "Provider unavailable" };
+  const month = "([A-Za-z]{3,9}[- ]\\d{4})";
+  const date = "(\\d{1,2}[-/](?:\\d{1,2}|[A-Za-z]{3})[-/]\\d{2,4})";
+  const money = "(?:Rs\\.?\\s*)(\\d[\\d,]*(?:\\.\\d{1,2})?)";
+  const find = (pattern: string) => new RegExp(pattern, "i").exec(text);
+  // The summary box: a row of headings, then month, amount, due date and late amount.
+  const row = find(`${month}\\s+${money}\\s+${date}\\s+${money}`);
+  const payable = parseAmount(row?.[2] ?? find(`(?<!After )(?:Total )?Amount Due\\s*:?\\s*${money}`)?.[1] ?? find(`Payable within Due Date\\s*:?\\s*${money}`)?.[1]);
+  if (payable == null) return { error: "Provider unavailable" };
+  const due = parseDate(row?.[3] ?? find(`Due Date\\s*:?\\s*${date}`)?.[1]);
+  return {
+    bill: {
+      ...monthOf(row?.[1] ?? find(`Billing Month\\s*:?\\s*${month}`)?.[1] ?? find(month.replace("[A-Za-z]{3,9}", "(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)"))?.[1] ?? null, due),
+      due_date: due,
+      issue_date: parseDate(find(`Issue Date\\s*:?\\s*${date}`)?.[1]),
+      payable_amount: payable,
+      after_due_amount: parseAmount(row?.[4] ?? find(`(?:Amount|Payable) After Due Date\\s*:?\\s*${money}`)?.[1]),
+      units_consumed: null,
+      customer_name: null,
+      late_until: null,
+      after_late_amount: null,
+      history: [],
+    },
+  };
+}
+
+export async function submitPtclCode(session: CodeSession, phone: string, accountId: string, code: string): Promise<CodeResult | { error: "Unreadable" }> {
+  const form = { ...session.fields, [session.phoneName!]: phone, [session.referenceName]: accountId, [session.codeName]: code.trim() };
+  try {
+    const response = await fetchPage(session.url, form);
+    if (response.status >= 400) return { error: "Provider unavailable" };
+    const bill = parsePtclBill(response.text, accountId);
+    if ("bill" in bill) return bill;
+    const lowered = pageText(response.text).toLowerCase();
+    if (NO_BILL.some((token) => lowered.includes(token))) return { error: "No bill found" };
+    const next = await ptclChallengeFrom(session.provider, response.text, response.url);
+    if (next) return { error: "Wrong code", next };
+    return { error: "Unreadable" };
+  } catch {
+    return { error: "Provider unavailable" };
+  }
+}
+
+/** Whether the app can fetch this company's bill itself. */
 export const canFetch = (provider: string) => needsCode(provider);

@@ -1,7 +1,7 @@
 /** Utility accounts and bills. */
 import { addDays, dateKey, daysUntil, nowIso, recentMonths, round2, sum, uid, USER_ID, type Database, type Row } from "./db";
 import { fail, find, paginate, route } from "./router";
-import { canFetch, monthOf, needsCode, officialBillUrl, startCodeCheck, submitCode, type Bill, type CodeChallenge, type CodeSession } from "./billProviders";
+import { canFetch, isDisco, isPtcl, monthOf, needsCode, submitPtclCode, officialBillUrl, startCodeCheck, submitCode, type Bill, type CodeChallenge, type CodeSession } from "./billProviders";
 import { canReadWebsites, WEB_ONLY_MESSAGE } from "./http";
 import { addReminder, newItem, notify } from "./items";
 import { textPdf } from "./pdf";
@@ -108,7 +108,7 @@ export function saveBill(db: Database, account: Row, fetched: Bill): { bill: Row
 function cleanReference(provider: string, raw: unknown): string {
   let value = String(raw ?? "").trim();
   if (!value) fail(422, "Enter the reference number");
-  if (needsCode(provider)) {
+  if (isDisco(provider)) {
     value = value.replace(/[\s-]/g, "").replace(/[UR]$/i, "");
     if (!/^\d{13,14}$/.test(value)) fail(422, "An electricity reference number has 14 digits. Check your bill.");
     return value.padStart(14, "0");
@@ -209,10 +209,24 @@ route("POST", "/api/utility/accounts/:id/fetch", async ({ db, params, body }) =>
 
   const session = waiting.get(account.id);
   if (!body.code || !session) return ask(account, await startCodeCheck(account.provider_id).catch(() => null));
+  const ptcl = isPtcl(account.provider_id);
+  let phone = "";
+  let accountId = "";
+  if (ptcl) {
+    phone = String(body.phone ?? "").replace(/[\s-]/g, "");
+    accountId = String(body.account_id ?? "").replace(/[\s-]/g, "");
+    if (!/^0\d{8,11}$/.test(phone)) fail(422, "Enter the phone number with its area code, starting with 0.");
+    if (!/^\d{9,15}$/.test(accountId)) fail(422, "Enter the Account ID printed on your PTCL bill.");
+    if (liveAccounts(db).some((a) => a.id !== account.id && a.provider_id === account.provider_id && a.reference_number === accountId)) fail(409, "You already track that Account ID.");
+  }
   waiting.delete(account.id);
-  const result = await submitCode(session, account.reference_number, String(body.code), body.suffix === "R" ? "R" : "U");
+  const result = ptcl
+    ? await submitPtclCode(session, phone, accountId, String(body.code))
+    : await submitCode(session, account.reference_number, String(body.code), body.suffix === "R" ? "R" : "U");
   if ("next" in result) return ask(account, result.next, true);
+  if ("error" in result && result.error === "Unreadable") fail(503, "PTCL answered, but the app could not read the bill. Use Add this bill, and send us a screenshot.");
   if ("error" in result) fail(result.error === "No bill found" ? 400 : 503, result.error === "No bill found" ? missing : down);
+  if (ptcl) Object.assign(account, { phone_number: phone, reference_number: accountId });
   account.last_checked_at = nowIso();
   if (body.suffix) account.suffix = body.suffix;
   const saved = saveBill(db, account, result.bill);

@@ -259,6 +259,7 @@ export type UtilityAccount = {
   latest_bill: UtilityBill | null;
   sample?: boolean;
   needs_code: boolean;
+  phone_number?: string;
   can_fetch: boolean;
   official_url: string | null;
   suffix?: "U" | "R";
@@ -693,7 +694,7 @@ export function restoreUtilityAccount(id: string) {
   return apiRequest<UtilityAccount>(`/api/utility/accounts/${id}/restore`, { method: "PATCH" });
 }
 
-export function fetchUtilityNow(id: string, typed?: { code: string; suffix: "U" | "R" }) {
+export function fetchUtilityNow(id: string, typed?: { code: string; suffix: "U" | "R"; phone?: string; account_id?: string }) {
   return apiRequest<{ success: boolean; new_bill: boolean; bill: UtilityBill | null; captcha: string | null; wrong_code: boolean }>(`/api/utility/accounts/${id}/fetch`, {
     method: "POST",
     body: typed ?? {},

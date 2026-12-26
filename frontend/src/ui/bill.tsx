@@ -57,6 +57,10 @@ export function GetBill({ account, onClose }: { account: UtilityAccount; onClose
   const [suffix, setSuffix] = useState<"U" | "R">(account.suffix ?? "U");
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
+  const ptcl = account.provider_id.startsWith("PTCL");
+  const [phone, setPhone] = useState(account.phone_number ?? "");
+  const [accountId, setAccountId] = useState(account.reference_number.replace(/\D/g, ""));
+  const ready = Boolean(code.trim() && (!ptcl || (phone.trim() && accountId.trim())));
   const started = useRef(false);
   // A closed sheet must not act when a slow answer arrives.
   const open = useRef(true);
@@ -69,7 +73,7 @@ export function GetBill({ account, onClose }: { account: UtilityAccount; onClose
     setBusy(true);
     setError("");
     try {
-      const result = await fetchUtilityNow(account.id, typed ? { code: typed, suffix } : undefined);
+      const result = await fetchUtilityNow(account.id, typed ? { code: typed, suffix, ...(ptcl ? { phone, account_id: accountId } : {}) } : undefined);
       if (result.success) {
         toast.success(result.new_bill ? "Your new bill is here." : "Your bill is up to date.");
         if (open.current) onClose();
@@ -77,7 +81,7 @@ export function GetBill({ account, onClose }: { account: UtilityAccount; onClose
       }
       setPicture(result.captcha);
       setCode("");
-      if (result.wrong_code) setError("Those digits did not match. Try the new picture.");
+      if (result.wrong_code) setError(ptcl ? "PTCL did not accept that. Check the phone number, Account ID and letters, then try the new picture." : "Those digits did not match. Try the new picture.");
     } catch (e) {
       setPicture(null);
       setError(message(e));
@@ -93,28 +97,40 @@ export function GetBill({ account, onClose }: { account: UtilityAccount; onClose
 
   return (
     <Sheet title="Get your bill" onClose={onClose}>
-      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (code.trim()) void ask(code); }}>
+      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (ready) void ask(code); }}>
         {picture ? (
           <>
-            <p className="text-[15px] text-dim">{account.provider_name} asks you to type the digits in this picture.</p>
+            <p className="text-[15px] text-dim">{account.provider_name} asks you to type the {ptcl ? "letters" : "digits"} in this picture.</p>
+            {ptcl ? (
+              <>
+                <label className="block text-sm font-medium text-dim">Phone number with area code
+                  <input inputMode="numeric" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0511234567" className="mt-1 min-h-12 w-full rounded-xl border-0 bg-fill px-3 text-base text-ink" />
+                </label>
+                <label className="block text-sm font-medium text-dim">Account ID
+                  <input inputMode="numeric" value={accountId} onChange={(e) => setAccountId(e.target.value)} placeholder="Printed on your bill" className="mt-1 min-h-12 w-full rounded-xl border-0 bg-fill px-3 text-base text-ink" />
+                </label>
+              </>
+            ) : null}
             <div className="flex items-center gap-2">
               <div className="grid min-h-20 flex-1 place-items-center rounded-xl border border-line bg-white p-2">
                 <img src={picture} alt="Code from the bill website" className="h-16 max-w-full object-contain" />
               </div>
               <button type="button" aria-label="New picture" disabled={busy} onClick={() => void ask()} className="grid size-12 shrink-0 place-items-center rounded-xl bg-fill"><RefreshCw className="size-5" /></button>
             </div>
-            <input aria-label="Digits in the picture" inputMode="numeric" autoComplete="off" autoFocus maxLength={8} value={code} onChange={(e) => setCode(e.target.value)} placeholder="Type the digits" className="min-h-14 w-full rounded-xl border-0 bg-fill text-center text-2xl font-bold tracking-[0.3em] placeholder:text-base placeholder:font-medium placeholder:tracking-normal placeholder:text-dim" />
-            <div>
-              <p className="pb-1 text-sm font-medium text-dim">Letter after your reference number</p>
-              <Segments value={suffix} onChange={setSuffix} options={[["U", "U (urban)"], ["R", "R (rural)"]]} />
-            </div>
+            <input aria-label={ptcl ? "Letters in the picture" : "Digits in the picture"} inputMode={ptcl ? "text" : "numeric"} autoCapitalize="characters" autoComplete="off" autoFocus={!ptcl} maxLength={8} value={code} onChange={(e) => setCode(e.target.value)} placeholder={ptcl ? "Type the letters" : "Type the digits"} className="min-h-14 w-full rounded-xl border-0 bg-fill text-center text-2xl font-bold tracking-[0.3em] placeholder:text-base placeholder:font-medium placeholder:tracking-normal placeholder:text-dim" />
+            {ptcl ? null : (
+              <div>
+                <p className="pb-1 text-sm font-medium text-dim">Letter after your reference number</p>
+                <Segments value={suffix} onChange={setSuffix} options={[["U", "U (urban)"], ["R", "R (rural)"]]} />
+              </div>
+            )}
           </>
         ) : busy ? (
           <div className="h-40 animate-pulse rounded-xl bg-fill" role="status" aria-label="Opening the bill website" />
         ) : null}
         {error ? <p role="alert" className="rounded-xl bg-bad-tint p-3 text-sm text-bad">{error}</p> : null}
         {picture ? (
-          <Button type="submit" disabled={busy || !code.trim()}>{busy ? "Getting your bill…" : "Get bill"}</Button>
+          <Button type="submit" disabled={busy || !ready}>{busy ? "Getting your bill…" : "Get bill"}</Button>
         ) : !busy ? (
           <>
             <Button onClick={() => void ask()}>Try again</Button>
