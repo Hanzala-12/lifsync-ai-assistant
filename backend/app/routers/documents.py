@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.rate_limit import limiter
 from app.core.vault import decrypt_text, encrypt_text
+from app.core.ai_quota import enforce_ai_quota
 from app.database import get_db
 from app.models.document import Document, DocumentSource
 from app.models.extracted_item import ExtractedItem, ItemType, UrgencyLevel
@@ -464,7 +465,7 @@ async def process_document_logic(
     }
 
 
-@router.post("/upload")
+@router.post("/upload", dependencies=[Depends(enforce_ai_quota)])
 @limiter.limit("20/hour")
 async def upload_document(
     request: Request,
@@ -554,7 +555,7 @@ async def upload_document(
     )
 
 
-@router.post("/upload/stream")
+@router.post("/upload/stream", dependencies=[Depends(enforce_ai_quota)])
 @limiter.limit("20/hour")
 async def upload_document_stream(
     request: Request,
@@ -695,7 +696,7 @@ async def upload_document_stream(
     )
 
 
-@router.post("/text")
+@router.post("/text", dependencies=[Depends(enforce_ai_quota)])
 @limiter.limit("40/hour")
 async def manual_text_document(
     request: Request,
@@ -726,7 +727,7 @@ async def manual_text_document(
     )
 
 
-@router.post("/text/stream")
+@router.post("/text/stream", dependencies=[Depends(enforce_ai_quota)])
 @limiter.limit("40/hour")
 async def manual_text_document_stream(
     request: Request,
@@ -781,7 +782,7 @@ async def manual_text_document_stream(
     )
 
 
-@router.post("/whatsapp")
+@router.post("/whatsapp", dependencies=[Depends(enforce_ai_quota)])
 @limiter.limit("20/hour")
 async def upload_whatsapp_chat(
     request: Request,
@@ -855,7 +856,7 @@ async def upload_whatsapp_chat(
     return result
 
 
-@router.post("/whatsapp/stream")
+@router.post("/whatsapp/stream", dependencies=[Depends(enforce_ai_quota)])
 @limiter.limit("20/hour")
 async def upload_whatsapp_chat_stream(
     request: Request,

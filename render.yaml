@@ -22,3 +22,7 @@ services:
         sync: false
       - key: METRICS_ENABLED
         value: "false"
+      - key: AI_DAILY_LIMIT_PER_USER
+        value: "20"
+      - key: AI_DAILY_LIMIT_TOTAL
+        value: "200"

@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.gemini import gemini_model, gemini_url
 from app.core.rate_limit import limiter
+from app.core.ai_quota import enforce_ai_quota
 from app.database import get_db
 from app.models.extracted_item import ExtractedItem
 from app.models.user import User
@@ -97,7 +98,7 @@ def _extract_openrouter_reply(response_data: dict) -> str:
     return str(content).strip()
 
 
-@router.post("/chat", response_model=AssistantChatResponse)
+@router.post("/chat", response_model=AssistantChatResponse, dependencies=[Depends(enforce_ai_quota)])
 @limiter.limit("20/hour")
 async def chat_with_assistant(
     request: Request,

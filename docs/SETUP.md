@@ -25,3 +25,7 @@ Download page: https://hanzala-12.github.io/lifsync-ai-assistant/download.html
 - Everyone who signs up uses your server and your AI key.
 - Optional: Gmail (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`),
   Outlook (`MICROSOFT_*`), web push (`VAPID_*`).
+
+## AI limits
+
+Anyone who signs up uses your AI key, so each user gets 20 AI requests a day and the whole server 200 (UTC days). Change `AI_DAILY_LIMIT_PER_USER` and `AI_DAILY_LIMIT_TOTAL` on Render; 0 removes a limit. The `ADMIN_EMAIL` account is not limited.

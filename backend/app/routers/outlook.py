@@ -13,6 +13,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.ai_quota import enforce_ai_quota
 from app.database import get_db
 from app.models.document import DocumentSource
 from app.models.user import User
@@ -137,7 +138,7 @@ def get_status(user: User = Depends(AuthService.get_current_user)):
     }
 
 
-@router.post("/sync")
+@router.post("/sync", dependencies=[Depends(enforce_ai_quota)])
 async def sync_outlook(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(AuthService.get_current_user),

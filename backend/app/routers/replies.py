@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.ai_quota import enforce_ai_quota
 from app.database import get_db
 from app.models.sent_reply import SentReply
 from app.models.user import User
@@ -19,7 +20,7 @@ from app.services.reply_service import ReplyService
 router = APIRouter()
 
 
-@router.post("/draft", response_model=ReplyDraftResponse)
+@router.post("/draft", response_model=ReplyDraftResponse, dependencies=[Depends(enforce_ai_quota)])
 async def generate_reply_draft(
     request: ReplyDraftRequest,
     db: AsyncSession = Depends(get_db),

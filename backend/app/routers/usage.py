@@ -8,6 +8,7 @@ from typing import List
 from app.database import get_db
 from app.models.user import User
 from app.services.auth_service import AuthService
+from app.core.ai_quota import QUOTA_MARKER
 from app.models.ai_usage import AIUsage
 from pydantic import BaseModel
 
@@ -40,7 +41,7 @@ async def get_token_usage(
     # Total tokens all time
     total_stmt = select(
         func.sum(AIUsage.prompt_tokens + AIUsage.completion_tokens)
-    ).where(AIUsage.user_id == user.id)
+    ).where(AIUsage.user_id == user.id, AIUsage.model != QUOTA_MARKER)
     total_result = await db.scalar(total_stmt)
     total_tokens_all_time = total_result or 0
 
@@ -54,7 +55,7 @@ async def get_token_usage(
             func.sum(AIUsage.prompt_tokens + AIUsage.completion_tokens).label('total_tokens'),
             func.count(AIUsage.id).label('total_requests')
         )
-        .where(AIUsage.user_id == user.id)
+        .where(AIUsage.user_id == user.id, AIUsage.model != QUOTA_MARKER)
         .where(AIUsage.created_at >= six_months_ago)
         .group_by('month_start')
         .order_by('month_start')
