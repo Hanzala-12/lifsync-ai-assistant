@@ -1,5 +1,5 @@
 /** Documents: AI reads pasted text, photos and PDFs and pulls out the things to act on. */
-import { nowIso, uid, USER_ID, type Database, type Row, getFile, putFile } from "./db";
+import { nowIso, uid, USER_ID, type Database, type Row, getFile, putFile, commit, save, type StoredFile } from "./db";
 import { fail, find, paginate, route, type Request } from "./router";
 import { generate, parseJson, type Part } from "./ai";
 import { decrypt, decryptFile, encrypt, encryptFile, vaultKey } from "./vault";
@@ -81,8 +81,9 @@ async function process(request: Request, input: Source) {
   };
 
   let needsReview = 0;
-  const items = ((parsed.items ?? []) as Row[]).filter((raw) => raw && typeof raw === "object").map((raw) => {
-    const amount = raw.amount == null || Number.isNaN(Number(raw.amount)) ? null : Number(raw.amount);
+  const items = ((Array.isArray(parsed.items) ? parsed.items : []) as Row[]).filter((raw) => raw && typeof raw === "object").map((raw) => {
+    const number = Number(raw.amount);
+    const amount = raw.amount != null && number >= 0 && number < 1e9 ? number : null;
     const due = /^\d{4}-\d{2}-\d{2}$/.test(String(raw.due_date)) && !Number.isNaN(Date.parse(raw.due_date)) ? raw.due_date : null;
     let confidence = Math.max(0, Math.min(1, Number(raw.confidence ?? 0.5) || 0));
     const supported = grounded({ ...raw, amount }, text);
@@ -211,8 +212,9 @@ route("GET", "/api/documents/:id", async ({ db, params, vaultToken }) => {
 
 const itemsOf = (db: Database, id: string) => db.items.filter((i) => i.document_id === id);
 
-route("DELETE", "/api/documents/:id", ({ db, params }) => {
+route("DELETE", "/api/documents/:id", ({ db, params, vaultToken }) => {
   const document = find(db.documents, params.id, "Document");
+  if (document.is_vaulted) vaultKey(vaultToken);
   const at = nowIso();
   document.deleted_at = at;
   for (const item of itemsOf(db, params.id)) if (!item.deleted_at) Object.assign(item, { deleted_at: at });
@@ -225,17 +227,32 @@ route("PATCH", "/api/documents/:id/restore", ({ db, params }) => {
   return document;
 });
 
+const moving = new Set<string>();
+
 route("POST", "/api/documents/:id/vault", async ({ db, params, body, vaultToken }) => {
   const document = find(db.documents, params.id, "Document");
   const key = vaultKey(vaultToken);
   const vaulted = Boolean(body.vaulted);
-  if (vaulted !== document.is_vaulted) {
-    document.raw_text = vaulted ? await encrypt(key, document.raw_text) : await decrypt(key, document.raw_text);
-    const file = await getFile(document.id);
-    if (file) await putFile(document.id, vaulted ? await encryptFile(key, file) : await decryptFile(key, file));
-    document.is_vaulted = vaulted;
-    // Quotes copied from the document would give its contents away.
-    if (vaulted) for (const item of itemsOf(db, document.id)) item.source_text = null;
+  if (vaulted !== document.is_vaulted && !moving.has(document.id)) {
+    moving.add(document.id);
+    try {
+      const raw_text = vaulted ? await encrypt(key, document.raw_text) : await decrypt(key, document.raw_text);
+      const file = await getFile(document.id);
+      const files: Array<[string, StoredFile]> = file ? [[document.id, vaulted ? await encryptFile(key, file) : await decryptFile(key, file)]] : [];
+      const next = {
+        ...db,
+        documents: db.documents.map((d) => (d.id === document.id ? { ...d, raw_text, is_vaulted: vaulted } : d)),
+        // Quotes copied from the document would give its contents away.
+        items: db.items.map((i) => (vaulted && i.document_id === document.id ? { ...i, source_text: null } : i)),
+      };
+      await commit(next, files);
+      // Change the live records, so anything saved meanwhile is kept.
+      Object.assign(document, { raw_text, is_vaulted: vaulted });
+      if (vaulted) for (const item of itemsOf(db, document.id)) item.source_text = null;
+      await save();
+    } finally {
+      moving.delete(document.id);
+    }
   }
-  return payload(document, vaultToken);
+  return payload(find(db.documents, params.id, "Document"), vaultToken);
 });

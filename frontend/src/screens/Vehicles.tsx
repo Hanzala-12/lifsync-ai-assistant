@@ -58,7 +58,7 @@ export function Vehicles() {
           ) : null}
           <div className="mt-2 rounded-3xl bg-surface p-5">
             <p className="text-sm font-medium text-dim">{current.name}, this month</p>
-            <p className="mt-1 text-4xl font-bold tabular-nums">{rupees(summary.data?.total_spend_this_month ?? 0)}</p>
+            <p className="mt-1 text-4xl font-bold">{rupees(summary.data?.total_spend_this_month ?? 0)}</p>
             <p className="mt-1 text-sm text-dim">{summary.data?.total_litres_this_month ?? 0} litres</p>
             {summary.data?.anomaly_message ? <p className="mt-3 rounded-xl bg-warn-tint p-3 text-sm text-warn">{summary.data.anomaly_message}</p> : null}
             <div className="mt-4"><Button onClick={() => setSheet("fuel")}><Fuel className="size-5" /> Add fill-up</Button></div>
@@ -115,7 +115,7 @@ function Estimate({ price, onClose }: { price?: number; onClose: () => void }) {
         <Field spec={{ name: "km", label: "Distance in a month (km)", type: "number" }} value={km} onChange={setKm} />
         <Field spec={{ name: "average", label: "Average (km per litre)", type: "number" }} value={average} onChange={setAverage} />
         <Field spec={{ name: "rate", label: "Price per litre (Rs)", type: "number" }} value={rate} onChange={setRate} />
-        <p className="py-2 text-center text-3xl font-bold tabular-nums">{rupees(cost)}</p>
+        <p className="py-2 text-center text-3xl font-bold">{rupees(cost)}</p>
       </div>
     </Sheet>
   );

@@ -67,10 +67,30 @@ export async function save(): Promise<void> {
   handle.close();
 }
 
-export async function replaceAll(next: Partial<Database>): Promise<void> {
+/** Writes records and files in one transaction: all of it happens, or none of it. */
+export async function commit(state: Database, files: Array<[string, StoredFile]>, clearFirst = false): Promise<void> {
+  const handle = await open();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = handle.transaction([STORE, FILES], "readwrite");
+      const fileStore = tx.objectStore(FILES);
+      if (clearFirst) fileStore.clear();
+      for (const [id, file] of files) fileStore.put(file, id);
+      tx.objectStore(STORE).put(state, "db");
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    handle.close();
+  }
+}
+
+export async function replaceAll(next: Partial<Database>, files: Array<[string, StoredFile]>): Promise<void> {
   const db = await load();
-  Object.assign(db, emptyDatabase(), next);
-  await save();
+  const whole: Database = { ...emptyDatabase(), ...next, meta: next.meta ?? {} };
+  await commit(whole, files, true);
+  Object.assign(db, whole);
 }
 
 /** An original photo or PDF. `iv` is set when the bytes are encrypted for the vault. */
@@ -94,7 +114,6 @@ async function files<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) 
 export const putFile = (id: string, file: StoredFile) => files("readwrite", (s) => s.put(file, id));
 export const getFile = (id: string) => files<StoredFile | undefined>("readonly", (s) => s.get(id));
 export const deleteFile = (id: string) => files("readwrite", (s) => s.delete(id));
-export const clearFiles = () => files("readwrite", (s) => s.clear());
 
 export const uid = () => crypto.randomUUID();
 export const nowIso = () => new Date().toISOString();

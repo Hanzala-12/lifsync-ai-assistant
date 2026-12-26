@@ -1,5 +1,5 @@
 /** Dashboard, search, monthly report and the chat assistant. */
-import { addDays, dateKey, nowIso, round2, sum, uid, USER_ID, type Database, type Row } from "./db";
+import { addDays, dateKey, monthLabel, nowIso, recentMonths, round2, sum, uid, USER_ID, type Database, type Row } from "./db";
 import { fail, route } from "./router";
 import { generate } from "./ai";
 import { addReminder, liveReminders, newItem, visibleItems } from "./items";
@@ -15,18 +15,18 @@ route("GET", "/api/dashboard/upcoming", ({ db }) => {
     ...visibleItems(db)
       // Fetched bills are listed once, as bills.
       .filter((i) => !i.is_resolved && !i.is_duplicate && !i.requires_confirmation && !billItems.has(i.id))
-      .map((i) => ({ kind: "task", id: i.id, title: i.title, subtitle: i.entity_name ?? i.item_type, due_date: i.due_date, status: statusFor(i.due_date), amount_pkr: i.currency === "PKR" ? i.amount : null, path: `/documents/${i.document_id}` })),
+      .map((i) => ({ kind: "task", id: i.id, title: i.title, subtitle: i.entity_name ?? i.item_type, due_date: i.due_date, status: statusFor(i.due_date), amount_pkr: i.currency === "PKR" ? i.amount : null, path: i.document_id ? `/files/${i.document_id}` : "/tasks" })),
     ...db.bills
-      .filter((b) => accounts.has(b.utility_account_id) && b.bill_status !== "paid" && b.due_date)
+      .filter((b) => accounts.has(b.utility_account_id) && !b.deleted_at && b.bill_status !== "paid" && b.due_date)
       .map((b) => {
         const account = accounts.get(b.utility_account_id)!;
-        return { kind: "bill", id: b.id, title: `${account.provider_id} bill due`, subtitle: account.nickname || account.provider_id, due_date: b.due_date, status: statusFor(b.due_date), amount_pkr: b.payable_amount, path: "/utility" };
+        return { kind: "bill", id: b.id, title: `${account.provider_id} bill due`, subtitle: account.nickname || account.provider_id, due_date: b.due_date, status: statusFor(b.due_date), amount_pkr: b.payable_amount, path: `/bills/${account.id}` };
       }),
     ...db.medications
       .filter((m) => m.is_active)
       .map((m) => medicationView(db, m))
       .filter((m) => m.next_refill_date)
-      .map((m) => ({ kind: "medication", id: m.id, title: `Refill ${m.name}`, subtitle: m.dosage, due_date: m.next_refill_date, status: statusFor(m.next_refill_date), amount_pkr: m.cost_per_fill_pkr, path: "/medications" })),
+      .map((m) => ({ kind: "medication", id: m.id, title: `Refill ${m.name}`, subtitle: m.dosage, due_date: m.next_refill_date, status: statusFor(m.next_refill_date), amount_pkr: m.cost_per_fill_pkr, path: "/medicines" })),
   ];
   const rank = ["overdue", "due_soon", "upcoming"];
   rows.sort((a, b) => rank.indexOf(a.status) - rank.indexOf(b.status) || (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999"));
@@ -54,7 +54,7 @@ route("GET", "/api/search", ({ db, query }) => {
     items: items.slice(0, limit),
     reminders: liveReminders(db).filter((r) => ids.has(r.extracted_item_id)).slice(0, limit),
     utility_accounts: liveAccounts(db)
-      .filter((a) => has(a.provider_id, a.reference_number, a.nickname, a.property_label))
+      .filter((a) => has(a.provider_id, a.reference_number, a.nickname, a.property_label) || (/^[\d\s-]+$/.test(q) && a.reference_number.includes(q.replace(/[\s-]/g, ""))))
       .slice(0, limit)
       .map((a) => ({ ...a, provider_name: providerName(a.provider_id) })),
   };
@@ -109,8 +109,38 @@ route("POST", "/api/assistant/chat", async ({ db, body }) => {
 });
 
 // Sample data, so someone new can look around.
-const DEMO = "[Demo]";
-const isDemo = (d: Row) => d.title.startsWith(DEMO);
+const isDemo = (d: Row) => Boolean(d.demo) || d.title.startsWith("[Demo]");
+
+/** A meter, a bike and a medicine, so every screen has something to show. */
+function seedExtras(db: Database) {
+  const now = nowIso();
+  const base = { user_id: USER_ID, demo: true, created_at: now, updated_at: now };
+  const months = recentMonths(12);
+  const units = [131, 118, 142, 196, 268, 342, 318, 251, 204, 166, 159, 100];
+  const account = {
+    ...base, id: uid(), provider_id: "IESCO", reference_number: "01234567890123", nickname: "Home meter", property_label: null,
+    consumer_name: null, budget_limit: null, split_count: 1, suffix: "U", last_checked_at: now,
+    history: months.map((month, i) => ({ month, units: units[i], amount: units[i] * 42, paid: units[i] * 42 })),
+  };
+  db.accounts.push(account);
+  const due = addDays(dateKey(), 5);
+  const item = newItem({ document_id: null, title: "IESCO electricity bill", item_type: "bill", amount: 4200, entity_name: "IESCO", due_date: due });
+  db.items.push(item);
+  db.bills.push({
+    ...base, id: uid(), utility_account_id: account.id, extracted_item_id: item.id, billing_month_key: months[11], billing_month: monthLabel(months[11]),
+    due_date: due, issue_date: null, payable_amount: 4200, after_due_amount: 4380, late_until: null, after_late_amount: null,
+    units_consumed: 100, bill_status: "new", paid_at: null, anomaly_explanation: null,
+  });
+  addReminder(db, item);
+  const vehicle = { ...base, id: uid(), name: "Honda CD 70", fuel_type: "petrol", license_plate: null, monthly_budget_pkr: null, expected_mileage_kmpl: null, expected_distance_km: null, is_active: true };
+  db.vehicles.push(vehicle);
+  for (const [ago, litres, odometer] of [[16, 8, 12040], [3, 7.5, 12385]]) {
+    db.fuelLogs.push({ ...base, id: uid(), vehicle_id: vehicle.id, log_date: addDays(dateKey(), -ago), litres, amount_pkr: Math.round(litres * 265), odometer_km: odometer, price_per_litre: 265, notes: null, deleted_at: null });
+  }
+  const medicine = { ...base, id: uid(), name: "Panadol", dosage: "500 mg", quantity_per_fill: 20, days_supply: 10, cost_per_fill_pkr: 200, pharmacy_name: null, notes: null, is_active: true };
+  db.medications.push(medicine);
+  db.fills.push({ ...base, id: uid(), medication_id: medicine.id, fill_date: addDays(dateKey(), -5), cost_pkr: 200, quantity: 20, days_supply: 10, next_refill_date: addDays(dateKey(), 2), pharmacy_name: null, notes: null, reminder_sent: false });
+}
 
 function demoStatus(db: Database) {
   const documents = db.documents.filter(isDemo).length;
@@ -121,13 +151,12 @@ route("GET", "/api/demo/status", ({ db }) => demoStatus(db));
 route("POST", "/api/demo/seed", async ({ db }) => {
   if (db.documents.some(isDemo)) return { ...demoStatus(db), seeded: false };
   const samples: Array<[string, string, number | null, number, string]> = [
-    ["Pay IESCO electricity bill", "bill", 8450, 5, "IESCO"],
     ["Book follow-up with physician", "appointment", null, 10, "Chughtai Lab"],
-    ["Review Netflix plan and renew", "subscription", 1100, 14, "Netflix"],
+    ["Netflix renews", "subscription", 1100, 14, "Netflix"],
   ];
   for (const [title, item_type, amount, days, entity_name] of samples) {
     const document = {
-      id: uid(), user_id: USER_ID, title: `${DEMO} ${entity_name}`, raw_text: `${title}. Sample data.`, source: "manual", document_type: "general",
+      id: uid(), user_id: USER_ID, demo: true, title, raw_text: `${title}. An example to show how LifeSync works.`, source: "manual", document_type: "general",
       ai_processed: true, is_vaulted: false, extraction_status: "success", original_filename: null, deleted_at: null, created_at: nowIso(), updated_at: nowIso(),
     };
     const item = newItem({ document_id: document.id, title, item_type, amount, entity_name, due_date: addDays(dateKey(), days) });
@@ -135,6 +164,7 @@ route("POST", "/api/demo/seed", async ({ db }) => {
     db.items.push(item);
     addReminder(db, item);
   }
+  seedExtras(db);
   return { ...demoStatus(db), seeded: true };
 });
 route("DELETE", "/api/demo/clear", ({ db }) => {
@@ -143,6 +173,18 @@ route("DELETE", "/api/demo/clear", ({ db }) => {
   db.reminders = db.reminders.filter((r) => !items.has(r.extracted_item_id));
   db.items = db.items.filter((i) => !items.has(i.id));
   db.documents = db.documents.filter((d) => !ids.has(d.id));
+  const accounts = new Set(db.accounts.filter((a) => a.demo).map((a) => a.id));
+  const billItems = new Set(db.bills.filter((b) => accounts.has(b.utility_account_id)).map((b) => b.extracted_item_id));
+  db.items = db.items.filter((i) => !billItems.has(i.id));
+  db.reminders = db.reminders.filter((r) => !billItems.has(r.extracted_item_id));
+  db.bills = db.bills.filter((b) => !accounts.has(b.utility_account_id));
+  db.accounts = db.accounts.filter((a) => !a.demo);
+  // Fill-ups and packs the person logged themselves stay, and so does what they belong to.
+  db.fuelLogs = db.fuelLogs.filter((l) => !l.demo);
+  db.vehicles = db.vehicles.filter((v) => !v.demo || db.fuelLogs.some((l) => l.vehicle_id === v.id));
+  db.fills = db.fills.filter((f) => !f.demo);
+  db.medications = db.medications.filter((m) => !m.demo || db.fills.some((f) => f.medication_id === m.id));
+  for (const kept of [...db.vehicles, ...db.medications]) delete kept.demo;
   return { ...demoStatus(db), deleted: { documents: ids.size, items: items.size } };
 });
 

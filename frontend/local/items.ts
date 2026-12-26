@@ -134,7 +134,18 @@ route("PATCH", "/api/items/bulk/confirm", bulk((db, item) => void confirm(db, it
 route("PATCH", "/api/items/bulk/reject", bulk((_db, item) => void update(item, { deleted_at: nowIso() })));
 route("PATCH", "/api/items/bulk/due-date", bulk((_db, item, body) => void update(item, { due_date: body.due_date ?? null })));
 route("PATCH", "/api/items/:id/confirm", ({ db, params }) => confirm(db, find(db.items, params.id, "Item")));
-route("PATCH", "/api/items/:id/mark-done", ({ db, params }) => resolve(find(db.items, params.id, "Item"), true));
+/** A fetched bill and its task are one thing seen twice. */
+function syncBill(db: Database, item: Row, changes: Row): void {
+  for (const bill of db.bills.filter((b) => b.extracted_item_id === item.id)) Object.assign(bill, changes);
+}
+const paidFields = (done: boolean) => ({ bill_status: done ? "paid" : "new", paid_at: done ? nowIso() : null });
+
+route("PATCH", "/api/items/:id/mark-done", ({ db, params }) => {
+  const item = find(db.items, params.id, "Item");
+  const result = resolve(item, true);
+  syncBill(db, item, paidFields(true));
+  return result;
+});
 
 route("PATCH", "/api/items/:id", ({ db, params, body }) => {
   const item = find(db.items, params.id, "Item");
@@ -142,14 +153,22 @@ route("PATCH", "/api/items/:id", ({ db, params, body }) => {
   if (changes.duplicate_of === item.id) fail(400, "An item cannot reference itself as original");
   if (changes.duplicate_of) changes.is_duplicate = true;
   if (changes.is_duplicate === false) changes.duplicate_of = null;
-  if (is_resolved !== undefined) resolve(item, Boolean(is_resolved));
+  if (is_resolved !== undefined) {
+    resolve(item, Boolean(is_resolved));
+    syncBill(db, item, paidFields(Boolean(is_resolved)));
+  }
   return update(item, changes);
 });
 
-route("DELETE", "/api/items/:id", ({ db, params }) => void update(find(db.items, params.id, "Item"), { deleted_at: nowIso() }));
+route("DELETE", "/api/items/:id", ({ db, params }) => {
+  const item = find(db.items, params.id, "Item");
+  update(item, { deleted_at: nowIso() });
+  syncBill(db, item, { deleted_at: nowIso() });
+});
 
 route("PATCH", "/api/items/:id/restore", ({ db, params }) => {
   const item = db.items.find((i) => i.id === params.id && i.deleted_at) ?? fail(404, "Item not found");
+  syncBill(db, item, { deleted_at: null });
   return update(item, { deleted_at: null });
 });
 

@@ -229,6 +229,8 @@ export type UtilityBill = {
   after_due_amount: number | null;
   units_consumed: number | null;
   customer_name: string | null;
+  late_until?: string | null;
+  after_late_amount?: number | null;
   bill_source_url: string | null;
   bill_status: string;
   new_bill: boolean;
@@ -255,6 +257,12 @@ export type UtilityAccount = {
   split_count: number;
   last_checked_at: string | null;
   latest_bill: UtilityBill | null;
+  sample?: boolean;
+  needs_code: boolean;
+  can_fetch: boolean;
+  official_url: string | null;
+  suffix?: "U" | "R";
+  history?: Array<{ month: string; units: number; amount: number; paid: number }>;
 };
 
   export type UtilityAnalytics = {
@@ -363,8 +371,8 @@ export function getDocument(id: string, vaultToken?: string) {
   return apiRequest<{ document: DocumentItem; items: Item[] }>(`/api/documents/${id}`, { headers });
 }
 
-export function deleteDocument(id: string) {
-  return apiRequest<void>(`/api/documents/${id}`, { method: "DELETE" });
+export function deleteDocument(id: string, vaultToken?: string) {
+  return apiRequest<void>(`/api/documents/${id}`, { method: "DELETE", headers: vaultToken ? { "x-vault-token": vaultToken } : {} });
 }
 
 export function restoreDocument(id: string) {
@@ -646,6 +654,7 @@ export function listUtilityAccounts(page = 1, limit = 100) {
 export function updateUtilityAccount(
   id: string,
   payload: Partial<{
+    reference_number: string;
     nickname: string | null;
     property_label: string | null;
     billing_cycle: "monthly" | "bimonthly" | "quarterly" | null;
@@ -670,7 +679,7 @@ export function createUtilityAccount(payload: {
   budget_limit?: number | null;
   split_count?: number;
 }) {
-  return apiRequest<UtilityAccount | { status: string; message: string }>("/api/utility/accounts", {
+  return apiRequest<UtilityAccount>("/api/utility/accounts", {
     method: "POST",
     body: payload,
   });
@@ -684,9 +693,10 @@ export function restoreUtilityAccount(id: string) {
   return apiRequest<UtilityAccount>(`/api/utility/accounts/${id}/restore`, { method: "PATCH" });
 }
 
-export function fetchUtilityNow(id: string) {
-  return apiRequest<{ success: boolean; new_bill: boolean; bill: UtilityBill | null; error: string | null }>(`/api/utility/accounts/${id}/fetch`, {
+export function fetchUtilityNow(id: string, typed?: { code: string; suffix: "U" | "R" }) {
+  return apiRequest<{ success: boolean; new_bill: boolean; bill: UtilityBill | null; captcha: string | null; wrong_code: boolean }>(`/api/utility/accounts/${id}/fetch`, {
     method: "POST",
+    body: typed ?? {},
   });
 }
 

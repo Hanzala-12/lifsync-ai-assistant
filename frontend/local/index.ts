@@ -4,6 +4,7 @@ import { load, save, type Row } from "./db";
 import { match } from "./router";
 import { deliverDueReminders } from "./items";
 import { canReadWebsites } from "./http";
+import { canFetch, needsCode } from "./billProviders";
 import { liveAccounts, refreshAccount } from "./utility";
 import "./documents";
 import "./vault";
@@ -12,6 +13,7 @@ import "./fuelPrices";
 import "./medication";
 import "./groceries";
 import "./overview";
+import "./insights";
 
 export type LocalRequest = {
   method?: string;
@@ -32,7 +34,7 @@ async function dailyCheck(): Promise<void> {
   if (!canReadWebsites() || Date.now() - lastDaily < 60_000) return;
   lastDaily = Date.now();
   const db = await load();
-  const stale = liveAccounts(db).filter((a) => !a.last_checked_at || Date.now() - Date.parse(a.last_checked_at) > 20 * 3_600_000);
+  const stale = liveAccounts(db).filter((a) => canFetch(a.provider_id) && !needsCode(a.provider_id) && (!a.last_checked_at || Date.now() - Date.parse(a.last_checked_at) > 20 * 3_600_000));
   for (const account of stale) await refreshAccount(db, account);
   if (stale.length) await save();
 }

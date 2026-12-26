@@ -1,7 +1,7 @@
 /** Utility accounts and bills. */
 import { addDays, dateKey, daysUntil, nowIso, recentMonths, round2, sum, uid, USER_ID, type Database, type Row } from "./db";
 import { fail, find, paginate, route } from "./router";
-import { fetchBill, officialBillUrl, type Bill } from "./billProviders";
+import { canFetch, fetchBill, needsCode, officialBillUrl, startCodeCheck, submitCode, type Bill, type CodeChallenge, type CodeSession } from "./billProviders";
 import { canReadWebsites, WEB_ONLY_MESSAGE } from "./http";
 import { addReminder, newItem, notify } from "./items";
 import { textPdf } from "./pdf";
@@ -23,7 +23,7 @@ export const providerName = (id: string) => PROVIDERS.get(id)?.name ?? id;
 export const liveAccounts = (db: Database) => db.accounts.filter((a) => !a.deleted_at);
 
 const billsOf = (db: Database, accountId: string) =>
-  db.bills.filter((b) => b.utility_account_id === accountId).sort((a, b) => b.billing_month_key.localeCompare(a.billing_month_key) || b.fetched_at.localeCompare(a.fetched_at));
+  db.bills.filter((b) => b.utility_account_id === accountId && !b.deleted_at).sort((a, b) => b.billing_month_key.localeCompare(a.billing_month_key) || b.fetched_at.localeCompare(a.fetched_at));
 
 function billView(account: Row, bill: Row, isNew = false): Row {
   return {
@@ -42,6 +42,10 @@ function accountView(db: Database, account: Row): Row {
     ...account,
     provider_name: provider?.name ?? account.provider_id,
     provider_region: provider?.region ?? "Unknown",
+    needs_code: !account.demo && needsCode(account.provider_id),
+    sample: Boolean(account.demo),
+    can_fetch: !account.demo && canFetch(account.provider_id),
+    official_url: officialBillUrl(account.provider_id, account.reference_number),
     latest_bill: latest ? billView(account, latest, Date.now() - Date.parse(latest.created_at) < 86_400_000) : null,
   };
 }
@@ -54,11 +58,20 @@ function anomaly(db: Database, account: Row, month: string, amount: number | nul
 }
 
 /** Saves a fetched bill; one per account per month. */
-export function saveBill(db: Database, account: Row, bill: Bill): { bill: Row; isNew: boolean } {
+export function saveBill(db: Database, account: Row, fetched: Bill): { bill: Row; isNew: boolean } {
+  const { history, ...bill } = fetched;
+  // The bill prints the last year of use; keep it with the account.
+  const months = new Map<string, Row>((history.length ? history : ((account.history ?? []) as Row[])).map((m) => [m.month, m]));
+  // The month just billed belongs on the chart too.
+  if (bill.units_consumed != null && bill.payable_amount != null) months.set(bill.billing_month_key, { month: bill.billing_month_key, units: bill.units_consumed, amount: bill.payable_amount, paid: 0 });
+  account.history = [...months.values()].sort((a, b) => a.month.localeCompare(b.month));
   const existing = db.bills.find((b) => b.utility_account_id === account.id && b.billing_month_key === bill.billing_month_key);
   if (existing) {
     for (const [key, value] of Object.entries(bill)) if (value != null) existing[key] = value;
+    existing.deleted_at = null;
     existing.fetched_at = nowIso();
+    const item = db.items.find((i) => i.id === existing.extracted_item_id);
+    if (item) Object.assign(item, { amount: existing.payable_amount, due_date: existing.due_date, deleted_at: null });
     return { bill: existing, isNew: false };
   }
 
@@ -95,6 +108,19 @@ export async function refreshAccount(db: Database, account: Row) {
   return "bill" in result ? { ...saveBill(db, account, result.bill), error: null } : { bill: null, isNew: false, error: result.error };
 }
 
+/** Tidies what was typed, and says what is wrong before any website is asked. */
+function cleanReference(provider: string, raw: unknown): string {
+  let value = String(raw ?? "").trim();
+  if (!value) fail(422, "Enter the reference number");
+  if (needsCode(provider)) {
+    value = value.replace(/[\s-]/g, "").replace(/[UR]$/i, "");
+    if (!/^\d{13,14}$/.test(value)) fail(422, "An electricity reference number has 14 digits. Check your bill.");
+    return value.padStart(14, "0");
+  }
+  if (value.length > 30 || value.replace(/\D/g, "").length < 5) fail(422, "That number looks too short. Check your bill.");
+  return provider.startsWith("PTCL") ? value : value.replace(/[\s-]/g, "");
+}
+
 function checkSettings(body: Row) {
   if (body.budget_limit != null && !(body.budget_limit >= 0 && body.budget_limit < 1e8)) fail(422, "Enter a smaller budget");
   if (body.split_count != null && !(body.split_count >= 1 && body.split_count <= 20)) fail(422, "Split must be between 1 and 20");
@@ -110,10 +136,9 @@ route("GET", "/api/utility/accounts", ({ db, query }) => {
 
 route("POST", "/api/utility/accounts", async ({ db, body }) => {
   const provider = PROVIDERS.get(String(body.provider_id ?? "").toUpperCase());
-  const reference = String(body.reference_number ?? "").trim();
   if (!provider) fail(400, "Unknown provider");
   if (provider.category !== body.category) fail(400, `${provider.id} belongs to '${provider.category}'.`);
-  if (!reference) fail(422, "Enter the reference number");
+  const reference = cleanReference(provider.id, body.reference_number);
   checkSettings(body);
   let account = db.accounts.find((a) => a.provider_id === provider.id && a.reference_number === reference);
   if (account && !account.deleted_at) fail(409, `You already track ${provider.id} reference '${reference}'.`);
@@ -127,20 +152,44 @@ route("POST", "/api/utility/accounts", async ({ db, body }) => {
     billing_cycle: body.billing_cycle || (provider.id === "IESCO" ? "bimonthly" : "monthly"),
     budget_limit: body.budget_limit ?? null, split_count: body.split_count ?? 1, is_active: true, deleted_at: null,
   });
-  if (!canReadWebsites()) return { status: "saved", message: `Account saved. ${WEB_ONLY_MESSAGE}` };
-  const outcome = await refreshAccount(db, account);
-  if (outcome.error) return { status: "saved", message: outcome.error === "No bill found" ? "Account saved. No bill was found for this reference yet." : "Account saved. The provider website did not respond; try again later." };
+  // Electricity needs the person to read a picture code, so the screen asks next.
+  if (needsCode(provider.id) || !canFetch(provider.id) || !canReadWebsites()) return accountView(db, account);
+  await refreshAccount(db, account);
   return accountView(db, account);
 });
 
 route("PATCH", "/api/utility/accounts/:id", ({ db, params, body }) => {
   checkSettings(body);
   const account = find(db.accounts, params.id, "Account");
+  const plain = (v: unknown) => String(v ?? "").replace(/[\s-]/g, "").replace(/[UR]$/i, "").replace(/^0+/, "");
+  // An unchanged number is left alone, however it was typed when first added.
+  if (body.reference_number !== undefined && plain(body.reference_number) === plain(account.reference_number)) delete body.reference_number;
+  if (body.reference_number !== undefined) {
+    const reference = cleanReference(account.provider_id, body.reference_number);
+    if (reference !== account.reference_number) {
+      if (liveAccounts(db).some((a) => a.provider_id === account.provider_id && a.reference_number === reference)) fail(409, "You already track that number.");
+      // Bills of the old number belong to another meter.
+      removeBills(db, account.id);
+      account.history = [];
+      body.reference_number = reference;
+    }
+  }
   Object.assign(account, body);
   account.split_count ||= 1;
   return accountView(db, account);
 });
+/** Takes an account's bills, and their tasks, out of every list. */
+function removeBills(db: Database, accountId: string) {
+  const at = nowIso();
+  for (const bill of db.bills.filter((b) => b.utility_account_id === accountId && !b.deleted_at)) {
+    bill.deleted_at = at;
+    const item = db.items.find((i) => i.id === bill.extracted_item_id);
+    if (item) item.deleted_at = at;
+  }
+}
+
 route("DELETE", "/api/utility/accounts/:id", ({ db, params }) => {
+  removeBills(db, params.id);
   Object.assign(find(db.accounts, params.id, "Account"), { deleted_at: nowIso(), is_active: false });
 });
 route("PATCH", "/api/utility/accounts/:id/restore", ({ db, params }) => {
@@ -149,13 +198,38 @@ route("PATCH", "/api/utility/accounts/:id/restore", ({ db, params }) => {
   return accountView(db, account);
 });
 
-route("POST", "/api/utility/accounts/:id/fetch", async ({ db, params }) => {
+/** Picture codes waiting to be typed, one per account. Kept in memory only. */
+const waiting = new Map<string, CodeSession>();
+
+function ask(account: Row, challenge: CodeChallenge | null, wrong = false) {
+  if (!challenge) fail(503, `${account.provider_id} website did not respond. Try again in a little while.`);
+  waiting.set(account.id, challenge.session);
+  return { success: false, new_bill: false, bill: null, captcha: challenge.image, wrong_code: wrong };
+}
+
+route("POST", "/api/utility/accounts/:id/fetch", async ({ db, params, body }) => {
   const account = find(db.accounts, params.id, "Account");
+  if (!canFetch(account.provider_id)) fail(422, `The app cannot fetch ${providerName(account.provider_id)} bills. Open the official website, or add a photo of the bill.`);
   if (!canReadWebsites()) fail(503, WEB_ONLY_MESSAGE);
-  const outcome = await refreshAccount(db, account);
-  if (outcome.error === "No bill found") fail(400, `No current bill was found for reference '${account.reference_number}' on ${account.provider_id}. Check the number, or try again later.`);
-  if (outcome.error) fail(503, `${account.provider_id} website is currently unavailable. Try again later.`);
-  return { success: true, new_bill: outcome.isNew, bill: billView(account, outcome.bill!, outcome.isNew), error: null };
+  const missing = `No bill was found for this number on ${account.provider_id}. Check the number and try again.`;
+  const down = `${account.provider_id} website did not respond. Try again in a little while.`;
+
+  if (!needsCode(account.provider_id)) {
+    const outcome = await refreshAccount(db, account);
+    if (outcome.error) fail(outcome.error === "No bill found" ? 400 : 503, outcome.error === "No bill found" ? missing : down);
+    return { success: true, new_bill: outcome.isNew, bill: billView(account, outcome.bill!, outcome.isNew), captcha: null, wrong_code: false };
+  }
+
+  const session = waiting.get(account.id);
+  if (!body.code || !session) return ask(account, await startCodeCheck(account.provider_id).catch(() => null));
+  waiting.delete(account.id);
+  const result = await submitCode(session, account.reference_number, String(body.code), body.suffix === "R" ? "R" : "U");
+  if ("next" in result) return ask(account, result.next, true);
+  if ("error" in result) fail(result.error === "No bill found" ? 400 : 503, result.error === "No bill found" ? missing : down);
+  account.last_checked_at = nowIso();
+  if (body.suffix) account.suffix = body.suffix;
+  const saved = saveBill(db, account, result.bill);
+  return { success: true, new_bill: saved.isNew, bill: billView(account, saved.bill, saved.isNew), captcha: null, wrong_code: false };
 });
 
 function billAndAccount(db: Database, id: string): [Row, Row] {
@@ -190,7 +264,7 @@ route("GET", "/api/utility/bills/:id/snapshot-pdf", ({ db, params }) => {
 
 route("GET", "/api/utility/analytics", ({ db }) => {
   const accounts = new Map(liveAccounts(db).map((a) => [a.id, a]));
-  const bills = db.bills.filter((b) => accounts.has(b.utility_account_id));
+  const bills = db.bills.filter((b) => accounts.has(b.utility_account_id) && !b.deleted_at);
   const months = recentMonths(6);
   const total = (rows: Row[]) => round2(sum(rows.map((b) => b.payable_amount ?? 0)));
   const unpaid = bills.filter((b) => b.bill_status !== "paid");

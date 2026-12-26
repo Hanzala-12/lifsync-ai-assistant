@@ -1,5 +1,5 @@
 /** Export and restore, so a lost or replaced phone does not mean lost data. The API key is left out. */
-import { clearFiles, COLLECTIONS, dateKey, getFile, load, putFile, replaceAll, type Database } from "./db";
+import { COLLECTIONS, dateKey, getFile, load, replaceAll, type Database, type StoredFile } from "./db";
 import { saveFile } from "@/lib/saveFile";
 
 type SavedFile = { id: string; name: string; type: string; iv?: string; data: string };
@@ -30,13 +30,18 @@ export async function restoreBackup(file: File): Promise<void> {
   } catch {
     throw new Error("That file is not a LifeSync backup.");
   }
-  const data = parsed.data;
-  if (parsed.app !== "lifesync" || !data || COLLECTIONS.some((name) => data[name] && !Array.isArray(data[name]))) {
-    throw new Error("That file is not a LifeSync backup.");
-  }
+  const bad = new Error("That file is not a LifeSync backup.");
+  const data = parsed?.data;
+  const rowsOk = (rows: unknown) => Array.isArray(rows) && rows.every((r) => r && typeof r === "object");
+  // A real backup lists documents and tasks; anything else would wipe the phone for nothing.
+  if (parsed.app !== "lifesync" || !data || !data.documents || !data.items || COLLECTIONS.some((name) => data[name] && !rowsOk(data[name]))) throw bad;
+  if (parsed.files && !rowsOk(parsed.files)) throw bad;
   // Decode everything before touching what is on the phone.
-  const files = (parsed.files ?? []).map((f) => ({ id: f.id, value: { name: f.name, type: f.type, iv: f.iv ? decode(f.iv) : undefined, data: decode(f.data).buffer } }));
-  await clearFiles();
-  for (const f of files) await putFile(f.id, f.value);
-  await replaceAll(data);
+  let files: Array<[string, StoredFile]>;
+  try {
+    files = (parsed.files ?? []).map((f) => [f.id, { name: f.name, type: f.type, iv: f.iv ? decode(f.iv) : undefined, data: decode(f.data).buffer }]);
+  } catch {
+    throw bad;
+  }
+  await replaceAll(data, files);
 }

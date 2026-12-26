@@ -1,16 +1,75 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bell, CalendarDays, Camera, Check, CircleAlert, Fuel, Lock, Pill, Receipt, ScanLine, Search, Sparkles, Zap } from "lucide-react";
+import { Bell, CalendarDays, Camera, Check, CircleAlert, CircleCheckBig, Lock, Pill, Search, Sparkles, Zap } from "lucide-react";
 import { getDashboardUpcoming, getDemoStatus, listItems, listNotifications, markItemDone, markUtilityBillPaid, seedDemoData, clearDemoData, DashboardUpcomingItem } from "@/lib/services";
-import { daysFromNow, dueTone, run, rupees, shortDate, useData, when } from "../ui/data";
+import { daysFromNow, dueTone, run, rupees, shortDate, tap, today, useData, when } from "../ui/data";
+import { listUtilityAccounts } from "@/lib/services";
+import { accountName, billIsOld, monthName } from "../ui/bill";
+import { canReadWebsites } from "@/local/http";
 import { vault } from "../ui/vaultToken";
 import { Button, Empty, Group, IconButton, Loading, Row, Screen, Sheet } from "../ui/kit";
 
-const icons = { bill: Zap, task: Receipt, medication: Pill, alert: CircleAlert };
+const icons = { bill: Zap, task: CircleCheckBig, medication: Pill, alert: CircleAlert };
 
-function greeting() {
-  const hour = new Date().getHours();
-  return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+const todayLabel = () => new Date().toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+
+/** The next 30 days: one stem for each day money is due, taller for bigger amounts. */
+function Runway({ dues }: { dues: DashboardUpcomingItem[] }) {
+  const [picked, setPicked] = useState<number | null>(null);
+  const days = new Map<number, { amount: number; late: boolean; date: string }>();
+  for (const item of dues) {
+    if (!item.due_date) continue;
+    const day = Math.max(0, Math.min(29, daysFromNow(item.due_date)));
+    const mark = days.get(day) ?? { amount: 0, late: false, date: item.due_date };
+    days.set(day, { ...mark, amount: mark.amount + (item.amount_pkr ?? 0), late: mark.late || item.status === "overdue" });
+  }
+  const top = Math.max(...[...days.values()].map((d) => d.amount), 1);
+  const shown = (picked != null ? days.get(picked) : null) ?? [...days.values()].sort((a, b) => b.amount - a.amount)[0];
+  const end = new Date(Date.parse(today()) + 29 * 86_400_000).toISOString().slice(0, 10);
+  return (
+    <div className="mt-4">
+      {shown ? <p className="pb-1 text-[13px] font-bold" role="status">{shortDate(shown.date)}: {rupees(shown.amount)}</p> : null}
+      <div className="flex h-12 items-end gap-[3px] border-b border-white/30">
+        {Array.from({ length: 30 }, (_, day) => {
+          const mark = days.get(day);
+          if (!mark) return <span key={day} aria-hidden className="min-w-0 flex-1" />;
+          return (
+            <button key={day} type="button" aria-label={`${shortDate(mark.date)}, ${rupees(mark.amount)}`} onClick={() => { tap(); setPicked(day); }} className="flex h-full min-w-0 flex-1 items-end">
+              <span className={`bar-rise w-full rounded-t-sm ${mark.late ? "bg-[#ff9d94]" : "bg-[#ffd47a]"}`} style={{ height: `${30 + (mark.amount / top) * 70}%` }} />
+            </button>
+          );
+        })}
+      </div>
+      <div className="flex gap-[3px]" aria-hidden>{Array.from({ length: 30 }, (_, day) => <span key={day} className="flex h-1.5 min-w-0 flex-1 justify-center">{day % 7 === 0 ? <span className="w-px bg-white/45" /> : null}</span>)}</div>
+      <div className="mt-1 flex justify-between text-xs text-white/70"><span>Today</span><span>{shortDate(end)}</span></div>
+    </div>
+  );
+}
+
+/** One line of the agenda: the date on the left, what is due, and how much. */
+function Due({ item, onClick }: { item: DashboardUpcomingItem; onClick: () => void }) {
+  const tone = item.status === "overdue" ? "text-bad" : dueTone(item.due_date) === "warn" ? "text-warn" : "";
+  const Icon = icons[item.kind];
+  return (
+    <button type="button" onClick={onClick} className="flex min-h-[72px] w-full items-center gap-3 border-b border-line px-1 py-3 text-left last:border-0 active:bg-fill">
+      <span className={`w-11 shrink-0 text-center ${tone}`}>
+        {item.due_date ? (
+          <>
+            <span className="block text-2xl font-bold leading-none">{Number(item.due_date.slice(8, 10))}</span>
+            <span className="mt-0.5 block text-xs font-semibold">{monthName(item.due_date.slice(0, 7))}</span>
+          </>
+        ) : <Icon aria-hidden className="mx-auto size-6 text-dim" />}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="line-clamp-2 break-words text-base font-semibold leading-snug">{item.title}</span>
+        <span className="mt-0.5 flex items-center gap-1.5 text-sm text-dim">
+          <Icon aria-hidden className="size-3.5 shrink-0" />
+          <span className={`shrink-0 ${tone}`}>{when(item.due_date)}</span>
+        </span>
+      </span>
+      <span className="max-w-[40%] shrink-0 break-words text-right text-[17px] font-bold">{rupees(item.amount_pkr)}</span>
+    </button>
+  );
 }
 
 export function Home() {
@@ -19,11 +78,13 @@ export function Home() {
   const alerts = useData(() => listNotifications(1, 1), "", "unread");
   const review = useData(() => listItems({ requires_confirmation: true, limit: 1 }), "", "to-check");
   const demo = useData(getDemoStatus);
+  const accounts = useData(() => listUtilityAccounts(1, 100), "", "bills");
   const [open, setOpen] = useState<DashboardUpcomingItem | null>(null);
+  const stale = canReadWebsites() ? (accounts.data?.items ?? []).filter(billIsOld) : [];
 
   const items = upcoming.data?.items ?? [];
   // "To pay" is what is late or due in the next 30 days.
-  const payable = items.filter((i) => i.kind !== "medication" && i.amount_pkr && (!i.due_date || daysFromNow(i.due_date) <= 30));
+  const payable = items.filter((i) => i.amount_pkr && (!i.due_date || daysFromNow(i.due_date) <= 30));
   const total = payable.reduce((sum, i) => sum + (i.amount_pkr ?? 0), 0);
   const groups: Array<[string, DashboardUpcomingItem[]]> = [
     ["Late", items.filter((i) => i.status === "overdue")],
@@ -34,9 +95,10 @@ export function Home() {
 
   return (
     <Screen
-      title={greeting()}
+      title={todayLabel()}
       action={
         <>
+          <IconButton icon={Lock} label="Vault" onClick={() => { vault.viewing = true; navigate("/files"); }} />
           <IconButton icon={Search} label="Search" onClick={() => navigate("/search")} />
           <IconButton icon={Bell} label="Notifications" badge={alerts.data?.unread_count} onClick={() => navigate("/alerts")} />
         </>
@@ -46,27 +108,23 @@ export function Home() {
         <Loading />
       ) : (
         <>
-          <div className="mt-1 rounded-[28px] bg-surface p-5 shadow-[0_8px_24px_rgb(16_20_32/0.06)]">
-            <p className="text-sm font-semibold text-dim">To pay in the next 30 days</p>
-            <p className="mt-1 text-[40px] font-extrabold leading-tight tracking-tight tabular-nums">{rupees(total)}</p>
-            <p className="text-sm text-dim">
-              {payable.length ? `${payable.length} payment${payable.length > 1 ? "s" : ""}${payable[0].due_date ? `, next on ${shortDate(payable[0].due_date)}` : ""}` : "You're all caught up."}
+          {demo.data?.active ? (
+            <p className="flex items-center justify-between gap-3 px-1 text-sm text-dim">Sample data<button type="button" className="min-h-10 px-2 font-semibold text-brand" onClick={() => void run(clearDemoData, "Sample data removed.")}>Remove</button></p>
+          ) : null}
+          {items.length ? <section className="rounded-3xl bg-hero p-5 text-white">
+            <p className="text-sm font-medium text-white/75">To pay in the next 30 days</p>
+            <p className="mt-1 text-[44px] font-bold leading-none tracking-tight">{rupees(total)}</p>
+            <p className="mt-2 text-sm text-white/75">
+              {payable.length ? `${payable.length} payment${payable.length > 1 ? "s" : ""}${payable[0].due_date ? `, first ${when(payable[0].due_date).toLowerCase()}` : ""}` : "Nothing to pay right now."}
             </p>
-          </div>
+            <Runway dues={payable} />
+          </section> : null}
 
-          <div className="mt-4 grid grid-cols-4 gap-2">
-            {([
-              ["Scan", ScanLine, () => navigate("/add/photo")],
-              ["Vault", Lock, () => { vault.viewing = true; navigate("/files"); }],
-              ["Fuel", Fuel, () => navigate("/vehicles")],
-              ["Medicines", Pill, () => navigate("/medicines")],
-            ] as const).map(([label, Icon, go]) => (
-              <button key={label} type="button" onClick={go} className="flex flex-col items-center gap-1.5 rounded-2xl py-1 text-[13px] font-semibold active:scale-95">
-                <span className="grid size-14 place-items-center rounded-[20px] bg-tint text-brand"><Icon className="size-6" /></span>
-                {label}
-              </button>
-            ))}
-          </div>
+          {stale.length ? (
+            <Group>
+              {stale.map((a) => <Row key={a.id} icon={Zap} tone="brand" title={`Get the new ${accountName(a)} bill`} detail="Takes one 4-digit code" chevron onClick={() => navigate(`/bills/${a.id}?get=1`)} />)}
+            </Group>
+          ) : null}
 
           {toCheck ? (
             <Group>
@@ -76,35 +134,24 @@ export function Home() {
 
           {groups.map(([title, rows]) =>
             rows.length ? (
-              <Group key={title} title={title}>
-                {rows.map((i) => (
-                  <Row
-                    key={`${i.kind}-${i.id}`}
-                    icon={icons[i.kind]}
-                    tone={i.status === "overdue" ? "bad" : i.status === "due_soon" ? "warn" : "plain"}
-                    title={i.title}
-                    detail={i.subtitle}
-                    value={rupees(i.amount_pkr)}
-                    note={when(i.due_date)}
-                    noteTone={dueTone(i.due_date)}
-                    onClick={() => setOpen(i)}
-                  />
-                ))}
-              </Group>
+              <section key={title} className="mt-6">
+                <div className="flex items-baseline justify-between gap-3 border-b border-line px-1 pb-1.5">
+                  <h2 className="text-[15px] font-bold">{title}</h2>
+                  <span className="text-sm font-semibold text-dim">{rupees(rows.reduce((sum, i) => sum + (i.amount_pkr ?? 0), 0) || null)}</span>
+                </div>
+                {rows.map((i) => <Due key={`${i.kind}-${i.id}`} item={i} onClick={() => setOpen(i)} />)}
+              </section>
             ) : null,
           )}
 
           {!items.length ? (
-            <Empty icon={CalendarDays} title="Nothing due" hint="Take a photo of a bill and LifeSync will remind you before it is due.">
+            <Empty icon={CalendarDays} title="Nothing due" hint="Add your meter or take a photo of a bill. LifeSync reminds you before it is due.">
               <Button onClick={() => navigate("/add/photo")}><Camera className="size-5" /> Take a photo</Button>
               <Button kind="soft" onClick={() => void run(seedDemoData, "Sample data added.")}><Sparkles className="size-5" /> Try sample data</Button>
             </Empty>
           ) : null}
 
 
-          {demo.data?.active ? (
-            <div className="mt-4"><Button kind="soft" onClick={() => void run(clearDemoData, "Sample data removed.")}>Remove sample data</Button></div>
-          ) : null}
         </>
       )}
 
@@ -120,8 +167,8 @@ export function Home() {
             {open.kind === "task" ? (
               <Button onClick={() => void run(() => markItemDone(open.id), "Done.").then(() => setOpen(null))}><Check className="size-5" /> Mark as done</Button>
             ) : null}
-            <Button kind="soft" onClick={() => { setOpen(null); navigate(open.kind === "bill" ? "/bills" : open.kind === "medication" ? "/medicines" : open.path); }}>
-              {open.kind === "task" ? "Open the file" : "Show details"}
+            <Button kind="soft" onClick={() => { setOpen(null); navigate(open.path); }}>
+              {open.path.startsWith("/files/") ? "Open the file" : "Show details"}
             </Button>
           </div>
         </Sheet>

@@ -1,6 +1,6 @@
 /** PIN vault: vaulted document text is encrypted with a key derived from the PIN, which is never stored. */
 import { fail, route } from "./router";
-import { deleteFile, getFile, putFile, uid, type Database, type StoredFile } from "./db";
+import { commit, deleteFile, getFile, save, uid, type Database, type StoredFile } from "./db";
 
 const PREFIX = "vault:v1:";
 const ITERATIONS = 310_000;
@@ -119,9 +119,13 @@ route("POST", "/api/vault/change", async ({ db, body, vaultToken }) => {
     const file = await getFile(document.id);
     if (file) stored.push([document.id, await encryptFile(key, await decryptFile(old, file))]);
   }
+  const changed = new Map(texts.map(([document, text]) => [document.id, text]));
+  const next = { ...db, meta: { ...db.meta, vault: meta }, documents: db.documents.map((d) => (changed.has(d.id) ? { ...d, raw_text: changed.get(d.id) } : d)) };
+  await commit(next, stored);
+  // Change the live records, so anything saved meanwhile is kept.
   for (const [document, text] of texts) document.raw_text = text;
-  for (const [id, file] of stored) await putFile(id, file);
   db.meta.vault = meta;
+  await save();
   sessions.clear();
   return openSession(key);
 });

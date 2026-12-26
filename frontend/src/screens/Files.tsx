@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Download, FileText, Image, Lock, LockOpen, MessageCircle, Plus, Receipt, Trash2 } from "lucide-react";
+import { Download, FileText, Image, Lock, LockOpen, MessageCircle, Plus, ReceiptText, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { deleteDocument, DocumentItem, getDocument, listDocuments, restoreDocument, toggleDocumentVault } from "@/lib/services";
 import { apiRequest } from "@/lib/api";
@@ -85,18 +85,18 @@ export function FileView() {
       setMoving(vaulted);
       return setSheet("pin");
     }
-    await run(() => toggleDocumentVault(id, vaulted, vault.token!), vaulted ? "Moved to vault." : "Moved out of vault.");
+    await run(() => toggleDocumentVault(id, vaulted, vault.token!), vaulted ? (data?.items.some((i) => !i.is_resolved) ? "Moved to vault. Its reminders are paused while it is there." : "Moved to vault.") : "Moved out of vault.");
   }
 
   async function remove() {
-    if (await run(() => deleteDocument(id))) {
+    if (await run(() => deleteDocument(id, vault.token))) {
       toast.success("File deleted.", { action: { label: "Undo", onClick: () => void run(() => restoreDocument(id)) } });
       navigate("/files", { replace: true });
     }
   }
 
   return (
-    <Screen title={document?.title ?? "File"} back action={document ? <IconButton icon={Trash2} label="Delete file" onClick={() => setSheet("delete")} /> : null}>
+    <Screen title={document?.title ?? "File"} back action={document && !(document.is_vaulted && !vault.token) ? <IconButton icon={Trash2} label="Delete file" onClick={() => setSheet("delete")} /> : null}>
       {(error && !document) || (document?.is_vaulted && !vault.token) ? (
         <Empty icon={Lock} title="This file is locked" hint={error ?? "It is in your vault."}>
           <Button onClick={() => setSheet("pin")}>Enter PIN</Button>
@@ -108,7 +108,7 @@ export function FileView() {
           {data.items.length ? (
             <Group title="Found in this file">
               {data.items.map((i) => (
-                <Row key={i.id} icon={Receipt} title={i.title} detail={i.requires_confirmation ? "Needs your check" : i.entity_name} value={rupees(i.amount)} note={i.is_resolved ? "Done" : when(i.due_date)} noteTone={i.is_resolved ? "brand" : dueTone(i.due_date)} onClick={() => navigate(`/tasks?tab=${i.requires_confirmation ? "check" : i.is_resolved ? "done" : "open"}`)} />
+                <Row key={i.id} icon={ReceiptText} title={i.title} detail={i.requires_confirmation ? "Needs your check" : i.entity_name} value={rupees(i.amount)} note={i.is_resolved ? "Done" : when(i.due_date)} noteTone={i.is_resolved ? "brand" : dueTone(i.due_date)} onClick={() => navigate(`/tasks?tab=${i.requires_confirmation ? "check" : i.is_resolved ? "done" : "open"}`)} />
               ))}
             </Group>
           ) : null}

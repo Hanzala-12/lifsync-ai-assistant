@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { App as NativeApp } from "@capacitor/app";
 import { Capacitor, SystemBars, SystemBarsStyle } from "@capacitor/core";
-import { Camera, CircleCheckBig, Ellipsis, FileUp, Fuel, House, MessageCircle, Pill, Plus, Receipt, TextCursorInput, Zap } from "lucide-react";
+import { Camera, CircleCheckBig, Ellipsis, FileUp, Fuel, House, MessageCircle, Pill, Plus, ReceiptText, TextCursorInput, Zap } from "lucide-react";
 import { syncLocalReminders } from "@/lib/localReminders";
 import { PinScreen } from "./ui/Pin";
 import { lockEnabled, lockOffered, lockVaultNow, setLockEnabled } from "./ui/security";
@@ -13,6 +13,7 @@ import { closeTopSheet, Group, Row, Sheet } from "./ui/kit";
 import { AddAccount, AddFuel, AddMedicine } from "./ui/forms";
 import { Home } from "./screens/Home";
 import { Bills } from "./screens/Bills";
+import { BillDetail } from "./screens/BillDetail";
 import { Tasks } from "./screens/Tasks";
 import { More } from "./screens/More";
 import { FileView, Files } from "./screens/Files";
@@ -23,10 +24,11 @@ import { Chat } from "./screens/Chat";
 import { Search } from "./screens/Search";
 import { Alerts } from "./screens/Alerts";
 import { Settings } from "./screens/Settings";
+import { Spending } from "./screens/Spending";
 
 const tabs = [
   { to: "/dashboard", label: "Home", icon: House },
-  { to: "/bills", label: "Bills", icon: Receipt },
+  { to: "/bills", label: "Bills", icon: ReceiptText },
   null,
   { to: "/tasks", label: "Tasks", icon: CircleCheckBig },
   { to: "/more", label: "More", icon: Ellipsis },
@@ -93,7 +95,10 @@ function useAppLock() {
       if (document.visibilityState === "hidden") leftAt = Date.now();
       else if (leftAt && Date.now() - leftAt > AWAY_MS) {
         // A file being added must survive a slow trip to the camera.
-        if (!path.current.startsWith("/add")) {
+        const picking = vault.picking;
+        // One return only: a cancelled camera must not keep the vault open next time.
+        vault.picking = 0;
+        if (!(picking && Date.now() - picking < 5 * 60_000)) {
           lockVaultNow();
           setAway((n) => n + 1);
         }
@@ -155,6 +160,7 @@ export default function App() {
         <Routes>
           <Route path="/dashboard" element={<Home />} />
           <Route path="/bills" element={<Bills />} />
+          <Route path="/bills/:id" element={<BillDetail />} />
           <Route path="/tasks" element={<Tasks />} />
           <Route path="/more" element={<More />} />
           <Route path="/files" element={<Files />} />
@@ -165,6 +171,7 @@ export default function App() {
           <Route path="/chat" element={<Chat />} />
           <Route path="/search" element={<Search />} />
           <Route path="/alerts" element={<Alerts />} />
+          <Route path="/spending" element={<Spending />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
@@ -172,20 +179,20 @@ export default function App() {
 
       {isTab ? (
         <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface" style={{ paddingBottom: "var(--safe-b)" }}>
-          <div className="mx-auto grid h-[68px] max-w-xl grid-cols-5">
+          <div className="mx-auto grid h-16 max-w-xl grid-cols-5">
             {tabs.map((t) =>
               t ? (
-                <NavLink key={t.to} to={t.to} replace onClick={tap} className="flex flex-col items-center justify-center gap-1 text-xs font-medium">
+                <NavLink key={t.to} to={t.to} replace onClick={tap} className="flex flex-col items-center justify-center gap-1 text-xs font-semibold">
                   {({ isActive }) => (
                     <>
-                      <span className={`grid h-7 w-14 place-items-center rounded-full ${isActive ? "bg-tint text-brand" : "text-dim"}`}><t.icon className="size-[22px]" /></span>
+                      <t.icon aria-hidden className={`size-6 ${isActive ? "text-brand" : "text-dim"}`} strokeWidth={isActive ? 2.3 : 1.8} />
                       <span className={isActive ? "text-ink" : "text-dim"}>{t.label}</span>
                     </>
                   )}
                 </NavLink>
               ) : (
-                <button key="add" type="button" aria-label="Add" onClick={() => { tap(); setAdding("menu"); }} className="mx-auto grid size-14 -translate-y-4 place-items-center rounded-[20px] bg-brand text-on-brand shadow-lg active:brightness-90">
-                  <Plus className="size-7" />
+                <button key="add" type="button" aria-label="Add" onClick={() => { tap(); setAdding("menu"); }} className="m-auto grid h-11 w-14 place-items-center rounded-xl bg-brand text-on-brand transition-transform active:scale-95">
+                  <Plus className="size-6" strokeWidth={2.4} />
                 </button>
               ),
             )}
@@ -210,7 +217,7 @@ export default function App() {
           </Group>
         </Sheet>
       ) : null}
-      {adding === "bill" ? <AddAccount onClose={() => setAdding(null)} /> : null}
+      {adding === "bill" ? <AddAccount onClose={() => setAdding(null)} onAdded={(path) => navigate(path)} /> : null}
       {adding === "fuel" ? <AddFuel onClose={() => setAdding(null)} /> : null}
       {adding === "medicine" ? <AddMedicine onClose={() => setAdding(null)} /> : null}
     </>

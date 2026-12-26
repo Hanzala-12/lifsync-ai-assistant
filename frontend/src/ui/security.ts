@@ -1,10 +1,11 @@
+import { clearLocalReminders } from "@/lib/localReminders";
 /** One PIN (the vault PIN) locks the app and the vault; the fingerprint stands in for it. */
 import { Capacitor } from "@capacitor/core";
 import { AccessControl, NativeBiometric } from "@capgo/capacitor-native-biometric";
 import { apiRequest } from "@/lib/api";
 import { clearShared } from "@/lib/saveFile";
 import { lockVault } from "@/local/vault";
-import { clearFiles, replaceAll } from "@/local/db";
+import { replaceAll } from "@/local/db";
 import { vault } from "./vaultToken";
 
 const KEY = "lifesync.pin";
@@ -69,7 +70,8 @@ export async function unlockWithFingerprint(title: string): Promise<void> {
   try {
     await open("unlock", pin);
   } catch (error) {
-    await disableFingerprint();
+    // Only a PIN that no longer fits means the fingerprint is stale.
+    if ((error as { status?: number }).status === 401) await disableFingerprint();
     throw error;
   }
 }
@@ -98,8 +100,9 @@ export async function eraseVault(): Promise<void> {
 /** Forgotten PIN on the app lock: nothing may be shown, so everything goes. */
 export async function eraseEverything(): Promise<void> {
   lockVaultNow();
-  await clearFiles();
-  await replaceAll({});
+  await replaceAll({}, []);
+  // Reminders already scheduled on the phone would keep showing old titles.
+  await clearLocalReminders();
   await disableFingerprint();
   for (const key of Object.keys(localStorage).filter((k) => k.startsWith("lifesync"))) localStorage.removeItem(key);
 }

@@ -1,15 +1,15 @@
+import { toast } from "sonner";
 /** The "add something" sheets, shared by the Add button and the screens. */
 import { createMedication, logFill } from "@/api/medication";
 import { addFuelLog, createVehicle, getVehicles } from "@/api/fuel";
 import { createUtilityAccount, getUtilityTaxonomy } from "@/lib/services";
-import { useState } from "react";
-import { toast } from "sonner";
+import { useRef, useState } from "react";
 import { run, today, useData } from "./data";
 import { Button, Field, Form, Sheet } from "./kit";
 
 type Props = { onClose: () => void };
 
-export function AddAccount({ onClose }: Props) {
+export function AddAccount({ onClose, onAdded }: Props & { onAdded?: (path: string) => void }) {
   const { data } = useData(getUtilityTaxonomy);
   const [type, setType] = useState("Electricity");
   const [provider, setProvider] = useState("IESCO");
@@ -25,25 +25,28 @@ export function AddAccount({ onClose }: Props) {
         onSubmit={async (e) => {
           e.preventDefault();
           setBusy(true);
+          let next = "";
           const ok = await run(async () => {
-            const result = await createUtilityAccount({ category: type, provider_id: provider, reference_number: reference.trim(), nickname: name.trim() || null });
-            toast.success("message" in result ? result.message : "Bill added.");
+            const account = await createUtilityAccount({ category: type, provider_id: provider, reference_number: reference.replace(/[\s-]/g, ""), nickname: name.trim() || null });
+            next = `/bills/${account.id}${account.needs_code ? "?get=1" : ""}`;
           });
+          // Electricity goes straight on to the picture code, so no message is in its way.
+          if (next && !next.includes("get=1")) toast.success("Bill added.");
           setBusy(false);
-          if (ok) onClose();
+          if (ok) { onClose(); onAdded?.(next); }
         }}
       >
         <Field spec={{ name: "type", label: "Type", options: Object.entries(taxonomy).map(([k, v]) => [k, v.label]) }} value={type} onChange={(v) => { setType(v); setProvider(taxonomy[v]?.providers[0]?.id ?? ""); }} />
         <Field spec={{ name: "provider", label: "Company", options: providers.map((p) => [p.id, `${p.name} (${p.region})`]) }} value={provider} onChange={setProvider} />
         <Field spec={{ name: "reference", label: "Reference number", numeric: true, placeholder: "Printed on your bill" }} value={reference} onChange={setReference} />
         <Field spec={{ name: "name", label: "Name", optional: true, placeholder: "Home meter" }} value={name} onChange={setName} />
-        <div className="pt-2"><Button type="submit" disabled={busy || !provider}>{busy ? "Checking for your bill…" : "Add bill"}</Button></div>
+        <div className="pt-2"><Button type="submit" disabled={busy || !provider}>{busy ? "Saving…" : "Add bill"}</Button></div>
       </form>
     </Sheet>
   );
 }
 
-export function AddVehicle({ onClose }: Props) {
+export function AddVehicle({ onClose, onAdded }: Props & { onAdded?: () => void }) {
   return (
     <Form
       title="Add a vehicle"
@@ -54,15 +57,17 @@ export function AddVehicle({ onClose }: Props) {
         { name: "fuel_type", label: "Fuel", options: [["petrol", "Petrol"], ["diesel", "Diesel"], ["cng", "CNG"], ["electric", "Electric"]] },
         { name: "license_plate", label: "Number plate", optional: true },
       ]}
-      onSubmit={(v) => run(() => createVehicle({ name: v.name, fuel_type: v.fuel_type as "petrol", license_plate: v.license_plate || null }), "Vehicle added.")}
+      onSubmit={(v) => run(async () => { await createVehicle({ name: v.name, fuel_type: v.fuel_type as "petrol", license_plate: v.license_plate || null }); onAdded?.(); }, "Vehicle added.")}
     />
   );
 }
 
 export function AddFuel({ onClose, vehicleId }: Props & { vehicleId?: string }) {
   const { data } = useData(() => getVehicles(1, 100));
+  const added = useRef(false);
   if (!data) return null;
-  if (!data.data.length) return <AddVehicle onClose={onClose} />;
+  // With no vehicle yet, add one first and then carry on to the fill-up.
+  if (!data.data.length) return <AddVehicle onClose={() => { if (!added.current) onClose(); }} onAdded={() => { added.current = true; }} />;
   return (
     <Form
       title="Add fill-up"

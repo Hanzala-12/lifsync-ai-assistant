@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { Check, Delete, Fingerprint, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { message, tap } from "./data";
-import { canUseFingerprint, changePin, createPin, declineFingerprint, disableFingerprint, fingerprintDeclined, enableFingerprint, eraseEverything, eraseVault, fingerprintOn, hasPin, unlockWithFingerprint, unlockWithPin } from "./security";
+import { canUseFingerprint, changePin, createPin, declineFingerprint, disableFingerprint, fingerprintDeclined, enableFingerprint, eraseEverything, eraseVault, fingerprintOn, hasPin, lockEnabled, unlockWithFingerprint, unlockWithPin } from "./security";
 import { App as NativeApp } from "@capacitor/app";
 import { Button, useSheetEntry } from "./kit";
 
@@ -33,6 +33,8 @@ export function PinScreen({ title, onDone, onClose, start = "auto", gate, enroll
   const [canFinger, setCanFinger] = useState(false);
   const [offer, setOffer] = useState<string | null>(null);
   const [forgot, setForgot] = useState(false);
+  // With the app lock on, a forgotten PIN may never remove the lock on its own.
+  const eraseAll = gate || lockEnabled();
   const asked = useRef(false);
   useSheetEntry(onClose ?? (() => void NativeApp.exitApp().catch(() => {})));
 
@@ -131,14 +133,14 @@ export function PinScreen({ title, onDone, onClose, start = "auto", gate, enroll
   if (forgot) {
     return createPortal(
       <div role="dialog" aria-modal="true" aria-label="Forgot PIN" className={`fixed inset-0 flex flex-col items-center justify-center gap-3 bg-bg px-8 text-center ${gate ? "z-[80]" : "z-[60]"}`}>
-        <h2 className="text-[22px] font-bold">{gate ? "Erase everything?" : "Erase the vault?"}</h2>
+        <h2 className="text-[22px] font-bold">{eraseAll ? "Erase everything?" : "Erase the vault?"}</h2>
         <p className="max-w-xs text-dim">
-          {gate
+          {eraseAll
             ? "Without your PIN or fingerprint the only way in is to start again. All bills, tasks and files on this phone are deleted. You can restore a backup afterwards."
             : "Without your PIN or fingerprint nobody can read the vault. Every file in it is deleted and the app lock is turned off."}
         </p>
         <div className="mt-4 w-full max-w-xs space-y-2">
-          <Button kind="danger" onClick={() => void (gate ? eraseEverything() : eraseVault()).then(() => window.location.reload())}>{gate ? "Erase everything" : "Erase vault"}</Button>
+          <Button kind="danger" onClick={() => void (eraseAll ? eraseEverything() : eraseVault()).then(() => window.location.reload())}>{eraseAll ? "Erase everything" : "Erase vault"}</Button>
           <Button kind="soft" onClick={() => setForgot(false)}>Keep trying</Button>
         </div>
       </div>,
@@ -148,7 +150,7 @@ export function PinScreen({ title, onDone, onClose, start = "auto", gate, enroll
 
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label={heading} className={`fixed inset-0 flex flex-col items-center overflow-y-auto bg-bg px-8 ${gate ? "z-[80]" : "dim-in z-[60]"}`} style={{ paddingTop: "calc(var(--safe-t) + 32px)", paddingBottom: "calc(var(--safe-b) + 16px)" }}>
-      <span className="grid size-16 shrink-0 place-items-center rounded-3xl bg-tint text-brand">{offer ? <Fingerprint className="size-8" /> : <Lock className="size-7" />}</span>
+      <span aria-hidden className="mt-4 shrink-0 text-brand">{offer ? <Fingerprint className="size-12" strokeWidth={1.5} /> : <Lock className="size-10" strokeWidth={1.6} />}</span>
       <h2 className="mt-4 text-center text-[22px] font-bold">{heading}</h2>
       <p role="status" className={`mt-1 min-h-5 text-center text-sm ${error ? "text-bad" : "text-dim"}`}>{busy ? "Checking…" : hint}</p>
       {offer ? (
@@ -159,7 +161,7 @@ export function PinScreen({ title, onDone, onClose, start = "auto", gate, enroll
       ) : (
         <>
           <div className="my-6 flex h-4 items-center gap-4" aria-label={`${pin.length} digits entered`}>
-            {Array.from({ length: Math.max(4, pin.length) }, (_, i) => <span key={i} className={`size-3.5 rounded-full ${i < pin.length ? "bg-brand" : "bg-line"}`} />)}
+            {Array.from({ length: Math.max(4, pin.length) }, (_, i) => <span key={i} className={`size-3.5 rounded-full border-2 ${i < pin.length ? "border-brand bg-brand" : "border-dim"}`} />)}
           </div>
           <div className="mt-auto grid w-full max-w-xs grid-cols-3 gap-2">
             {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => <button key={d} type="button" className={key} onClick={() => press(d)}>{d}</button>)}

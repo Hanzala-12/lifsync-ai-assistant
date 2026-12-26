@@ -1,3 +1,4 @@
+import { clearShared } from "@/lib/saveFile";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { Toaster } from "sonner";
@@ -6,11 +7,12 @@ import "./index.css";
 import { applyAccent } from "./ui/theme";
 
 applyAccent();
+void clearShared();
 
 createRoot(document.getElementById("root")!).render(
   <BrowserRouter basename={import.meta.env.BASE_URL}>
     <App />
-    <Toaster position="top-center" theme="system" duration={3000} offset={{ top: "calc(var(--safe-t) + 8px)" }} mobileOffset={{ top: "calc(var(--safe-t) + 8px)" }} />
+    <Toaster position="top-center" theme="system" duration={2500} offset={{ top: "calc(var(--safe-t) + 8px)" }} mobileOffset={{ top: "calc(var(--safe-t) + 8px)" }} />
   </BrowserRouter>,
 );
 

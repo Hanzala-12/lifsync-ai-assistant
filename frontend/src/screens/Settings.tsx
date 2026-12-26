@@ -10,7 +10,7 @@ import { exportBackup, restoreBackup } from "@/local/backup";
 import { DEFAULT_MODEL, generate, getApiKey, getModel, setAiSettings } from "@/local/ai";
 import { canReadWebsites } from "@/local/http";
 import { message, run } from "../ui/data";
-import { Confirm, Form, Group, Row, Screen } from "../ui/kit";
+import { Confirm, Form, Group, Row, Screen, Sheet, Button } from "../ui/kit";
 
 export function Settings() {
   const [sheet, setSheet] = useState<"key" | null>(null);
@@ -19,7 +19,8 @@ export function Settings() {
   const input = useRef<HTMLInputElement>(null);
 
   // What to do once the PIN or fingerprint is confirmed.
-  const [check, setCheck] = useState<"on" | "off" | "finger-off" | "finger-on" | "change" | "new" | null>(null);
+  const [pick, setPick] = useState(false);
+  const [check, setCheck] = useState<"on" | "off" | "finger-off" | "finger-on" | "change" | "new" | "export" | "restore" | null>(null);
   const [lock, setLock] = useState(lockEnabled());
   const [finger, setFinger] = useState(fingerprintOn());
   const [canFinger, setCanFinger] = useState(false);
@@ -33,6 +34,8 @@ export function Settings() {
   async function confirmed() {
     const wanted = check;
     if (wanted === "change") return setCheck("new");
+    if (wanted === "export") void run(exportBackup);
+    if (wanted === "restore") setPick(true);
     if (wanted === "on") setLockEnabled(true);
     if (wanted === "off") setLockEnabled(false);
     if (wanted === "finger-off") {
@@ -74,7 +77,7 @@ export function Settings() {
         <div className="flex justify-around p-3">
           {accents.map(([id, name, swatch]) => (
             <button key={id} type="button" aria-pressed={accent === id} onClick={() => { setAccent(id); setAccentState(id); }} className="flex min-h-12 flex-col items-center gap-1 text-[13px] font-semibold">
-              <span className="grid size-11 place-items-center rounded-full text-white" style={{ background: swatch }}>{accent === id ? <Check className="size-5" /> : null}</span>
+              <span className="grid size-11 place-items-center rounded-full text-white ring-1 ring-dim/50" style={{ background: swatch }}>{accent === id ? <Check className="size-5" /> : null}</span>
               {name}
             </button>
           ))}
@@ -85,8 +88,8 @@ export function Settings() {
         <Row icon={ExternalLink} title="Get a free key" detail="aistudio.google.com/apikey" onClick={() => window.open("https://aistudio.google.com/apikey", "_blank", "noopener")} />
       </Group>
       <Group title="Backup">
-        <Row icon={Download} title="Save backup" detail="Do this before updating or uninstalling" onClick={() => void run(exportBackup)} />
-        <Row icon={Upload} title="Restore backup" onClick={() => input.current?.click()} />
+        <Row icon={Download} title="Save backup" detail="Do this before updating or uninstalling" onClick={() => (pinExists ? setCheck("export") : void run(exportBackup))} />
+        <Row icon={Upload} title="Restore backup" onClick={() => (pinExists ? setCheck("restore") : input.current?.click())} />
       </Group>
       <input ref={input} type="file" hidden aria-label="Backup file" accept="application/json,.json" onChange={(e) => { setRestore(e.target.files?.[0] ?? null); e.target.value = ""; }} />
       <Group title="About">
@@ -116,6 +119,12 @@ export function Settings() {
         />
       ) : null}
       {restore ? <Confirm title="Restore this backup?" text="Everything now on this phone is replaced." action="Restore" onClose={() => setRestore(null)} onYes={() => void doRestore(restore)} /> : null}
+      {pick ? (
+        <Sheet title="Restore backup" onClose={() => setPick(false)}>
+          <p className="pb-4 text-dim">Pick the backup file you saved earlier.</p>
+          <Button onClick={() => { setPick(false); input.current?.click(); }}>Choose backup file</Button>
+        </Sheet>
+      ) : null}
     </Screen>
   );
 }

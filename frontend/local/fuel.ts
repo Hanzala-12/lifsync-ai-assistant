@@ -55,6 +55,7 @@ export function fuelSummary(db: Database, vehicleId?: string) {
 }
 
 function checkVehicle(body: Row) {
+  if (String(body.name ?? "").length > 40) fail(422, "Use a shorter name");
   if ("name" in body && !String(body.name).trim()) fail(422, "Enter a vehicle name");
 }
 
@@ -92,6 +93,8 @@ route("POST", "/api/fuel/vehicles/:id/logs", ({ db, params, body }) => {
   const amount = Number(body.amount_pkr);
   if (!(litres > 0)) fail(400, "litres must be greater than 0");
   if (!(amount > 0)) fail(400, "Amount must be greater than 0");
+  if (litres > 2000 || amount > 10_000_000 || Number(body.odometer_km ?? 0) > 10_000_000) fail(400, "That number is too large. Check it.");
+  if (body.log_date && body.log_date > dateKey()) fail(400, "The date is in the future.");
   const log = {
     id: uid(), user_id: USER_ID, vehicle_id: params.id, log_date: body.log_date || dateKey(), litres, amount_pkr: amount,
     odometer_km: body.odometer_km == null || body.odometer_km === "" ? null : Number(body.odometer_km),

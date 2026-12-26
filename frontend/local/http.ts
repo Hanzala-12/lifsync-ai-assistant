@@ -4,7 +4,11 @@
  */
 import { Capacitor, CapacitorHttp } from "@capacitor/core";
 
-export const canReadWebsites = () => Capacitor.isNativePlatform();
+/** In development only, tests stand in for the bill websites. */
+type FakeSite = (url: string, form?: Record<string, string>) => { status: number; text: string };
+const fakeSite = (): FakeSite | undefined => (import.meta.env.DEV ? (window as unknown as { __fakeSite?: FakeSite }).__fakeSite : undefined);
+
+export const canReadWebsites = () => Capacitor.isNativePlatform() || Boolean(fakeSite());
 
 export const WEB_ONLY_MESSAGE =
   "Live data from provider websites works in the Android app. Browsers (including iPhone) block it.";
@@ -18,6 +22,8 @@ const HEADERS = {
 export type Page = { status: number; text: string; url: string };
 
 export async function fetchPage(url: string, form?: Record<string, string>): Promise<Page> {
+  const fake = fakeSite();
+  if (fake) return { ...fake(url, form), url };
   const response = await CapacitorHttp.request({
     url,
     method: form ? "POST" : "GET",
@@ -34,6 +40,17 @@ export async function fetchBytes(url: string): Promise<{ status: number; bytes: 
   const response = await CapacitorHttp.request({ url, method: "GET", headers: HEADERS, responseType: "arraybuffer", connectTimeout: 20_000, readTimeout: 40_000 });
   const data = String(response.data ?? "");
   return { status: response.status, bytes: response.status < 400 ? Uint8Array.from(atob(data.replace(/\s/g, "")), (c) => c.charCodeAt(0)) : new Uint8Array() };
+}
+
+/** A small picture from a website, as a data: address. */
+export async function fetchImage(url: string): Promise<string> {
+  const fake = fakeSite();
+  if (fake) return fake(url).text;
+  const response = await CapacitorHttp.request({ url, method: "GET", headers: { ...HEADERS, Accept: "image/*" }, responseType: "blob", connectTimeout: 20_000, readTimeout: 25_000 });
+  if (response.status >= 400) throw new Error("Picture not available");
+  const headers = Object.fromEntries(Object.entries(response.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
+  const type = String(headers["content-type"] ?? "image/png").split(";")[0];
+  return `data:${type.startsWith("image/") ? type : "image/png"};base64,${String(response.data ?? "").replace(/\s/g, "")}`;
 }
 
 export const parseHtml = (html: string) => new DOMParser().parseFromString(html, "text/html");

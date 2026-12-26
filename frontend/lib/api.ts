@@ -1,3 +1,4 @@
+import { vault } from "@/src/ui/vaultToken";
 import { handle } from "@/local";
 import { ApiError } from "./api-error";
 
@@ -26,7 +27,11 @@ function emitDataUpdated(path: string, lastSyncedAt?: string) {
 
 /** Answered on this device; see local/index.ts. */
 export async function apiRequest<T = unknown>(path: string, options: ApiRequestOptions = {}): Promise<T> {
-  const payload = await handle<T>(path, options);
+  const payload = await handle<T>(path, options).catch((error) => {
+    // An expired vault key must lead back to the PIN screen, not to a dead end.
+    if ((error as { status?: number }).status === 403) vault.token = undefined;
+    throw error;
+  });
   const method = (options.method ?? "GET").toUpperCase();
   // Only changes should make screens reload.
   if (method !== "GET") emitDataUpdated(path);

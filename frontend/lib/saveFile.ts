@@ -11,23 +11,20 @@ function toBase64(blob: Blob): Promise<string> {
   });
 }
 
-const shared = new Set<string>();
-
-/** Removes copies made for other apps, so vault files do not linger. */
+/** Removes copies made for other apps, so vault files do not linger, even after a restart. */
 export async function clearShared(): Promise<void> {
-  for (const path of shared) await Filesystem.deleteFile({ path, directory: Directory.Cache }).catch(() => {});
-  shared.clear();
+  if (Capacitor.isNativePlatform()) await Filesystem.rmdir({ path: "share", directory: Directory.Cache, recursive: true }).catch(() => {});
 }
 
 /** Downloads in a browser; in the Android app, where download links do nothing, opens the share sheet. */
 export async function saveFile(blob: Blob, filename: string): Promise<void> {
   if (Capacitor.isNativePlatform()) {
     const { uri } = await Filesystem.writeFile({
-      path: filename,
+      path: `share/${filename}`,
+      recursive: true,
       data: await toBase64(blob),
       directory: Directory.Cache,
     });
-    shared.add(filename);
     await Share.share({ title: filename, files: [uri] }).catch(() => {});
     return;
   }
@@ -40,4 +37,12 @@ export async function saveFile(blob: Blob, filename: string): Promise<void> {
   link.click();
   link.remove();
   URL.revokeObjectURL(url);
+}
+
+/** Opens the phone's share sheet with a short message; copies it where there is none. */
+export async function shareText(text: string): Promise<void> {
+  if (Capacitor.isNativePlatform()) return void (await Share.share({ text }).catch(() => {}));
+  if (navigator.share) return void (await navigator.share({ text }).catch(() => {}));
+  await navigator.clipboard.writeText(text);
+  throw new Error("Copied. Paste it into your chat.");
 }

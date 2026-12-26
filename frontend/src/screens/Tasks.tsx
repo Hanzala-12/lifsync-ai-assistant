@@ -76,7 +76,7 @@ export function Tasks() {
             ) : !open.is_resolved ? (
               <Button onClick={() => void run(() => markItemDone(open.id), "Done.").then(() => setOpen(null))}><Check className="size-5" /> Mark as done</Button>
             ) : null}
-            <Button kind="soft" onClick={() => { setOpen(null); navigate(`/files/${open.document_id}`); }}>Open the file</Button>
+            {open.document_id ? <Button kind="soft" onClick={() => { setOpen(null); navigate(`/files/${open.document_id}`); }}>Open the file</Button> : null}
             <Button kind="danger" onClick={() => void remove(open)}>Delete</Button>
           </div>
         </Sheet>

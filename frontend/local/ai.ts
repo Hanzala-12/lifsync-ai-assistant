@@ -62,7 +62,8 @@ export async function generate(
     fail(503, "The AI service is temporarily unavailable. Try again.");
   }
 
-  const data = (await response.json()) as Row;
+  const data = (await response.json().catch(() => null)) as Row | null;
+  if (!data) fail(503, "The AI service sent an answer the app could not read. Try again.");
   const text = ((data.candidates?.[0]?.content?.parts ?? []) as Row[])
     .filter((part) => !part.thought)
     .map((part) => part.text ?? "")

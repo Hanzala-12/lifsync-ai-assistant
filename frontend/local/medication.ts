@@ -10,7 +10,7 @@ export function medicationView(db: Database, medication: Row): Row {
   const next = fills[0]?.next_refill_date ?? null;
   const days = next ? daysUntil(next) : null;
   const costs = fills.filter((f) => f.cost_pkr != null).map((f) => f.cost_pkr);
-  const status = !medication.is_active ? "inactive" : days == null || days > 3 ? "ok" : days <= 0 ? "overdue" : "due_soon";
+  const status = !medication.is_active ? "inactive" : days == null || days > 3 ? "ok" : days < 0 ? "overdue" : "due_soon";
   return {
     ...medication, next_refill_date: next, days_until_refill: days, refill_status: status,
     total_fills: fills.length, avg_cost_per_fill: costs.length ? round2(sum(costs) / costs.length) : null,
@@ -34,6 +34,10 @@ export function medicationSummary(db: Database) {
 const ORDER = ["overdue", "due_soon", "ok", "inactive"];
 
 function checkAmounts(body: Row) {
+  for (const [field, label, max] of [["quantity_per_fill", "Tablets", 10_000], ["quantity", "Tablets", 10_000], ["days_supply", "Days", 3650], ["cost_per_fill_pkr", "Price", 10_000_000], ["cost_pkr", "Price", 10_000_000]] as const) {
+    if (body[field] != null && !(Number(body[field]) >= 0 && Number(body[field]) <= max)) fail(422, `${label} must be ${max.toLocaleString("en-PK")} or less`);
+  }
+  if (body.name != null && String(body.name).length > 60) fail(422, "Use a shorter name");
   for (const [field, label] of [["quantity_per_fill", "Quantity"], ["quantity", "Quantity"], ["days_supply", "Days supply"]]) {
     if (field in body && !(Number(body[field]) > 0)) fail(422, `${label} must be greater than 0`);
   }
@@ -86,7 +90,8 @@ route("PATCH", "/api/medications/:id", ({ db, params, body }) => {
   return medicationView(db, medication);
 });
 route("DELETE", "/api/medications/:id", ({ db, params }) => {
-  find(db.medications, params.id, "Medication");
+  const { name } = find(db.medications, params.id, "Medication");
+  db.notifications = db.notifications.filter((n) => !(n.type === "medication_refill" && n.body.startsWith(`${name} needs`)));
   db.medications = db.medications.filter((m) => m.id !== params.id);
   db.fills = db.fills.filter((f) => f.medication_id !== params.id);
 });
