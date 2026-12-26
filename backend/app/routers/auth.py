@@ -13,7 +13,7 @@ from app.core.rate_limit import limiter
 from app.database import get_db
 from app.models.token_blocklist import TokenBlocklist
 from app.models.user import User
-from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse, UserResponse
+from app.schemas.auth import LoginRequest, RegisterRequest, UserResponse
 from app.services.audit_service import enqueue_audit_event
 from app.services.auth_service import ACCESS_TOKEN_EXPIRE_MINUTES, AuthService, get_request_token
 

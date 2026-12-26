@@ -17,8 +17,8 @@ from app.schemas.item import (
     ItemResponse,
     ItemUpdateRequest,
 )
-from app.services.auth_service import AuthService
 from app.services.ai_service import AIService
+from app.services.auth_service import AuthService
 from app.services.correction_service import record_extraction_corrections
 from app.services.fuel_service import get_fuel_summary
 from app.services.medication_service import get_medication_summary

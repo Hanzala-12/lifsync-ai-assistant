@@ -574,7 +574,7 @@ export function Upload() {
               or click to browse from your computer
             </p>
             <div className="text-xs text-muted-foreground flex items-center justify-center gap-4">
-              <span>PDF, PNG, JPG, WEBP supported</span>
+              <span>PDF, PNG, JPG, TIFF supported</span>
             </div>
           </div>
         </Card>

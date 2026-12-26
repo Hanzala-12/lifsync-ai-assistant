@@ -6,22 +6,22 @@ from datetime import datetime, timedelta, timezone
 from typing import cast
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from apscheduler.events import EVENT_JOB_ERROR, EVENT_JOB_EXECUTED, JobExecutionEvent
 from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import selectinload
 
 from app.database import AsyncSessionLocal
-from app.models.extracted_item import ExtractedItem
 from app.models.ai_response_log import AIResponseLog
 from app.models.audit_log import AuditLog
+from app.models.extracted_item import ExtractedItem
 from app.models.job_run_log import JobRunLog
 from app.models.notification import NotificationType
 from app.models.reminder import Reminder, ReminderChannel, ReminderRecurrencePattern
 from app.models.user import User
 from app.services import medication_service, utility_service
 from app.services.evaluation_service import run_extraction_accuracy_eval
-from app.services.report_service import generate_previous_month_reports_job
 from app.services.fuel_price_service import sync_latest_fuel_prices_job
 from app.services.grocery_price_service import sync_latest_grocery_rates_job
 from app.services.notification_service import NotificationChannel, send_notification
@@ -47,9 +47,7 @@ def _scheduler_database_url() -> str:
         return raw.replace("postgresql+asyncpg://", "postgresql://", 1)
     return raw
 
-from apscheduler.events import EVENT_JOB_ERROR, EVENT_JOB_EXECUTED
-
-async def job_listener(event):
+async def job_listener(event: JobExecutionEvent) -> None:
     if event.exception:
         logger.error("Scheduled job failed: %s", event.job_id, exc_info=event.exception, extra={"job_id": event.job_id, "traceback": event.traceback})
         # Admin alert for job failures

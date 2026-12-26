@@ -13,9 +13,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.gemini import gemini_model, gemini_url
-from app.core.rate_limit import limiter
 from app.core.ai_quota import enforce_ai_quota
+from app.core.gemini import gemini_url
+from app.core.rate_limit import limiter
 from app.database import get_db
 from app.models.extracted_item import ExtractedItem
 from app.models.user import User

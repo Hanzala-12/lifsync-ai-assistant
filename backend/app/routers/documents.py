@@ -10,7 +10,17 @@ from typing import cast
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status, Header
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Header,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+    status,
+)
 from fastapi.responses import StreamingResponse
 from jose import JWTError
 from pydantic import BaseModel
@@ -22,9 +32,9 @@ except Exception:  # pragma: no cover - runtime fallback
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.ai_quota import enforce_ai_quota
 from app.core.rate_limit import limiter
 from app.core.vault import decrypt_text, encrypt_text
-from app.core.ai_quota import enforce_ai_quota
 from app.database import get_db
 from app.models.document import Document, DocumentSource
 from app.models.extracted_item import ExtractedItem, ItemType, UrgencyLevel
@@ -34,10 +44,10 @@ from app.schemas.document import DocumentResponse, DocumentTextRequest
 from app.schemas.item import ItemResponse
 from app.services.ai_service import AIService
 from app.services.auth_service import AuthService
+from app.services.document_service import DocumentService
 from app.services.nlp_service import NLPService
 from app.services.ocr_service import OCRService
 from app.services.sender_classification_service import classify_email_by_sender
-from app.services.document_service import DocumentService
 from app.services.user_ai_context_service import update_user_context_from_items
 from app.services.whatsapp_service import WhatsAppService
 

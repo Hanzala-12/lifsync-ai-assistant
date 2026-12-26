@@ -1,15 +1,10 @@
-from __future__ import annotations
 
 import re
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from urllib.parse import urlparse
-import uuid
-import uuid
 from uuid import UUID
-import builtins
-builtins.UUID = UUID
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status

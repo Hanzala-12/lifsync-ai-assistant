@@ -1,16 +1,16 @@
-from fastapi import APIRouter, Depends
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
-from datetime import datetime, date, timezone
-from dateutil.relativedelta import relativedelta
-from typing import List
+from datetime import datetime, timezone
 
+from dateutil.relativedelta import relativedelta
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.ai_quota import QUOTA_MARKER
 from app.database import get_db
+from app.models.ai_usage import AIUsage
 from app.models.user import User
 from app.services.auth_service import AuthService
-from app.core.ai_quota import QUOTA_MARKER
-from app.models.ai_usage import AIUsage
-from pydantic import BaseModel
 
 router = APIRouter()
 
@@ -28,7 +28,7 @@ class TokenUsageResponse(BaseModel):
     current_month_tokens: int
     current_month_cost_pkr_estimate: float
     total_tokens_all_time: int
-    monthly_breakdown: List[MonthlyUsage]
+    monthly_breakdown: list[MonthlyUsage]
 
 @router.get("/tokens", response_model=TokenUsageResponse)
 async def get_token_usage(

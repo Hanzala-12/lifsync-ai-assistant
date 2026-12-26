@@ -2,14 +2,16 @@
 
 from datetime import datetime, timezone
 from uuid import UUID
+
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, or_
 
 from app.models.document import Document, DocumentType
 from app.models.extracted_item import ExtractedItem, ItemType
 from app.models.utility_account import UtilityAccount
 from app.models.utility_bill import UtilityBill
 from app.services.utility_service import _generate_bill_anomaly_explanation
+
 
 class DocumentService:
     @staticmethod
@@ -38,7 +40,7 @@ class DocumentService:
                 UtilityAccount.deleted_at.is_(None),
                 or_(
                     UtilityAccount.provider_id.ilike(f"%{entity_name}%"),
-                    UtilityAccount.provider_name.ilike(f"%{entity_name}%") if hasattr(UtilityAccount, 'provider_name') else UtilityAccount.provider_id.ilike(f""),
+                    UtilityAccount.provider_name.ilike(f"%{entity_name}%") if hasattr(UtilityAccount, 'provider_name') else UtilityAccount.provider_id.ilike(""),
                     UtilityAccount.nickname.ilike(f"%{entity_name}%")
                 )
             ).order_by(UtilityAccount.created_at.desc())

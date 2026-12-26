@@ -15,7 +15,7 @@ from googleapiclient.discovery import build
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.gemini import gemini_model, gemini_url
+from app.core.gemini import gemini_url
 from app.models.extracted_item import ExtractedItem
 from app.models.sent_reply import SentReply, SentViaChannel
 from app.models.user import User

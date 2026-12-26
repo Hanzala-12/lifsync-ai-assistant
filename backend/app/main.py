@@ -9,15 +9,14 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from prometheus_fastapi_instrumentator import Instrumentator
-from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from structlog.contextvars import bind_contextvars, clear_contextvars
 
-from app.core.env_validation import validate_required_env_vars
 import app.core.ssrf_patch
+from app.core.env_validation import validate_required_env_vars
 from app.core.logging import configure_logging
 from app.core.rate_limit import limiter
 from app.database import get_db
@@ -45,7 +44,6 @@ from app.routers import (
     vault,
 )
 from app.routers.utility import router as utility_router
-
 from app.services.auth_service import validate_auth_settings
 from app.services.reminder_service import start_scheduler, stop_scheduler
 

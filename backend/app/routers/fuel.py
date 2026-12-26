@@ -10,9 +10,9 @@ from app.core.rate_limit import limiter
 from app.database import get_db
 from app.models.user import User
 from app.schemas.fuel import (
-    FuelEfficiencyResponse,
     EfficiencyTrendPoint,
     FuelChartResponse,
+    FuelEfficiencyResponse,
     FuelLogCreate,
     FuelLogListResponse,
     FuelLogResponse,
@@ -38,13 +38,13 @@ from app.services.fuel_price_service import (
     save_pending_fuel_price_fetch,
 )
 from app.services.fuel_service import (
-    get_fuel_efficiency_history,
     create_fuel_log,
     create_vehicle,
     delete_fuel_log,
     delete_vehicle,
     get_efficiency_trend,
     get_fuel_chart_data,
+    get_fuel_efficiency_history,
     get_fuel_logs,
     get_fuel_summary,
     get_vehicles,
@@ -206,14 +206,6 @@ async def list_fuel_logs(
 ):
     return await get_fuel_logs(db=db, user_id=user.id, vehicle_id=vehicle_id, page=page, limit=limit)
 
-
-@router.get("/efficiency", response_model=list[FuelEfficiencyResponse])
-async def get_fuel_efficiency(
-    vehicle_id: UUID | None = None,
-    db: AsyncSession = Depends(get_db),
-    user: User = Depends(AuthService.get_current_user),
-):
-    return await get_fuel_efficiency_history(db=db, user_id=user.id, vehicle_id=vehicle_id)
 
 @router.delete("/vehicles/{vehicle_id}/logs/{log_id}", response_model=FuelLogResponse)
 async def remove_fuel_log(

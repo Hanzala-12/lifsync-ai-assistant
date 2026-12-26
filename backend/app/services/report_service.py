@@ -11,7 +11,7 @@ from dotenv import load_dotenv
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.gemini import gemini_model, gemini_url
+from app.core.gemini import gemini_url
 from app.database import AsyncSessionLocal
 from app.models.extracted_item import ExtractedItem
 from app.models.monthly_report import MonthlyReport
@@ -222,7 +222,11 @@ async def generate_previous_month_reports_job() -> None:
         target_month = now.month - 1
         target_year = now.year
 
-    from app.services.notification_service import send_notification, NotificationChannel, NotificationType
+    from app.services.notification_service import (
+        NotificationChannel,
+        NotificationType,
+        send_notification,
+    )
     async with AsyncSessionLocal() as session:
         result = await session.execute(select(User))
         users = result.scalars().all()

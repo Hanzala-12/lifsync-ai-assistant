@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from typing import Optional
-import uuid
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
