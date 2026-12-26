@@ -1,11 +1,9 @@
 import asyncio
-import base64
-import json
 import logging
 import os
 import uuid
 from datetime import datetime, timezone
-from urllib.parse import quote, urlparse
+from urllib.parse import quote
 
 import requests
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -18,6 +16,13 @@ from app.database import get_db
 from app.models.document import DocumentSource
 from app.models.user import User
 from app.routers.documents import process_document_logic
+from app.routers.gmail import (
+    _consume_oauth_nonce,
+    _decode_state,
+    _encode_state,
+    _issue_oauth_nonce,
+    _resolve_frontend_url,
+)
 from app.services.auth_service import AuthService
 from app.services.outlook_service import OutlookService
 
@@ -26,56 +31,10 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-def _resolve_frontend_url(frontend_origin: str | None) -> str:
-    fallback = os.getenv("FRONTEND_URL", "http://localhost:5173")
-    if not frontend_origin:
-        return fallback
-
-    try:
-        candidate = frontend_origin.strip().rstrip("/")
-        parsed_candidate = urlparse(candidate)
-        parsed_fallback = urlparse(fallback)
-        allowed_hosts = {parsed_fallback.hostname, "localhost", "127.0.0.1"}
-
-        if (
-            parsed_candidate.scheme in {"http", "https"}
-            and parsed_candidate.hostname in allowed_hosts
-            and parsed_candidate.netloc
-        ):
-            return f"{parsed_candidate.scheme}://{parsed_candidate.netloc}"
-    except Exception:
-        return fallback
-
-    return fallback
-
-
-def _encode_state(user_id: str, frontend_origin: str | None) -> str:
-    payload = {"uid": user_id, "frontend": _resolve_frontend_url(frontend_origin)}
-    raw_payload = json.dumps(payload, separators=(",", ":")).encode("utf-8")
-    return base64.urlsafe_b64encode(raw_payload).decode("utf-8")
-
-
-def _decode_state(raw_state: str) -> tuple[str, str | None]:
-    try:
-        padded_state = raw_state + "=" * (-len(raw_state) % 4)
-        decoded = base64.urlsafe_b64decode(padded_state.encode("utf-8")).decode("utf-8")
-        payload = json.loads(decoded)
-        uid = payload.get("uid")
-        frontend = payload.get("frontend")
-
-        if isinstance(uid, str) and uid.strip():
-            return uid.strip(), frontend if isinstance(frontend, str) else None
-    except Exception:
-        # Backward compatibility for older plain-UUID state values.
-        pass
-
-    return raw_state, None
-
-
 @router.get("/auth-url")
 def get_auth_url(request: Request, user: User = Depends(AuthService.get_current_user)):
     try:
-        state = _encode_state(str(user.id), request.headers.get("origin"))
+        state = _encode_state(str(user.id), request.headers.get("origin"), _issue_oauth_nonce())
         url = OutlookService.get_auth_url(state)
         return {"url": url}
     except Exception as e:
@@ -98,8 +57,11 @@ async def outlook_callback(
             reason = error_description or error
             raise HTTPException(status_code=400, detail=f"Microsoft OAuth error: {reason}")
 
-        user_id, frontend_origin = _decode_state(state)
+        user_id, frontend_origin, nonce = _decode_state(state)
         frontend_url = _resolve_frontend_url(frontend_origin)
+
+        if not nonce or not _consume_oauth_nonce(nonce):
+            raise HTTPException(status_code=400, detail="Invalid OAuth state")
 
         try:
             parsed_user_id = uuid.UUID(user_id)

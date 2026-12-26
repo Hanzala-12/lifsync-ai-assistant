@@ -40,3 +40,13 @@ def test_decode_state_backward_compat_plain_value() -> None:
     assert user_id == "plain-state-value"
     assert frontend is None
     assert nonce is None
+
+
+def test_redirect_keeps_pages_path_and_skips_android_origin(monkeypatch) -> None:
+    monkeypatch.setenv("FRONTEND_URL", "https://someone.github.io/app")
+    resolve = gmail_router._resolve_frontend_url
+
+    assert resolve("https://someone.github.io") == "https://someone.github.io/app"
+    assert resolve("https://localhost") == "https://someone.github.io/app"
+    assert resolve("https://evil.example") == "https://someone.github.io/app"
+    assert resolve("http://localhost:5173") == "http://localhost:5173"

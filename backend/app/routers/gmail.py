@@ -32,25 +32,18 @@ _OAUTH_STATE_TTL_SECONDS = 300
 
 
 def _resolve_frontend_url(frontend_origin: str | None) -> str:
-    fallback = os.getenv("FRONTEND_URL", "http://localhost:5173")
-    if not frontend_origin:
-        return fallback
+    """Where to send the browser after OAuth. Only a local dev server overrides FRONTEND_URL.
 
+    FRONTEND_URL keeps its path (GitHub Pages project sites need it), and the
+    Android app's https://localhost origin is not reachable from a system browser.
+    """
+    fallback = os.getenv("FRONTEND_URL", "http://localhost:5173").rstrip("/")
     try:
-        candidate = frontend_origin.strip().rstrip("/")
-        parsed_candidate = urlparse(candidate)
-        parsed_fallback = urlparse(fallback)
-        allowed_hosts = {parsed_fallback.hostname, "localhost", "127.0.0.1"}
-
-        if (
-            parsed_candidate.scheme in {"http", "https"}
-            and parsed_candidate.hostname in allowed_hosts
-            and parsed_candidate.netloc
-        ):
-            return f"{parsed_candidate.scheme}://{parsed_candidate.netloc}"
-    except Exception:
-        return fallback
-
+        parsed = urlparse((frontend_origin or "").strip())
+        if parsed.scheme in {"http", "https"} and parsed.hostname in {"localhost", "127.0.0.1"} and parsed.port:
+            return f"{parsed.scheme}://{parsed.netloc}"
+    except ValueError:
+        pass
     return fallback
 
 
