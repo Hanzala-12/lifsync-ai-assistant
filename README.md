@@ -1,5 +1,7 @@
 # LifeSync
 
+> **This branch is the phone version.** Data is stored on the device and no server is needed. See [PHONE.md](PHONE.md); the setup steps below are for the server version.
+
 **AI-powered personal operations platform for life admin automation.**
 
 LifeSync converts unstructured personal admin — paper bills, emails, prescriptions, fuel receipts — into structured, tracked, and actionable workflows. It ingests documents and emails, classifies them, extracts structured data using a multi-stage AI pipeline, and surfaces everything through a unified dashboard with reminders, anomaly alerts, and domain-specific trackers.

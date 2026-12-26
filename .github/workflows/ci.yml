@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, develop, mobile-app]
+    branches: [main, develop, mobile-app, phone-storage]
   pull_request:
     branches: [main, develop]
 
@@ -99,8 +99,6 @@ jobs:
     defaults:
       run:
         working-directory: frontend
-    env:
-      VITE_API_URL: ${{ vars.API_URL || 'https://example.invalid' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
