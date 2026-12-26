@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { Camera, Check, Copy, Download, ExternalLink, FileDown, Pencil, RefreshCw, Share2, Trash2 } from "lucide-react";
+import { Check, Copy, Download, ExternalLink, FileDown, Pencil, RefreshCw, Share2, Trash2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { deleteUtilityAccount, downloadUtilityBillPdf, fetchUtilityNow, listUtilityAccounts, markUtilityBillPaid, updateUtilityAccount, UtilityBill } from "@/lib/services";
 import { saveFile, shareText } from "@/lib/saveFile";
 import { canReadWebsites, WEB_ONLY_MESSAGE } from "@/local/http";
 import { daysFromNow, run, rupees, shortDate, useData } from "../ui/data";
 import { Button, Confirm, Empty, Form, Group, IconButton, Loading, Row, Screen } from "../ui/kit";
-import { accountName, GetBill, monthName, spaced, UsageChart, usageNote, openOfficial } from "../ui/bill";
+import { accountName, GetBill, monthName, spaced, UsageChart, usageNote, openOfficial, AddBill } from "../ui/bill";
 
 function countdown(bill: UtilityBill) {
   if (bill.bill_status === "paid") return "Paid";
@@ -43,7 +43,7 @@ export function BillDetail() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const { data } = useData(() => listUtilityAccounts(1, 100), "", "bills");
-  const [sheet, setSheet] = useState<"edit" | "remove" | null>(null);
+  const [sheet, setSheet] = useState<"edit" | "remove" | "bill" | null>(null);
   const [checking, setChecking] = useState(false);
   const account = data?.items.find((a) => a.id === id);
   const bill = account?.latest_bill;
@@ -77,8 +77,8 @@ export function BillDetail() {
     )
   ) : (
     <>
-      <p className="px-1 text-sm text-dim">LifeSync cannot fetch {account.provider_name} bills by itself. Open their website below, take a screenshot of the bill, and add it here for the AI to read.</p>
-      <Button onClick={() => navigate("/add/file")}><Camera className="size-5" /> Add photo of the bill</Button>
+      <p className="px-1 text-sm text-dim">LifeSync cannot fetch {account.provider_name} bills by itself. Check the bill on their website below, then add it here.</p>
+      <Button kind={bill && !paid ? "soft" : "main"} onClick={() => setSheet("bill")}><Plus className="size-5" /> Add this bill</Button>
     </>
   );
 
@@ -116,12 +116,14 @@ export function BillDetail() {
       {account.history?.length ? <UsageChart history={account.history} /> : null}
 
       <Group>
+        {account.can_fetch ? <Row icon={Plus} title="Enter a bill yourself" detail="If their website is not working" onClick={() => setSheet("bill")} /> : null}
         {bill ? <Row icon={Share2} title="Send to family" detail="Amount, due date and reference" onClick={() => void run(() => shareText(`${accountName(account)} bill, ${monthName(bill.billing_month_key, "long")}: ${rupees(bill.payable_amount)}${bill.due_date ? `, due ${shortDate(bill.due_date)}` : ""}. Reference ${account.reference_number}.`))} /> : null}
         {account.official_url ? <Row icon={ExternalLink} title="Open official website" detail="Copies your number, then opens their bill page" onClick={() => openOfficial(account)} /> : null}
         {bill ? <Row icon={canGet ? FileDown : Download} title="Save summary as PDF" onClick={() => void run(async () => saveFile(await downloadUtilityBillPdf(bill.id), `${account.provider_id}_${bill.billing_month_key}.pdf`))} /> : null}
         <Row icon={Trash2} tone="bad" title="Remove this bill" onClick={() => setSheet("remove")} />
       </Group>
 
+      {sheet === "bill" ? <AddBill account={account} onClose={() => setSheet(null)} /> : null}
       {getting ? <GetBill account={account} onClose={() => setParams({}, { replace: true })} /> : null}
       {sheet === "edit" ? (
         <Form

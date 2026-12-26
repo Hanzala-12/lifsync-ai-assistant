@@ -34,7 +34,7 @@ function grounded(item: Row, text: string): boolean {
   return text.replace(/,/g, "").includes(String(item.amount)) && (quoted || haystack.length > 0);
 }
 
-async function fileToBase64(file: Blob): Promise<string> {
+export async function fileToBase64(file: Blob): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   let binary = "";
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));

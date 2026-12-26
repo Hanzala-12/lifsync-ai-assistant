@@ -1,10 +1,11 @@
 /** Shared pieces for showing bills. */
 import { useEffect, useRef, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { Camera, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
-import { fetchUtilityNow, UtilityAccount } from "@/lib/services";
-import { message, rupees, tap, today } from "./data";
-import { Button, Segments, Sheet } from "./kit";
+import { addUtilityBill, fetchUtilityNow, readUtilityBill, UtilityAccount } from "@/lib/services";
+import { message, run, rupees, tap, today } from "./data";
+import { getApiKey } from "../../local/ai";
+import { Button, Field, Segments, Sheet } from "./kit";
 
 export const accountName = (a: UtilityAccount) => a.nickname || a.provider_name;
 
@@ -120,6 +121,69 @@ export function GetBill({ account, onClose }: { account: UtilityAccount; onClose
             {account.official_url ? <Button kind="soft" onClick={() => openOfficial(account)}>Open official website</Button> : null}
           </>
         ) : null}
+      </form>
+    </Sheet>
+  );
+}
+
+/** Puts a bill on this account by hand, or from a screenshot the AI reads first. */
+export function AddBill({ account, onClose }: { account: UtilityAccount; onClose: () => void }) {
+  const months = Array.from({ length: 6 }, (_, i): [string, string] => {
+    const d = new Date(`${today().slice(0, 7)}-15T12:00:00`);
+    d.setMonth(d.getMonth() - i);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    return [key, monthName(key, "long")];
+  });
+  const [values, setValues] = useState({ amount: "", due_date: "", month: months[0][0], after_due_amount: "", units: "" });
+  const [busy, setBusy] = useState<"read" | "save" | null>(null);
+  const [error, setError] = useState("");
+  const file = useRef<HTMLInputElement>(null);
+  const set = (name: keyof typeof values) => (v: string) => setValues((old) => ({ ...old, [name]: v }));
+
+  async function read(picked: File) {
+    setBusy("read");
+    setError("");
+    try {
+      const found = await readUtilityBill(account.id, picked);
+      const text = (v: unknown) => (v == null ? "" : String(v));
+      setValues((old) => ({
+        amount: text(found.amount), due_date: text(found.due_date), after_due_amount: text(found.after_due_amount), units: text(found.units),
+        month: months.some(([key]) => key === found.month) ? found.month! : old.month,
+      }));
+    } catch (e) {
+      setError(message(e));
+    }
+    setBusy(null);
+  }
+
+  return (
+    <Sheet title="Add this bill" onClose={onClose}>
+      <form
+        className="space-y-3"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy("save");
+          const ok = await run(() => addUtilityBill(account.id, values), "Bill saved.");
+          setBusy(null);
+          if (ok) onClose();
+        }}
+      >
+        {getApiKey() ? (
+          <>
+            <Button kind="soft" disabled={busy !== null} onClick={() => file.current!.click()}>
+              <Camera className="size-5" /> {busy === "read" ? "Reading the bill…" : "Fill from screenshot or PDF"}
+            </Button>
+            <p className="px-1 text-xs text-dim">The picture goes to Google Gemini with your key. Check the figures before saving.</p>
+            <input ref={file} type="file" hidden aria-label="Bill picture" accept="application/pdf,image/png,image/jpeg,image/webp" onChange={(e) => { const picked = e.target.files?.[0]; e.target.value = ""; if (picked) void read(picked); }} />
+          </>
+        ) : null}
+        {error ? <p role="alert" className="rounded-xl bg-bad-tint p-3 text-sm text-bad">{error}</p> : null}
+        <Field spec={{ name: "amount", label: "Amount to pay (Rs)", type: "number" }} value={values.amount} onChange={set("amount")} />
+        <Field spec={{ name: "due", label: "Due date", type: "date", optional: true }} value={values.due_date} onChange={set("due_date")} />
+        <Field spec={{ name: "month", label: "Bill month", options: months }} value={values.month} onChange={set("month")} />
+        <Field spec={{ name: "after", label: "Amount after due date (Rs)", type: "number", optional: true }} value={values.after_due_amount} onChange={set("after_due_amount")} />
+        <Field spec={{ name: "units", label: "Units used", type: "number", optional: true }} value={values.units} onChange={set("units")} />
+        <div className="pt-2"><Button type="submit" disabled={busy !== null}>{busy === "save" ? "Saving…" : "Save bill"}</Button></div>
       </form>
     </Sheet>
   );

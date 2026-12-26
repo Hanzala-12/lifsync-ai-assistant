@@ -700,6 +700,19 @@ export function fetchUtilityNow(id: string, typed?: { code: string; suffix: "U" 
   });
 }
 
+export type BillDraft = { amount: number | string; after_due_amount?: number | string | null; due_date?: string | null; month?: string | null; units?: number | string | null };
+
+export function addUtilityBill(accountId: string, draft: BillDraft) {
+  return apiRequest<{ success: boolean; bill: UtilityBill }>(`/api/utility/accounts/${accountId}/bills`, { method: "POST", body: draft });
+}
+
+/** Figures read from a screenshot or PDF, for the person to check before saving. */
+export function readUtilityBill(accountId: string, file: File) {
+  const body = new FormData();
+  body.append("file", file);
+  return apiRequest<BillDraft & { amount: number }>(`/api/utility/accounts/${accountId}/read-bill`, { method: "POST", body });
+}
+
 export function markUtilityBillPaid(billId: string, payload?: { paid_at?: string | null; paid_amount_pkr?: number | null }) {
   return apiRequest<{ success: boolean; bill?: UtilityBill }>(`/api/utility/bills/${billId}/mark-paid`, {
     method: "PATCH",

@@ -39,6 +39,7 @@ export function AddAccount({ onClose, onAdded }: Props & { onAdded?: (path: stri
         <Field spec={{ name: "type", label: "Type", options: Object.entries(taxonomy).map(([k, v]) => [k, v.label]) }} value={type} onChange={(v) => { setType(v); setProvider(taxonomy[v]?.providers[0]?.id ?? ""); }} />
         <Field spec={{ name: "provider", label: "Company", options: providers.map((p) => [p.id, `${p.name} (${p.region})`]) }} value={provider} onChange={setProvider} />
         <Field spec={{ name: "reference", label: "Reference number", numeric: true, placeholder: "Printed on your bill" }} value={reference} onChange={setReference} />
+        {type !== "Electricity" ? <p className="rounded-xl bg-fill p-3 text-sm text-dim">The app cannot fetch this company's bill. It keeps the number, opens their website, and you add the amount or a screenshot.</p> : null}
         <Field spec={{ name: "name", label: "Name", optional: true, placeholder: "Home meter" }} value={name} onChange={setName} />
         <div className="pt-2"><Button type="submit" disabled={busy || !provider}>{busy ? "Saving…" : "Add bill"}</Button></div>
       </form>
