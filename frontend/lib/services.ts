@@ -648,6 +648,12 @@ export function listReminders(unreadOnly = false, page = 1, limit = 100) {
   );
 }
 
+export function listUpcomingReminders() {
+  return apiRequest<PaginatedListResponse<Reminder>>(
+    withQuery("/api/reminders/", { upcoming: true, page: 1, limit: 100 })
+  );
+}
+
 export function markReminderRead(id: string) {
   return apiRequest<Reminder>(`/api/reminders/${id}/read`, { method: "PUT" });
 }

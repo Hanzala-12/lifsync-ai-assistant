@@ -1,4 +1,5 @@
-﻿import { useEffect, useMemo, useState } from "react";
+﻿import { saveFile } from "@/lib/saveFile";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { FileText, Search, Filter, MoreHorizontal, Download, Trash2, Eye, Shield } from "lucide-react";
 import { toast } from "sonner";
@@ -107,14 +108,7 @@ export function Documents() {
 
   function downloadText(doc: DocumentItem) {
     const blob = new Blob([doc.raw_text || ""], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${doc.title.replace(/[^a-zA-Z0-9_-]/g, "_")}.txt`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+    saveFile(blob, `${doc.title.replace(/[^a-zA-Z0-9_-]/g, "_")}.txt`).catch(() => toast.error("Could not save the file."));
   }
 
   async function removeDocument(id: string) {

@@ -69,6 +69,7 @@ async def _fetch_reminder_or_404(
 @router.get("/", response_model=dict[str, object])
 async def list_reminders(
     unread_only: bool = False,
+    upcoming: bool = False,
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
     current_user: User = Depends(AuthService.get_current_user),
@@ -88,6 +89,8 @@ async def list_reminders(
             Reminder.sent.is_(False),
             func.coalesce(Reminder.snoozed_until, Reminder.remind_at) <= now,
         )
+    if upcoming:
+        stmt = stmt.where(Reminder.sent.is_(False), func.coalesce(Reminder.snoozed_until, Reminder.remind_at) > now)
     offset = (page - 1) * limit
     total_stmt = select(func.count()).select_from(Reminder).where(Reminder.user_id == current_user.id)
     if unread_only:

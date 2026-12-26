@@ -1,3 +1,4 @@
+import { saveFile } from "@/lib/saveFile";
 import { FormEvent, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { useMutation } from "@tanstack/react-query";
 import {
@@ -629,14 +630,7 @@ export function UtilityAccounts() {
     try {
       setDownloadingOriginalPdfBillId(bill.id);
       const blob = await downloadUtilityOriginalBillPdf(bill.id);
-      const objectUrl = window.URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = objectUrl;
-      link.download = `${account.provider_id}_${account.reference_number}_${bill.billing_month_key}_original.pdf`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(objectUrl);
+      await saveFile(blob, `${account.provider_id}_${account.reference_number}_${bill.billing_month_key}_original.pdf`);
       toast.success("Original provider bill PDF downloaded.");
     } catch (error) {
       const message = error instanceof ApiError ? error.message : "Failed to download original provider bill PDF";
@@ -656,14 +650,7 @@ export function UtilityAccounts() {
     try {
       setDownloadingSnapshotBillId(bill.id);
       const blob = await downloadUtilityBillPdf(bill.id);
-      const objectUrl = window.URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = objectUrl;
-      link.download = `${account.provider_id}_${account.reference_number}_${bill.billing_month_key}_snapshot.pdf`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(objectUrl);
+      await saveFile(blob, `${account.provider_id}_${account.reference_number}_${bill.billing_month_key}_snapshot.pdf`);
       toast.success("Snapshot PDF downloaded.");
     } catch (error) {
       const message = error instanceof ApiError ? error.message : "Failed to download snapshot PDF";

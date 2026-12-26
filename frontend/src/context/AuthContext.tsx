@@ -2,6 +2,7 @@ import { createContext, useCallback, useEffect, useMemo, useState } from "react"
 
 import { apiRequest } from "@/lib/api";
 import { getToken, setStoredToken } from "@/lib/token";
+import { clearLocalReminders, syncLocalReminders } from "@/lib/localReminders";
 
 export type AuthUser = {
   id: string;
@@ -40,6 +41,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         console.error("Logout API call failed", err);
       }
     }
+    clearLocalReminders().catch(console.error);
     setStoredToken(null);
     setToken(null);
     setUser(null);
@@ -108,6 +110,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       cancelled = true;
     };
   }, [token, logout]);
+
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId) return;
+    // Re-sync when the app is opened or sent to the background, so new reminders are picked up.
+    const sync = () => void syncLocalReminders().catch(console.error);
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => document.removeEventListener("visibilitychange", sync);
+  }, [userId]);
 
   useEffect(() => {
     function handleUnauthorized() {
