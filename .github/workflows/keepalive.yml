@@ -1,0 +1,20 @@
+name: Keep backend awake
+
+# Free Render services sleep after 15 idle minutes, which stops the server-side
+# scheduler (bill fetching, email reminders). This pings it often enough to stay up.
+# Scheduled workflows run only from the default branch and may start late.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    if: vars.API_URL != ''
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl --silent --show-error --fail --max-time 90 --retry 2 "${API_URL%/}/health"
+        env:
+          API_URL: ${{ vars.API_URL }}

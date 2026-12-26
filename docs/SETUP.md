@@ -29,3 +29,7 @@ Download page: https://hanzala-12.github.io/lifsync-ai-assistant/download.html
 ## AI limits
 
 Anyone who signs up uses your AI key, so each user gets 20 AI requests a day and the whole server 200 (UTC days). Change `AI_DAILY_LIMIT_PER_USER` and `AI_DAILY_LIMIT_TOTAL` on Render; 0 removes a limit. The `ADMIN_EMAIL` account is not limited.
+
+## Keeping the server awake
+
+`.github/workflows/keepalive.yml` pings the backend every 10 minutes once `API_URL` is set and the workflow is on `main`. GitHub can run it late, and it switches scheduled workflows off after 60 days without repository activity. A paid Render plan avoids both problems. Android reminders already scheduled on the phone do not depend on the server.
