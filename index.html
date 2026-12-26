@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download LifeSync</title>
+<meta name="description" content="Bills, medicines, fuel, tasks and a locked vault for your family, kept on your own phone.">
+<link rel="icon" href="icon.png">
+<style>
+@font-face{font-family:Schibsted;src:url(font.woff2) format("woff2");font-weight:400 900}
+*{box-sizing:border-box}
+body{margin:0;font:17px/1.55 Schibsted,system-ui,sans-serif;background:#f3f4f8;color:#111319}
+header{background:#152455;color:#fff;padding:2.5rem 1.25rem 2.25rem}
+.in{max-width:40rem;margin:0 auto}
+header img{width:56px;height:56px;border-radius:14px}
+h1{font-size:2.4rem;line-height:1.1;margin:1rem 0 .5rem;letter-spacing:-.02em}
+header p{margin:0 0 1.5rem;color:#d5daee}
+a.btn{display:block;text-align:center;padding:1rem;border-radius:14px;font-weight:700;text-decoration:none;margin:.6rem 0}
+a.main{background:#fff;color:#152455}
+a.alt{border:1.5px solid rgba(255,255,255,.45);color:#fff}
+a:focus-visible{outline:3px solid #f5c451;outline-offset:2px}
+.shots{display:flex;gap:12px;overflow-x:auto;padding:1.5rem 1.25rem;scroll-snap-type:x mandatory}
+.shots img{width:220px;height:auto;border-radius:18px;border:1px solid #dde0ea;scroll-snap-align:center;flex:none}
+.shots img:first-child{margin-left:auto}.shots img:last-child{margin-right:auto}
+main{padding:0 1.25rem 3rem}
+h2{font-size:1.2rem;margin:1.75rem 0 .5rem}
+ol,ul{padding-left:1.2rem;margin:0}li{margin:.35rem 0}
+</style>
+</head>
+<body>
+<header><div class="in">
+  <img src="icon.png" alt="">
+  <h1>LifeSync</h1>
+  <p>Your family's bills, medicines, fuel, tasks and private documents, kept on your own phone.</p>
+  <a class="btn main" href="https://github.com/Hanzala-12/lifsync-ai-assistant/releases/download/phone-latest/lifesync.apk">Download for Android</a>
+  <a class="btn alt" href="demo/">Try it in your browser</a>
+</div></header>
+<div class="shots">
+  <img src="shots/home.jpg" alt="Home screen with payments due in the next 30 days" width="720" height="1480">
+  <img src="shots/bills.jpg" alt="Bills screen with an electricity bill and unit history" width="720" height="1480">
+  <img src="shots/bill.jpg" alt="Bill detail showing what you pay before and after the due date" width="720" height="1480">
+  <img src="shots/spending.jpg" alt="Spending screen showing bills, fuel and medicines" width="720" height="1480">
+</div>
+<main class="in">
+  <h2>Install on Android</h2>
+  <ol>
+    <li>Tap Download for Android.</li>
+    <li>Open the file. If Android asks, allow installs from your browser.</li>
+    <li>For the AI features, add your own Gemini key in More, then Settings.</li>
+  </ol>
+  <h2>Bills</h2>
+  <ul>
+    <li>Electricity (IESCO, LESCO and the others): type the picture code shown in the app.</li>
+    <li>Gas, water and internet: open the company's page from the app, then add a screenshot of the bill.</li>
+  </ul>
+  <h2>Your data</h2>
+  <ul>
+    <li>It stays on your phone. What you ask the AI to read is sent to Google Gemini with your key. Vault files are not.</li>
+    <li>Updating: in Settings, save a backup, uninstall, install the new file, restore, and enter your key again.</li>
+  </ul>
+  <h2>iPhone or computer</h2>
+  <p>The browser version works there, but it cannot fetch bills. Its data stays in that browser.</p>
+</main>
+</body>
+</html>
