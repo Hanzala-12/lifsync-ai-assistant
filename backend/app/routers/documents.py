@@ -12,6 +12,8 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status, Header
 from fastapi.responses import StreamingResponse
+from jose import JWTError
+from pydantic import BaseModel
 
 try:
     import magic
@@ -21,6 +23,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.rate_limit import limiter
+from app.core.vault import decrypt_text, encrypt_text
 from app.database import get_db
 from app.models.document import Document, DocumentSource
 from app.models.extracted_item import ExtractedItem, ItemType, UrgencyLevel
@@ -110,6 +113,23 @@ async def _stream_document_processing(
             task.cancel()
         with suppress(Exception):
             await task
+
+def _require_vault(token: str | None, user: User) -> None:
+    if not token:
+        raise HTTPException(status_code=403, detail="Vault access required")
+    try:
+        payload = AuthService.decode_access_token(token)
+    except JWTError as exc:
+        raise HTTPException(status_code=403, detail="Vault locked. Enter your PIN again.") from exc
+    if payload.get("sub") != user.email or payload.get("type") != "vault":
+        raise HTTPException(status_code=403, detail="Invalid vault token")
+
+
+def _document_payload(doc: Document) -> dict:
+    payload = DocumentResponse.model_validate(doc).model_dump(mode="json")
+    payload["raw_text"] = decrypt_text(doc.raw_text)
+    return payload
+
 
 def parse_due_date(due_date_str: str | None) -> date | None:
     if not due_date_str:
@@ -214,7 +234,7 @@ async def process_document_logic(
     new_doc = Document(
         user_id=user.id,
         title=doc_title,
-        raw_text=raw_text,
+        raw_text=encrypt_text(raw_text) if is_vaulted else raw_text,
         source=source,
         original_filename=original_filename,
         file_hash=file_hash,
@@ -387,7 +407,8 @@ async def process_document_logic(
                 )
                 db.add(reminder)
 
-        await update_user_context_from_items(db, user.id, items)
+        if not is_vaulted:
+            await update_user_context_from_items(db, user.id, items)
     except Exception as exc:
         await db.rollback()
         failed_doc = await db.get(Document, new_doc.id)
@@ -409,12 +430,13 @@ async def process_document_logic(
     items_res = await db.execute(select(ExtractedItem).where(ExtractedItem.document_id == new_doc.id, ExtractedItem.deleted_at.is_(None)))
     fetched_items = items_res.scalars().all()
 
-    await DocumentService.attempt_utility_auto_link(
-        db=db,
-        document=new_doc,
-        extracted_items=list(fetched_items),
-        user_id=user.id
-    )
+    if not is_vaulted:
+        await DocumentService.attempt_utility_auto_link(
+            db=db,
+            document=new_doc,
+            extracted_items=list(fetched_items),
+            user_id=user.id
+        )
 
     if progress_callback is not None:
         await progress_callback(
@@ -453,14 +475,7 @@ async def upload_document(
     x_vault_token: str | None = Header(default=None),
 ):
     if vaulted:
-        if not x_vault_token:
-            raise HTTPException(status_code=403, detail="Vault access required")
-        try:
-            payload_vault = AuthService.decode_access_token(x_vault_token)
-            if payload_vault.get("sub") != user.email or payload_vault.get("type") != "vault":
-                raise HTTPException(status_code=403, detail="Invalid vault token")
-        except Exception:
-            raise HTTPException(status_code=403, detail="Invalid vault token")
+        _require_vault(x_vault_token, user)
     try:
         content = await file.read()
         upload_size = len(content)
@@ -550,14 +565,7 @@ async def upload_document_stream(
     x_vault_token: str | None = Header(default=None),
 ):
     if vaulted:
-        if not x_vault_token:
-            raise HTTPException(status_code=403, detail="Vault access required")
-        try:
-            payload_vault = AuthService.decode_access_token(x_vault_token)
-            if payload_vault.get("sub") != user.email or payload_vault.get("type") != "vault":
-                raise HTTPException(status_code=403, detail="Invalid vault token")
-        except Exception:
-            raise HTTPException(status_code=403, detail="Invalid vault token")
+        _require_vault(x_vault_token, user)
     filename = file.filename or "Uploaded Document"
     try:
         upload_content = await file.read()
@@ -698,14 +706,7 @@ async def manual_text_document(
     x_vault_token: str | None = Header(default=None),
 ):
     if vaulted:
-        if not x_vault_token:
-            raise HTTPException(status_code=403, detail="Vault access required")
-        try:
-            payload_vault = AuthService.decode_access_token(x_vault_token)
-            if payload_vault.get("sub") != user.email or payload_vault.get("type") != "vault":
-                raise HTTPException(status_code=403, detail="Invalid vault token")
-        except Exception:
-            raise HTTPException(status_code=403, detail="Invalid vault token")
+        _require_vault(x_vault_token, user)
     if not payload.raw_text.strip():
         _raise_structured_error(
             status_code=422,
@@ -736,14 +737,7 @@ async def manual_text_document_stream(
     x_vault_token: str | None = Header(default=None),
 ):
     if vaulted:
-        if not x_vault_token:
-            raise HTTPException(status_code=403, detail="Vault access required")
-        try:
-            payload_vault = AuthService.decode_access_token(x_vault_token)
-            if payload_vault.get("sub") != user.email or payload_vault.get("type") != "vault":
-                raise HTTPException(status_code=403, detail="Invalid vault token")
-        except Exception:
-            raise HTTPException(status_code=403, detail="Invalid vault token")
+        _require_vault(x_vault_token, user)
     if not payload.raw_text.strip():
         _raise_structured_error(
             status_code=422,
@@ -798,14 +792,7 @@ async def upload_whatsapp_chat(
     x_vault_token: str | None = Header(default=None),
 ):
     if vaulted:
-        if not x_vault_token:
-            raise HTTPException(status_code=403, detail="Vault access required")
-        try:
-            payload_vault = AuthService.decode_access_token(x_vault_token)
-            if payload_vault.get("sub") != user.email or payload_vault.get("type") != "vault":
-                raise HTTPException(status_code=403, detail="Invalid vault token")
-        except Exception:
-            raise HTTPException(status_code=403, detail="Invalid vault token")
+        _require_vault(x_vault_token, user)
     filename = file.filename or ""
     if not filename.lower().endswith(".txt"):
         _raise_structured_error(
@@ -879,14 +866,7 @@ async def upload_whatsapp_chat_stream(
     x_vault_token: str | None = Header(default=None),
 ):
     if vaulted:
-        if not x_vault_token:
-            raise HTTPException(status_code=403, detail="Vault access required")
-        try:
-            payload_vault = AuthService.decode_access_token(x_vault_token)
-            if payload_vault.get("sub") != user.email or payload_vault.get("type") != "vault":
-                raise HTTPException(status_code=403, detail="Invalid vault token")
-        except Exception:
-            raise HTTPException(status_code=403, detail="Invalid vault token")
+        _require_vault(x_vault_token, user)
     filename = file.filename or ""
     try:
         upload_content = await file.read()
@@ -991,21 +971,25 @@ async def upload_whatsapp_chat_stream(
 async def list_documents(
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
+    vaulted: bool = Query(False),
+    x_vault_token: str | None = Header(default=None),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(AuthService.get_current_user)
 ):
+    if vaulted:
+        _require_vault(x_vault_token, user)
     try:
         offset = (page - 1) * limit
         result = await db.execute(
             select(Document)
-            .where(Document.user_id == user.id, Document.deleted_at.is_(None))
+            .where(Document.user_id == user.id, Document.deleted_at.is_(None), Document.is_vaulted.is_(vaulted))
             .order_by(Document.created_at.desc())
             .offset(offset)
             .limit(limit)
         )
         items = result.scalars().all()
         return {
-            "items": [DocumentResponse.model_validate(d).model_dump(mode="json") for d in items],
+            "items": [_document_payload(d) for d in items],
             "page": page,
             "limit": limit,
             "last_synced_at": datetime.now(timezone.utc).isoformat(),
@@ -1028,7 +1012,12 @@ async def get_document_status(document_id: UUID, db: AsyncSession = Depends(get_
     return {"status": doc.extraction_status, "document_id": str(doc.id)}
 
 @router.get("/{document_id}")
-async def get_document(document_id: UUID, db: AsyncSession = Depends(get_db), user: User = Depends(AuthService.get_current_user)):
+async def get_document(
+    document_id: UUID,
+    x_vault_token: str | None = Header(default=None),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(AuthService.get_current_user),
+):
     result = await db.execute(
         select(Document)
         .where(Document.id == document_id, Document.user_id == user.id, Document.deleted_at.is_(None))
@@ -1036,6 +1025,8 @@ async def get_document(document_id: UUID, db: AsyncSession = Depends(get_db), us
     doc = result.scalar_one_or_none()
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
+    if doc.is_vaulted:
+        _require_vault(x_vault_token, user)
 
     items_result = await db.execute(
         select(ExtractedItem)
@@ -1045,11 +1036,12 @@ async def get_document(document_id: UUID, db: AsyncSession = Depends(get_db), us
             ExtractedItem.deleted_at.is_(None),
         )
         .order_by(ExtractedItem.confidence.asc().nulls_first(), ExtractedItem.created_at.asc())
+        .execution_options(include_vaulted=True)
     )
     active_items = items_result.scalars().all()
 
     return {
-        "document": DocumentResponse.model_validate(doc).model_dump(mode="json"),
+        "document": _document_payload(doc),
         "items": [ItemResponse.model_validate(i).model_dump(mode="json") for i in active_items],
     }
 
@@ -1075,7 +1067,7 @@ async def delete_document(document_id: UUID, db: AsyncSession = Depends(get_db),
             ExtractedItem.document_id == doc.id,
             ExtractedItem.user_id == user.id,
             ExtractedItem.deleted_at.is_(None),
-        )
+        ).execution_options(include_vaulted=True)
     )
     for item in items_result.scalars().all():
         item.deleted_at = now
@@ -1103,7 +1095,7 @@ async def restore_document(document_id: UUID, db: AsyncSession = Depends(get_db)
             ExtractedItem.document_id == doc.id,
             ExtractedItem.user_id == user.id,
             ExtractedItem.deleted_at.is_not(None),
-        )
+        ).execution_options(include_vaulted=True)
     )
     for item in items_result.scalars().all():
         item.deleted_at = None
@@ -1111,3 +1103,34 @@ async def restore_document(document_id: UUID, db: AsyncSession = Depends(get_db)
     await db.commit()
     await db.refresh(doc)
     return doc
+
+
+class VaultToggleRequest(BaseModel):
+    vaulted: bool
+
+
+@router.post("/{document_id}/vault")
+async def set_document_vault(
+    document_id: UUID,
+    body: VaultToggleRequest,
+    x_vault_token: str | None = Header(default=None),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(AuthService.get_current_user),
+):
+    _require_vault(x_vault_token, user)
+    result = await db.execute(
+        select(Document).where(
+            Document.id == document_id,
+            Document.user_id == user.id,
+            Document.deleted_at.is_(None),
+        )
+    )
+    doc = result.scalar_one_or_none()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    doc.is_vaulted = body.vaulted
+    doc.raw_text = encrypt_text(doc.raw_text) if body.vaulted else decrypt_text(doc.raw_text)
+    await db.commit()
+    await db.refresh(doc)
+    return _document_payload(doc)

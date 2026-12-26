@@ -60,6 +60,7 @@ async def global_search(
         .where(
             Document.user_id == user.id,
             Document.deleted_at.is_(None),
+            Document.is_vaulted.is_(False),
             or_(
                 Document.title.ilike(token),
                 Document.raw_text.ilike(token),

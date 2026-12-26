@@ -224,8 +224,8 @@ export function Documents() {
                 <div className="space-y-2">
                   <h4 className="font-medium text-amber-800 dark:text-amber-500">Important â€” read before creating your PIN</h4>
                   <p className="text-sm text-amber-700/90 dark:text-amber-400/90">
-                    Your vault PIN protects your documents. If you forget this PIN, your vaulted documents cannot be recovered by anyone â€” including us. There is no reset option. Store your PIN somewhere safe before continuing.
-                    <br/><span className="mt-1 block text-xs opacity-80">(PIN-protected storage. Zero-knowledge is currently in development.)</span>
+                    Your vault PIN protects your documents. Vaulted text is encrypted on the server and hidden until you unlock it; titles are not encrypted. There is no PIN reset yet, so store your PIN somewhere safe.
+                    <br/><span className="mt-1 block text-xs opacity-80">(Not zero-knowledge: whoever runs the server can decrypt vaulted text.)</span>
                   </p>
                   <label className="flex items-start gap-2 mt-3 cursor-pointer">
                     <input

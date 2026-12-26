@@ -80,6 +80,8 @@ class AuthService:
             payload = AuthService.decode_access_token(token)
             email_raw = payload.get("sub")
             jti_raw = payload.get("jti")
+            if payload.get("type") == "vault":
+                raise credentials_exception
             if not isinstance(email_raw, str):
                 raise credentials_exception
             email = email_raw

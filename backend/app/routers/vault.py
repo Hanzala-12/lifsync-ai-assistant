@@ -1,16 +1,17 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.rate_limit import limiter
 from app.database import get_db
 from app.models.user import User
 from app.services.auth_service import AuthService
 
-# TODO VAULT_SECURITY: Current implementation uses server-assisted encryption.
-# Consider migrating to client-side key derivation for true zero-knowledge.
+# Vaulted document text is encrypted with a server-held key (see app/core/vault.py).
+# This is not zero-knowledge: whoever runs the server can decrypt it.
 
 router = APIRouter()
 
@@ -55,7 +56,9 @@ async def setup_vault(
 
 
 @router.post("/unlock", response_model=VaultResponse)
+@limiter.limit("5/minute")
 async def unlock_vault(
+    request: Request,
     body: VaultUnlockRequest,
     user: User = Depends(AuthService.get_current_user),
 ):
