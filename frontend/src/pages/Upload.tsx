@@ -504,7 +504,7 @@ export function Upload() {
                 Upload directly to Secure Vault
               </label>
               <p className="text-sm text-muted-foreground mt-1">
-                Files will be encrypted before storage. AI analysis requires temporary decryption.
+                Marks the file as vault. Note: files are not encrypted yet.
               </p>
             </div>
           </div>

@@ -15,7 +15,7 @@ from app.models.token_blocklist import TokenBlocklist
 from app.models.user import User
 from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse, UserResponse
 from app.services.audit_service import enqueue_audit_event
-from app.services.auth_service import ACCESS_TOKEN_EXPIRE_MINUTES, AuthService
+from app.services.auth_service import ACCESS_TOKEN_EXPIRE_MINUTES, AuthService, get_request_token
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -36,7 +36,7 @@ async def register_user(request: Request, body: RegisterRequest, db: AsyncSessio
 
     new_user = User(
         email=normalized_email,
-        password_hash=AuthService.get_password_hash(body.password),
+        hashed_password=AuthService.get_password_hash(body.password),
         full_name=body.full_name,
     )
     db.add(new_user)
@@ -86,7 +86,7 @@ async def login_user(request: Request, body: LoginRequest, response: Response, d
         samesite="strict",
         max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
     )
-    return {"message": "Login successful"}
+    return {"message": "Login successful", "access_token": access_token, "token_type": "bearer"}
 
 
 @router.get("/me", response_model=UserResponse)
@@ -99,7 +99,7 @@ async def get_current_user_profile(current_user: User = Depends(AuthService.get_
 async def logout_user(
     request: Request,
     response: Response,
-    token: str | None = Depends(AuthService.get_token_from_cookie),
+    token: str | None = Depends(get_request_token),
     current_user: User = Depends(AuthService.get_current_user),
     db: AsyncSession = Depends(get_db),
 ):

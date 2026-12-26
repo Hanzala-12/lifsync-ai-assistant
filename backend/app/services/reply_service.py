@@ -15,6 +15,7 @@ from googleapiclient.discovery import build
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.gemini import gemini_model, gemini_url
 from app.models.extracted_item import ExtractedItem
 from app.models.sent_reply import SentReply, SentViaChannel
 from app.models.user import User
@@ -57,13 +58,13 @@ class ReplyService:
 
         async with httpx.AsyncClient() as client:
             if use_gemini:
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={gemini_key}"
+                url = gemini_url()
                 payload = {
                     "system_instruction": {"parts": [{"text": system_prompt}]},
                     "contents": [{"parts": [{"text": user_prompt}]}],
                     "generationConfig": {"temperature": 0.2},
                 }
-                response = await client.post(url=url, json=payload, timeout=60.0)
+                response = await client.post(url=url, json=payload, headers={"x-goog-api-key": gemini_key}, timeout=60.0)
                 response.raise_for_status()
                 data = response.json()
                 parts = ((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []

@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, cast
 
 import bcrypt
-from fastapi import Cookie, Request
+from fastapi import Cookie, Depends, Header, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
 from sqlalchemy import select
@@ -17,7 +17,13 @@ from app.models.user import User
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 
-def get_token_from_cookie(lifesync_token: str | None = Cookie(None)) -> str | None:
+def get_request_token(
+    authorization: str | None = Header(None),
+    lifesync_token: str | None = Cookie(None),
+) -> str | None:
+    """Bearer header first (phone app, separate web origin), cookie as fallback."""
+    if authorization and authorization.lower().startswith("bearer "):
+        return authorization[7:].strip()
     return lifesync_token
 
 SECRET_KEY = os.getenv("SECRET_KEY", "your-jwt-secret-key-here")
@@ -54,7 +60,7 @@ class AuthService:
 
     @staticmethod
     async def get_current_user(
-        token: str | None = Depends(get_token_from_cookie),
+        token: str | None = Depends(get_request_token),
         db: AsyncSession = Depends(get_db),
     ) -> User:
         if not token:

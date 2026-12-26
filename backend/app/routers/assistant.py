@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.gemini import gemini_model, gemini_url
 from app.core.rate_limit import limiter
 from app.database import get_db
 from app.models.extracted_item import ExtractedItem
@@ -166,7 +167,7 @@ async def chat_with_assistant(
     try:
         async with httpx.AsyncClient() as client:
             if use_gemini:
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={gemini_key}"
+                url = gemini_url()
                 payload = {
                     "system_instruction": {
                         "parts": [{"text": system_prompt}],
@@ -176,7 +177,7 @@ async def chat_with_assistant(
                         "temperature": 0.2,
                     },
                 }
-                response = await client.post(url=url, json=payload, timeout=60.0)
+                response = await client.post(url=url, json=payload, headers={"x-goog-api-key": gemini_key}, timeout=60.0)
                 response.raise_for_status()
                 reply_text = _extract_reply_text(response.json())
                 return {"reply": reply_text}

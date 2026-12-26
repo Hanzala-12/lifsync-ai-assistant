@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.gemini import gemini_model, gemini_url
 from app.database import AsyncSessionLocal
 from app.models.extracted_item import ExtractedItem
 from app.models.monthly_report import MonthlyReport
@@ -36,6 +37,14 @@ class ReportService:
 
     @staticmethod
     async def _generate_ai_summary(summary_payload: dict) -> str:
+        try:
+            return await ReportService._request_ai_summary(summary_payload)
+        except httpx.HTTPError as exc:
+            logger.warning("AI summary unavailable: %s", type(exc).__name__)
+            return "No AI summary available for this month."
+
+    @staticmethod
+    async def _request_ai_summary(summary_payload: dict) -> str:
         ReportService._load_env()
         gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
         openrouter_key = os.getenv("OPENROUTER_API_KEY", "").strip()
@@ -48,12 +57,12 @@ class ReportService:
 
         async with httpx.AsyncClient() as client:
             if gemini_key and not gemini_key.startswith("your-gemini-"):
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={gemini_key}"
+                url = gemini_url()
                 payload = {
                     "contents": [{"parts": [{"text": prompt}]}],
                     "generationConfig": {"temperature": 0.2},
                 }
-                response = await client.post(url=url, json=payload, timeout=60.0)
+                response = await client.post(url=url, json=payload, headers={"x-goog-api-key": gemini_key}, timeout=60.0)
                 response.raise_for_status()
                 data = response.json()
                 parts = ((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []

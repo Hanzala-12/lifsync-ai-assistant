@@ -28,7 +28,21 @@ self.addEventListener("notificationclick", (event) => {
       if (windowClients.length > 0) {
         return windowClients[0].focus();
       }
-      return clients.openWindow("/");
+      return clients.openWindow(self.registration.scope);
     })
+  );
+});
+
+// Cache the app shell so the installed app opens without a connection.
+const CACHE = "lifesync-shell-v1";
+self.addEventListener("install", (event) => {
+  event.waitUntil(caches.open(CACHE).then((c) => c.add(self.registration.scope)));
+  self.skipWaiting();
+});
+self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+self.addEventListener("fetch", (event) => {
+  if (event.request.mode !== "navigate") return;
+  event.respondWith(
+    fetch(event.request).catch(() => caches.match(self.registration.scope)),
   );
 });

@@ -12,6 +12,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import selectinload
 
 from app.database import AsyncSessionLocal
+from app.models.extracted_item import ExtractedItem
 from app.models.ai_response_log import AIResponseLog
 from app.models.audit_log import AuditLog
 from app.models.job_run_log import JobRunLog
@@ -20,6 +21,7 @@ from app.models.reminder import Reminder, ReminderChannel, ReminderRecurrencePat
 from app.models.user import User
 from app.services import medication_service, utility_service
 from app.services.evaluation_service import run_extraction_accuracy_eval
+from app.services.report_service import generate_previous_month_reports_job
 from app.services.fuel_price_service import sync_latest_fuel_prices_job
 from app.services.grocery_price_service import sync_latest_grocery_rates_job
 from app.services.notification_service import NotificationChannel, send_notification
@@ -464,7 +466,7 @@ async def process_due_reminders() -> None:
 def start_scheduler() -> None:
     scheduler.add_job(process_due_reminders, "interval", minutes=1, id="process_due_reminders", replace_existing=True)
     scheduler.add_job(
-        run_monthly_reports_job,
+        generate_previous_month_reports_job,
         "cron",
         day=1,
         hour=8,

@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { MobileCard } from "../components/ui/mobile-card";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
+import { EmptyState } from "@/src/components/ui/empty-state";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -235,11 +235,11 @@ export function FuelPage() {
   }, [logForm.amount_pkr, logForm.litres]);
 
   const latestEfficiency = useMemo(() => {
-    const points = efficiencyQuery.data.filter((point) => point.avg_km_per_litre > 0);
+    const points = efficiencyQuery.data.filter((point) => point.km_per_litre > 0);
     if (!points.length) {
       return null;
     }
-    return points[points.length - 1].avg_km_per_litre;
+    return points[points.length - 1].km_per_litre;
   }, [efficiencyQuery.data]);
 
   const calculatorLitresNeeded = useMemo(() => {

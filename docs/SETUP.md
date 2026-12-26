@@ -1,0 +1,27 @@
+# Put LifeSync online
+
+## 1. Database
+Create a PostgreSQL database (Neon has a free plan) and copy its connection string.
+If it ends in `?sslmode=require&channel_binding=require`, replace that whole ending with `?ssl=require`.
+
+## 2. AI key
+Create a Gemini API key at https://aistudio.google.com/apikey.
+
+## 3. Backend
+On Render: New > Blueprint > choose this repository. Enter `DATABASE_URL`, `GEMINI_API_KEY`
+and `ADMIN_EMAIL` (your login email). Copy the service URL when it is live.
+
+## 4. App
+In this repository on GitHub:
+1. Settings > Secrets and variables > Actions > Variables: add `API_URL` = the service URL.
+2. Settings > Pages > Source: GitHub Actions.
+3. Merge to `main`, or run the "Deploy app" workflow.
+
+Download page: https://hanzala-12.github.io/lifsync-ai-assistant/download.html
+
+## Good to know
+- A free server sleeps when idle. The first request takes about a minute, and scheduled
+  reminders and bill checks do not run while it sleeps.
+- Everyone who signs up uses your server and your AI key.
+- Optional: Gmail (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`),
+  Outlook (`MICROSOFT_*`), web push (`VAPID_*`).

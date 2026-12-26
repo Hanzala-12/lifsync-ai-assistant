@@ -96,10 +96,11 @@ async def request_context_middleware(request: Request, call_next):
 
 def _allowed_frontend_origins() -> list[str]:
     raw = os.getenv("FRONTEND_URL", "http://localhost:5173")
-    origins = [origin.strip() for origin in raw.split(",") if origin.strip()]
-    if origins:
-        return origins
-    return ["http://localhost:5173"]
+    # FRONTEND_URL may carry a path (GitHub Pages); CORS needs only scheme://host
+    origins = ["/".join(o.strip().split("/")[:3]) for o in raw.split(",") if o.strip()]
+    extra = os.getenv("EXTRA_CORS_ORIGINS", "https://localhost")  # Android app
+    origins += [origin.strip() for origin in extra.split(",") if origin.strip()]
+    return origins or ["http://localhost:5173"]
 
 app.add_middleware(
     CORSMiddleware,

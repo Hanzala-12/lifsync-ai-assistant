@@ -1,6 +1,7 @@
 import { createContext, useCallback, useEffect, useMemo, useState } from "react";
 
 import { apiRequest } from "@/lib/api";
+import { getToken, setStoredToken } from "@/lib/token";
 
 export type AuthUser = {
   id: string;
@@ -27,16 +28,19 @@ async function fetchCurrentUser(): Promise<AuthUser> {
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [token, setToken] = useState<string | null>(null); // No localStorage
+  const [token, setToken] = useState<string | null>(getToken);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   const logout = useCallback(async () => {
-    try {
-      await apiRequest("/api/auth/logout", { method: "POST" });
-    } catch (err) {
-      console.error("Logout API call failed", err);
+    if (getToken()) {
+      try {
+        await apiRequest("/api/auth/logout", { method: "POST" });
+      } catch (err) {
+        console.error("Logout API call failed", err);
+      }
     }
+    setStoredToken(null);
     setToken(null);
     setUser(null);
     if ('caches' in window) {
@@ -59,13 +63,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [token]);
 
   const login = useCallback(async (email: string, password: string) => {
-    await apiRequest("/api/auth/login", {
+    const { access_token } = await apiRequest<{ access_token: string }>("/api/auth/login", {
       method: "POST",
       body: JSON.stringify({ email, password }),
+      auth: false,
     });
-    // Cookie is set by server, refresh user
-    await refreshUser();
-  }, [refreshUser]);
+    setStoredToken(access_token);
+    setUser(await fetchCurrentUser());
+    setToken(access_token);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;

@@ -16,7 +16,7 @@ export async function registerServiceWorker() {
     throw new Error("Service workers are not supported in this browser");
   }
 
-  return navigator.serviceWorker.register("/sw.js");
+  return navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`);
 }
 
 export async function requestNotificationPermission() {

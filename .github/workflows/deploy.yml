@@ -1,19 +1,68 @@
-name: Deploy
+name: Deploy app
 
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
+    env:
+      VITE_API_URL: ${{ vars.API_URL }}
+    defaults:
+      run:
+        working-directory: frontend
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Require the backend address
+        run: test -n "$VITE_API_URL" || { echo "Set the repository variable API_URL"; exit 1; }
+      - run: npm ci
 
-      - name: Build and push Docker image
+      - name: Build the Android APK
         run: |
-          docker build -t lifsync-backend ./backend
-          # TODO: push to your registry (Railway/Render/Fly.io)
-          # Railway: railway up
-          # Render: trigger deploy hook via curl
-          # Fly.io: flyctl deploy --remote-only
+          npx vite build
+          npx cap add android
+          npx --yes @capacitor/assets@3 generate --android --iconBackgroundColor '#0d9488' --splashBackgroundColor '#0d9488'
+          cd android && ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/lifesync.apk"
+
+      - name: Build the web app
+        env:
+          VITE_BASE: /${{ github.event.repository.name }}/
+        run: |
+          npm run build
+          cp dist/index.html dist/404.html
+          cp "$RUNNER_TEMP/lifesync.apk" dist/lifesync.apk
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

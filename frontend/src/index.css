@@ -96,3 +96,6 @@
     @apply bg-background text-foreground font-sans antialiased;
   }
 }
+
+/* notch and home-bar spacing for the installed app */
+body { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }

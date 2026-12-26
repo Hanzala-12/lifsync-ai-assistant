@@ -5,7 +5,7 @@ import { toast } from "sonner";
 
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
+import { EmptyState } from "@/src/components/ui/empty-state";
 import { Card } from "@/components/ui/card";
 import { MobileCard } from "@/components/ui/mobile-card";
 import { Badge } from "@/components/ui/badge";

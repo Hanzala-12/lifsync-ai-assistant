@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import logging
+
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,6 +16,16 @@ from app.services.grocery_price_service import (
 )
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
+
+
+async def _try_sync(db: AsyncSession) -> None:
+    """The source is a government website; being unreachable is not a server error."""
+    try:
+        await sync_latest_grocery_rates(db)
+    except httpx.HTTPError as exc:
+        await db.rollback()
+        logger.warning("Grocery source unreachable: %s", type(exc).__name__)
 
 
 @router.get("/rates", response_model=list[ProvinceRateListResponse])
@@ -27,7 +40,7 @@ async def get_latest_rates(
     if payload:
         return payload
 
-    await sync_latest_grocery_rates(db)
+    await _try_sync(db)
     payload = await get_latest_province_rate_lists(db, province=province)
     if not payload:
         raise HTTPException(status_code=503, detail="No grocery rates available yet. Please try again shortly.")
@@ -46,7 +59,7 @@ async def get_rates_by_province(
     if payload:
         return payload[0]
 
-    await sync_latest_grocery_rates(db)
+    await _try_sync(db)
     payload = await get_latest_province_rate_lists(db, province=province)
     if not payload:
         raise HTTPException(status_code=404, detail=f"No grocery rates found for province '{province}'.")

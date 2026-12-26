@@ -1,3 +1,5 @@
+import { getToken } from "./token";
+
 const rawBaseUrl = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 export const API_BASE_URL = rawBaseUrl.replace(/\/$/, "");
 const DEFAULT_API_TIMEOUT_MS = 15000;
@@ -63,9 +65,11 @@ export async function apiRequest<T = unknown>(
   options: ApiRequestOptions = {}
 ): Promise<T> {
   const { auth = true, body, headers, responseType = "json", ...rest } = options;
-  // Token is now in httpOnly cookie, no need for Authorization header
-
   const requestHeaders = new Headers(headers || {});
+  const token = auth ? getToken() : null;
+  if (token) {
+    requestHeaders.set("Authorization", `Bearer ${token}`);
+  }
   if (!isFormData(body) && body != null && !requestHeaders.has("Content-Type")) {
     requestHeaders.set("Content-Type", "application/json");
   }

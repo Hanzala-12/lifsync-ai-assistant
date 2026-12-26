@@ -872,6 +872,6 @@ export interface AIUsageResponse {
 }
 
 export async function getAIUsage(): Promise<AIUsageResponse> {
-  const json = await apiCall("/api/usage/tokens", { method: "GET" });
+  const json = await apiRequest("/api/usage/tokens", { method: "GET" });
   return json as AIUsageResponse;
 }

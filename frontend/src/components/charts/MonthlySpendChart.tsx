@@ -41,7 +41,7 @@ export function MonthlySpendChart({ labels, datasets }: MonthlySpendChartProps) 
         <LineChart data={rows} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
           <XAxis dataKey="name" stroke="#888888" fontSize={12} tickLine={false} axisLine={false} />
           <YAxis stroke="#888888" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => formatPKRCompact(value as number)} />
-          <Tooltip formatter={(value: number) => [formatPKR(value), "Amount"]} contentStyle={{ borderRadius: "8px", border: "none", boxShadow: "0 4px 12px rgba(0,0,0,0.1)" }} />
+          <Tooltip formatter={(value) => [formatPKR(Number(value)), "Amount"]} contentStyle={{ borderRadius: "8px", border: "none", boxShadow: "0 4px 12px rgba(0,0,0,0.1)" }} />
           {datasets.map((dataset, index) => (
             <Line
               key={`${dataset.label}-${index}`}

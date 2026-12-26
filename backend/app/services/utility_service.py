@@ -39,6 +39,12 @@ ALLOWED_PROVIDER_BASE_URLS = [
 ]
 
 
+_PITC_PROVIDER_PATHS = {
+    name: f"{name.lower()}bill"
+    for name in ("IESCO", "LESCO", "FESCO", "GEPCO", "MEPCO", "PESCO", "HESCO", "SEPCO", "QESCO", "TESCO")
+}
+
+
 def _to_decimal(value: float | Decimal | None) -> Decimal | None:
     if value is None:
         return None
@@ -454,8 +460,8 @@ async def fetch_and_save_bill(account: UtilityAccount, db: AsyncSession) -> dict
         )
         return {"success": True, "new_bill": False, "bill": existing_live_bill}
 
-    # If an old mock row exists for this same month, overwrite it with live fields.
-    if existing_bills and not _is_mock_result(result):
+    # Only mock rows can be left for this month; overwrite instead of inserting a duplicate.
+    if existing_bills:
         existing_mock_bill = existing_bills[0]
         existing_mock_bill.billing_month = result.billing_month
         existing_mock_bill.due_date = due_date

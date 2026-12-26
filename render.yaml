@@ -1,0 +1,24 @@
+# One-click backend on Render. Use an external PostgreSQL (for example Neon) for DATABASE_URL.
+services:
+  - type: web
+    name: lifesync-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: FRONTEND_URL
+        value: https://hanzala-12.github.io/lifsync-ai-assistant
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "43200"
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: METRICS_ENABLED
+        value: "false"

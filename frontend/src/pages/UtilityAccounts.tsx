@@ -280,7 +280,7 @@ export function UtilityAccounts() {
       .filter((a) => a.latest_bill?.anomaly_detected && a.latest_bill?.anomaly_explanation && a.latest_bill.anomaly_explanation.trim().length > 0)
       .map((a) => ({
         account: a,
-        explanation: a.latest_bill.anomaly_explanation,
+        explanation: a.latest_bill!.anomaly_explanation,
       }));
   }, [accounts]);
 

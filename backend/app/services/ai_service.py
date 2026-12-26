@@ -16,7 +16,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
 
+from app.core.gemini import gemini_model, gemini_url
 from app.models.document import DocumentSource
+from app.models.extracted_item import ExtractedItem
 from app.schemas.extraction_output import ActionableExtractionItem
 from app.services.ai_response_log_service import enqueue_ai_response_log
 from app.services.ai_usage_service import enqueue_ai_usage
@@ -459,7 +461,7 @@ class AIService:
 
     @staticmethod
     async def _call_gemini(api_key: str, system_prompt: str, user_msg: str) -> tuple[str, int, int, str]:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={api_key}"
+        url = gemini_url()
         payload = {
             "systemInstruction": {"parts": [{"text": system_prompt}]},
             "contents": [
@@ -471,14 +473,14 @@ class AIService:
         }
 
         async with httpx.AsyncClient() as client:
-            response = await client.post(url=url, json=payload, timeout=60.0)
+            response = await client.post(url=url, json=payload, headers={"x-goog-api-key": api_key}, timeout=60.0)
             response.raise_for_status()
             data = response.json()
             content = data["candidates"][0]["content"]["parts"][0]["text"]
             usage = data.get("usageMetadata") or {}
             prompt_tokens = int(usage.get("promptTokenCount") or 0)
             completion_tokens = int(usage.get("candidatesTokenCount") or 0)
-            return content, prompt_tokens, completion_tokens, "gemini-1.5-flash"
+            return content, prompt_tokens, completion_tokens, gemini_model()
 
     @staticmethod
     @retry(

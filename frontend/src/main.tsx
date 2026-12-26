@@ -22,13 +22,16 @@ const queryClient = new QueryClient({
 createRoot(document.getElementById('root')!).render(
   <QueryClientProvider client={queryClient}>
     <AuthProvider>
-      <BrowserRouter>
+      <BrowserRouter basename={import.meta.env.BASE_URL}>
         <App />
         <Toaster position="top-right" />
       </BrowserRouter>
     </AuthProvider>
   </QueryClientProvider>,
 );
-window.addEventListener('error', (e) => {
-  document.body.innerHTML = '<div style=\"color:red;padding:20px;\"><pre>' + e.error?.stack + '</pre></div>';
-});
+
+if ("serviceWorker" in navigator && import.meta.env.PROD) {
+  window.addEventListener("load", () => {
+    void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`);
+  });
+}
