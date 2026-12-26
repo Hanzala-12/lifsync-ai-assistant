@@ -183,7 +183,8 @@ export function Documents() {
 
   async function handleToggleVault(doc: DocumentItem) {
     if (!vaultToken) {
-        toast.error("Please unlock the vault first by switching to the Vault tab.");
+        toast.info("Unlock or create your vault first, then move the file.");
+        setView("vault");
         return;
     }
     try {
@@ -216,7 +217,7 @@ export function Documents() {
               <div className="flex items-start gap-3">
                 <Shield className="w-5 h-5 text-amber-600 mt-0.5 shrink-0" />
                 <div className="space-y-2">
-                  <h4 className="font-medium text-amber-800 dark:text-amber-500">Important â€” read before creating your PIN</h4>
+                  <h4 className="font-medium text-amber-800 dark:text-amber-500">Important — read before creating your PIN</h4>
                   <p className="text-sm text-amber-700/90 dark:text-amber-400/90">
                     Your vault PIN protects your documents. Vaulted text is encrypted on the server and hidden until you unlock it; titles are not encrypted. There is no PIN reset yet, so store your PIN somewhere safe.
                     <br/><span className="mt-1 block text-xs opacity-80">(Not zero-knowledge: whoever runs the server can decrypt vaulted text.)</span>
@@ -325,7 +326,7 @@ export function Documents() {
             </Card>
           ) : (
             filteredDocuments.map((doc) => (
-              <MobileCard key={doc.id} onClick={() => navigate(`/documents/${doc.id}`)}>
+              <MobileCard key={doc.id} onClick={view === "vault" ? undefined : () => navigate(`/documents/${doc.id}`)}>
                 <div className="flex items-start justify-between gap-3 mb-1">
                   <p className="font-bold truncate">{doc.title}</p>
                   {doc.ai_processed ? (
@@ -347,6 +348,15 @@ export function Documents() {
                 {doc.source && (
                   <Badge variant="outline" className="font-normal bg-background uppercase text-[10px] h-4 px-1">{doc.source}</Badge>
                 )}
+                <div className="mt-3 flex flex-wrap gap-2" onClick={(event) => event.stopPropagation()}>
+                  <Button variant="outline" size="sm" onClick={() => handleToggleVault(doc)}>
+                    {doc.is_vaulted ? "Remove from Vault" : "Move to Vault"}
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => downloadText(doc)}>Download</Button>
+                  <Button variant="ghost" size="sm" className="text-destructive" disabled={isDeleting === doc.id} onClick={() => removeDocument(doc.id)}>
+                    Delete
+                  </Button>
+                </div>
               </MobileCard>
             ))
           )}
@@ -429,9 +439,11 @@ export function Documents() {
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-[180px]">
-                          <DropdownMenuItem onClick={() => navigate(`/documents/${doc.id}`)}>
-                            <Eye className="w-4 h-4 mr-2" /> View Details
-                          </DropdownMenuItem>
+                          {view !== "vault" && (
+                            <DropdownMenuItem onClick={() => navigate(`/documents/${doc.id}`)}>
+                              <Eye className="w-4 h-4 mr-2" /> View Details
+                            </DropdownMenuItem>
+                          )}
                           <DropdownMenuItem onClick={() => downloadText(doc)}>
                             <Download className="w-4 h-4 mr-2" /> Download
                           </DropdownMenuItem>

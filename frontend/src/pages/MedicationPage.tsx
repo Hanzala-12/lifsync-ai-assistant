@@ -193,7 +193,7 @@ export function MedicationPage() {
         pharmacy_name: null,
         notes: null,
       });
-      toast.success("Step 1 complete. Medication created.");
+      toast.success("Medication added.");
       setNewMedicationId(created.id);
       setAddStep(2);
       setMedForm({

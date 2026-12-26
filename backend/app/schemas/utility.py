@@ -47,6 +47,8 @@ class UtilityAccountCreate(BaseModel):
     def positive_budget(cls, v: Optional[float]) -> Optional[float]:
         if v is not None and v <= 0:
             raise ValueError("Budget limit must be greater than 0")
+        if v is not None and v >= 100_000_000:
+            raise ValueError("Budget limit is too large")
         return v
 
     @field_validator("split_count")
@@ -80,6 +82,8 @@ class UtilityAccountUpdate(BaseModel):
     def positive_budget(cls, v: Optional[float]) -> Optional[float]:
         if v is not None and v <= 0:
             raise ValueError("Budget limit must be greater than 0")
+        if v is not None and v >= 100_000_000:
+            raise ValueError("Budget limit is too large")
         return v
 
     @field_validator("split_count")

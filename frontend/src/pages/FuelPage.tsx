@@ -495,7 +495,7 @@ export function FuelPage() {
         fuel_type: vehicleForm.fuel_type,
         license_plate: null,
       });
-      toast.success("Step 1 complete. Vehicle created.");
+      toast.success("Vehicle added.");
       setVehicleStep(2);
       setNewVehicleId(created.id);
       setSelectedVehicleId(created.id);

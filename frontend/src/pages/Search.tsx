@@ -149,7 +149,7 @@ export function Search() {
                       </div>
                       <div className="min-w-0">
                         <h4 className="font-semibold truncate">{item.title}</h4>
-                        <p className="text-xs text-muted-foreground mt-0.5 truncate">{item.item_type.toUpperCase()} â€¢ {item.entity_name || "Unknown entity"}</p>
+                        <p className="text-xs text-muted-foreground mt-0.5 truncate">{item.item_type.toUpperCase()} • {item.entity_name || "Unknown entity"}</p>
                       </div>
                     </div>
                     <div className="flex items-center gap-4 shrink-0">
@@ -193,7 +193,7 @@ export function Search() {
                       </div>
                       <div className="min-w-0">
                         <h4 className="font-semibold truncate">{account.nickname || account.provider_name}</h4>
-                        <p className="text-xs text-muted-foreground mt-0.5 truncate">{account.provider_id} â€¢ {account.reference_number}</p>
+                        <p className="text-xs text-muted-foreground mt-0.5 truncate">{account.provider_id} • {account.reference_number}</p>
                       </div>
                     </div>
                     <div className="flex items-center gap-4 shrink-0">

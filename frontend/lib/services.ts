@@ -33,6 +33,7 @@ export type DocumentProcessingResult = {
 };
 
 export type DocumentItem = {
+  is_vaulted?: boolean;
   id: string;
   user_id: string;
   title: string;

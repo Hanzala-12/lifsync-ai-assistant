@@ -395,7 +395,7 @@ export function Dashboard() {
           </CardHeader>
           <CardContent>
             <div className="text-3xl font-bold">{openItems}</div>
-            <p className="text-xs text-muted-foreground mt-1">{summary?.overdue || 0} overdue â€¢ {summary?.high_urgency || 0} high urgency</p>
+            <p className="text-xs text-muted-foreground mt-1">{summary?.overdue || 0} overdue • {summary?.high_urgency || 0} high urgency</p>
           </CardContent>
         </Card>
 
