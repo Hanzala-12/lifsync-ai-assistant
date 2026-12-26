@@ -4,9 +4,10 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, cast
 
 import bcrypt
+import jwt
 from fastapi import Cookie, Depends, Header, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
-from jose import JWTError, jwt
+from jwt import InvalidTokenError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from structlog.contextvars import bind_contextvars
@@ -91,7 +92,7 @@ class AuthService:
                 jti = uuid.UUID(jti_raw)
             except ValueError as exc:
                 raise credentials_exception from exc
-        except JWTError:
+        except InvalidTokenError:
             raise credentials_exception
 
         revoked_result = await db.execute(select(TokenBlocklist).where(TokenBlocklist.id == jti))

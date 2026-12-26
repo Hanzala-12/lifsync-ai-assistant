@@ -44,7 +44,10 @@ jobs:
           mypy --config-file mypy.ini
 
       - name: Audit Python dependencies
-        run: pip install pip-audit && pip-audit -r backend/requirements.txt
+        run: |
+          pip install pip-audit
+          # CVE-2026-137940 (Pillow) has no fixed release yet; drop the ignore once one exists.
+          pip-audit -r backend/requirements.txt --ignore-vuln CVE-2026-137940
 
       - name: Run tests
         run: |

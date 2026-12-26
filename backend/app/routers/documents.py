@@ -22,7 +22,7 @@ from fastapi import (
     status,
 )
 from fastapi.responses import StreamingResponse
-from jose import JWTError
+from jwt import InvalidTokenError
 from pydantic import BaseModel
 
 try:
@@ -130,7 +130,7 @@ def _require_vault(token: str | None, user: User) -> None:
         raise HTTPException(status_code=403, detail="Vault access required")
     try:
         payload = AuthService.decode_access_token(token)
-    except JWTError as exc:
+    except InvalidTokenError as exc:
         raise HTTPException(status_code=403, detail="Vault locked. Enter your PIN again.") from exc
     if payload.get("sub") != user.email or payload.get("type") != "vault":
         raise HTTPException(status_code=403, detail="Invalid vault token")

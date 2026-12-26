@@ -49,3 +49,4 @@ build/
 .ipynb_checkpoints/
 
 android/
+.coverage
