@@ -34,7 +34,8 @@ self.addEventListener("notificationclick", (event) => {
 });
 
 // Keep the app's own files on the device so it opens without a connection.
-const CACHE = "lifesync-app-v2";
+const CACHE = "lifesync-app-v3";
+self.BUILD_FILES = self.BUILD_FILES || [];
 self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
@@ -43,7 +44,9 @@ self.addEventListener("install", (event) => {
       const html = await shell.clone().text();
       await cache.put(self.registration.scope, shell);
       const assets = [...html.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g)].map((m) => m[1]);
-      await cache.addAll(assets);
+      // The build lists every file here, including screens that are loaded only when opened.
+      const all = [...new Set([...assets, ...self.BUILD_FILES.map((f) => new URL(f, self.registration.scope).pathname)])];
+      await cache.addAll(all);
       await self.skipWaiting();
     })(),
   );
@@ -67,7 +70,7 @@ self.addEventListener("fetch", (event) => {
   }
   if (!url.pathname.includes("/assets/")) return;
   event.respondWith(
-    caches.match(request).then(
+    caches.match(request, { ignoreVary: true }).then(
       (hit) =>
         hit ||
         fetch(request).then((response) => {

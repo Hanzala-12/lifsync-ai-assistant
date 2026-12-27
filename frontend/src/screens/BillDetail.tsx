@@ -73,7 +73,10 @@ export function BillDetail() {
         <RefreshCw className={`size-5 ${checking ? "animate-spin" : ""}`} /> {checking ? "Getting your bill…" : bill ? "Get latest bill" : "Get bill"}
       </Button>
     ) : (
-      <p className="rounded-xl bg-fill p-3 text-sm text-dim">{WEB_ONLY_MESSAGE}</p>
+      <>
+        <p className="rounded-xl bg-fill p-3 text-sm text-dim">{WEB_ONLY_MESSAGE} Here, open their website below, then add the bill.</p>
+        <Button kind={bill && !paid ? "soft" : "main"} onClick={() => setSheet("bill")}><Plus className="size-5" /> Add this bill</Button>
+      </>
     )
   ) : (
     <>
@@ -116,7 +119,7 @@ export function BillDetail() {
       {account.history?.length ? <UsageChart history={account.history} /> : null}
 
       <Group>
-        {account.can_fetch ? <Row icon={Plus} title="Enter a bill yourself" detail="If their website is not working" onClick={() => setSheet("bill")} /> : null}
+        {account.can_fetch && canGet ? <Row icon={Plus} title="Enter a bill yourself" detail="If their website is not working" onClick={() => setSheet("bill")} /> : null}
         {bill ? <Row icon={Share2} title="Send to family" detail="Amount, due date and reference" onClick={() => void run(() => shareText(`${accountName(account)} bill, ${monthName(bill.billing_month_key, "long")}: ${rupees(bill.payable_amount)}${bill.due_date ? `, due ${shortDate(bill.due_date)}` : ""}. Reference ${account.reference_number}.`))} /> : null}
         {account.official_url ? <Row icon={ExternalLink} title="Open official website" detail="Copies your number, then opens their bill page" onClick={() => openOfficial(account)} /> : null}
         {bill ? <Row icon={canGet ? FileDown : Download} title="Save summary as PDF" onClick={() => void run(async () => saveFile(await downloadUtilityBillPdf(bill.id), `${account.provider_id}_${bill.billing_month_key}.pdf`))} /> : null}

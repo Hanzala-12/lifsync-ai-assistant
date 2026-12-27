@@ -29,6 +29,18 @@ export async function saveFile(blob: Blob, filename: string): Promise<void> {
     return;
   }
 
+  // A Home Screen app on iPhone cannot download reliably; its share sheet has "Save to Files".
+  if (/iPhone|iPad|iPod/.test(navigator.userAgent)) {
+    const files = [new File([blob], filename, { type: blob.type || "application/octet-stream" })];
+    if (navigator.canShare?.({ files })) {
+      try {
+        return await navigator.share({ files });
+      } catch (error) {
+        if ((error as Error).name === "AbortError") return;
+      }
+    }
+  }
+
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;

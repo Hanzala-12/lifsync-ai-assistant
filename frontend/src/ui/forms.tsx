@@ -1,3 +1,4 @@
+import { canReadWebsites } from "@/local/http";
 import { toast } from "sonner";
 /** The "add something" sheets, shared by the Add button and the screens. */
 import { createMedication, logFill } from "@/api/medication";
@@ -39,7 +40,7 @@ export function AddAccount({ onClose, onAdded }: Props & { onAdded?: (path: stri
         <Field spec={{ name: "type", label: "Type", options: Object.entries(taxonomy).map(([k, v]) => [k, v.label]) }} value={type} onChange={(v) => { setType(v); setProvider(taxonomy[v]?.providers[0]?.id ?? ""); }} />
         <Field spec={{ name: "provider", label: "Company", options: providers.map((p) => [p.id, `${p.name} (${p.region})`]) }} value={provider} onChange={setProvider} />
         <Field spec={{ name: "reference", label: provider.startsWith("PTCL") ? "Account ID" : "Reference number", numeric: true, placeholder: "Printed on your bill" }} value={reference} onChange={setReference} />
-        {provider.startsWith("PTCL") ? <p className="rounded-xl bg-fill p-3 text-sm text-dim">Next, type your phone number and the letters in PTCL's picture.</p> : type !== "Electricity" ? <p className="rounded-xl bg-fill p-3 text-sm text-dim">The app cannot fetch this company's bill. It keeps the number, opens their website, and you add the amount or a screenshot.</p> : null}
+        {provider.startsWith("PTCL") && canReadWebsites() ? <p className="rounded-xl bg-fill p-3 text-sm text-dim">Next, type your phone number and the letters in PTCL's picture.</p> : type !== "Electricity" ? <p className="rounded-xl bg-fill p-3 text-sm text-dim">The app cannot fetch this company's bill. It keeps the number, opens their website, and you add the amount or a screenshot.</p> : null}
         <Field spec={{ name: "name", label: "Name", optional: true, placeholder: "Home meter" }} value={name} onChange={setName} />
         <div className="pt-2"><Button type="submit" disabled={busy || !provider}>{busy ? "Saving…" : "Add bill"}</Button></div>
       </form>
