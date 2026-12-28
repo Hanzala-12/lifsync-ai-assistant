@@ -25,6 +25,7 @@ export function AddAccount({ onClose, onAdded }: Props & { onAdded?: (path: stri
   const [due, setDue] = useState("");
   const taxonomy = data?.taxonomy ?? {};
   const providers = taxonomy[type]?.providers ?? [];
+  const fetches = canReadWebsites() && Boolean(providers.find((p) => p.id === provider)?.can_fetch);
   const paste = (text: string) => {
     setMessage(text);
     const shared = readFamilyMessage(text);
@@ -55,9 +56,9 @@ export function AddAccount({ onClose, onAdded }: Props & { onAdded?: (path: stri
       >
         <Field spec={{ name: "type", label: "Type", options: Object.entries(taxonomy).map(([k, v]) => [k, v.label]) }} value={type} onChange={(v) => { setType(v); setProvider(taxonomy[v]?.providers[0]?.id ?? ""); }} />
         <Field spec={{ name: "provider", label: "Company", options: providers.map((p) => [p.id, `${p.name} (${p.region})`]) }} value={provider} onChange={setProvider} />
-        <Field spec={{ name: "reference", label: provider.startsWith("PTCL") ? "Account ID" : "Reference number", numeric: true, placeholder: "Printed on your bill" }} value={reference} onChange={setReference} />
-        {provider.startsWith("PTCL") && canReadWebsites() ? <p className="rounded-xl bg-fill p-3 text-sm text-dim">Next, type your phone number and the letters in PTCL's picture.</p> : type !== "Electricity" ? <p className="rounded-xl bg-fill p-3 text-sm text-dim">The app cannot fetch this company's bill. It keeps the number, opens their website, and you add the amount or a screenshot.</p> : null}
-        {!(canReadWebsites() && (type === "Electricity" || provider.startsWith("PTCL"))) ? (
+        <Field spec={{ name: "reference", label: provider.startsWith("PTCL") ? "Account ID" : provider === "SNGPL" ? "Consumer number (Account ID)" : "Reference number", numeric: true, placeholder: "Printed on your bill" }} value={reference} onChange={setReference} />
+        {provider.startsWith("PTCL") && canReadWebsites() ? <p className="rounded-control bg-fill p-3 text-sm text-dim">Next, type your phone number and the letters in PTCL's picture.</p> : !fetches && canReadWebsites() ? <p className="rounded-control bg-fill p-3 text-sm text-dim">This company wants you on its own website. It opens inside LifeSync, and you save the bill from there.</p> : null}
+        {!fetches ? (
           <>
             <Field spec={{ name: "amount", label: "Amount to pay (Rs)", type: "number", optional: true }} value={amount} onChange={setAmount} />
             <Field spec={{ name: "due", label: "Due date", type: "date", optional: true }} value={due} onChange={setDue} />
@@ -95,7 +96,7 @@ export function AddVehicle({ onClose, onAdded }: Props & { onAdded?: () => void 
       <ul className="mt-2 h-[50dvh] divide-y divide-line overflow-y-auto">
         {searchModels(typed, 100).map((m) => (
           <li key={m.name}>
-            <button type="button" onClick={() => setPicked(m)} className="flex min-h-12 w-full items-center justify-between gap-3 text-left active:bg-fill">
+            <button type="button" onClick={() => setPicked(m)} className="flex min-h-12 w-full items-center justify-between gap-3 text-start active:bg-fill">
               <span className="font-semibold">{m.name}</span>
               <span className="text-sm text-dim">{m.kind}</span>
             </button>
@@ -103,7 +104,7 @@ export function AddVehicle({ onClose, onAdded }: Props & { onAdded?: () => void 
         ))}
         {typed ? (
           <li>
-            <button type="button" onClick={() => setPicked({ name: typed, fuel: "petrol" })} className="min-h-12 w-full text-left font-semibold underline">Use “{typed}”</button>
+            <button type="button" onClick={() => setPicked({ name: typed, fuel: "petrol" })} className="min-h-12 w-full text-start font-semibold underline">Use “{typed}”</button>
           </li>
         ) : null}
       </ul>
