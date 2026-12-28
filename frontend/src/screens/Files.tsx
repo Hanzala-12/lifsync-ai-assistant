@@ -6,6 +6,7 @@ import { deleteDocument, DocumentItem, getDocument, listDocuments, restoreDocume
 import { apiRequest } from "@/lib/api";
 import { saveFile } from "@/lib/saveFile";
 import { dueTone, run, rupees, shortDate, useData, when } from "../ui/data";
+import { FilesExample, VaultExample } from "../ui/examples";
 import { Button, Confirm, Empty, Group, IconButton, Loading, Row, Screen, Segments } from "../ui/kit";
 import { PinScreen } from "../ui/Pin";
 import { lockVaultNow } from "../ui/security";
@@ -33,7 +34,7 @@ function Original({ id, name }: { id: string; name: string }) {
   if (!file) return null;
   return (
     <div className="mt-3 space-y-2">
-      {file.blob.type.startsWith("image/") ? <img src={file.url} alt={name} className="max-h-[60dvh] w-full rounded-3xl bg-surface object-contain" /> : null}
+      {file.blob.type.startsWith("image/") ? <img src={file.url} alt={name} className="max-h-[60dvh] w-full rounded-control bg-surface object-contain" /> : null}
       <Button kind="soft" onClick={() => void run(() => saveFile(file.blob, name))}>
         <Download className="size-5" /> {file.blob.type === "application/pdf" ? "Open PDF" : "Share or save"}
       </Button>
@@ -49,16 +50,18 @@ export function Files() {
   const { data } = useData(async () => (locked ? { items: [] as DocumentItem[] } : listDocuments(1, 200, tab === "vault", vault.token)), `${tab}-${locked}`);
 
   return (
-    <Screen title="My files" back action={locked ? null : <IconButton icon={Plus} label="Add a file" onClick={() => navigate(tab === "vault" ? "/add/private" : "/add/file")} />}>
+    <Screen title="My files" back action={locked || !data?.items.length ? null : <IconButton icon={Plus} label="Add a file" onClick={() => navigate(tab === "vault" ? "/add/private" : "/add/file")} />}>
       <Segments value={tab} onChange={(v) => { vault.viewing = v === "vault"; if (v === "all") lockVaultNow(); else setAsking(!vault.token); setTab(v); }} options={[["all", "Files"], ["vault", "Vault"]]} />
       {locked ? (
-        <Empty icon={Lock} title="Vault is locked" hint="Vault files are encrypted on this phone.">
+        <Empty title="Vault is locked" hint="Vault files are encrypted on this phone." example={<VaultExample />}>
           <Button onClick={() => setAsking(true)}><LockOpen className="size-5" /> Unlock</Button>
         </Empty>
       ) : !data ? (
         <Loading />
       ) : !data.items.length ? (
-        <Empty icon={FileText} title={tab === "vault" ? "Vault is empty" : "No files yet"} hint={tab === "vault" ? "Tap + to add an ID card, certificate or any private photo or PDF. It is never sent to the AI." : "Photos, PDFs and messages you add show up here."} />
+        <Empty title={tab === "vault" ? "Vault is empty" : "No files yet"} hint={tab === "vault" ? "Keep ID cards and certificates here. They are never sent to the AI." : "Keep bills, letters and warranties here."} example={tab === "vault" ? <VaultExample /> : <FilesExample />}>
+          <Button onClick={() => navigate(tab === "vault" ? "/add/private" : "/add/file")}>Add a file</Button>
+        </Empty>
       ) : (
         <Group>
           {data.items.map((d) => (
@@ -98,7 +101,7 @@ export function FileView() {
   return (
     <Screen title={document?.title ?? "File"} back action={document && !(document.is_vaulted && !vault.token) ? <IconButton icon={Trash2} label="Delete file" onClick={() => setSheet("delete")} /> : null}>
       {(error && !document) || (document?.is_vaulted && !vault.token) ? (
-        <Empty icon={Lock} title="This file is locked" hint={error ?? "It is in your vault."}>
+        <Empty title="This file is locked" hint={error ?? "It is in your vault."}>
           <Button onClick={() => setSheet("pin")}>Enter PIN</Button>
         </Empty>
       ) : !document ? (
@@ -115,7 +118,7 @@ export function FileView() {
           {document.file_path ? <Original id={document.id} name={document.original_filename ?? document.title} /> : null}
           {document.raw_text ? (
             <Group title="Text">
-              <p className="whitespace-pre-wrap break-words p-4 text-[1rem] leading-relaxed">{document.raw_text}</p>
+              <p className="whitespace-pre-wrap break-words p-4 text-base leading-relaxed">{document.raw_text}</p>
             </Group>
           ) : null}
           <div className="mt-4">

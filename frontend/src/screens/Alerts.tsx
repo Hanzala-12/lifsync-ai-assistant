@@ -2,7 +2,8 @@ import { useNavigate } from "react-router-dom";
 import { Bell, CheckCheck } from "../ui/icons";
 import { listNotifications, markNotificationRead, markNotificationsReadAll, AppNotification } from "@/lib/services";
 import { run, shortDate, useData } from "../ui/data";
-import { Empty, Group, IconButton, Loading, Row, Screen } from "../ui/kit";
+import { AlertsExample } from "../ui/examples";
+import { Button, Empty, Group, IconButton, Loading, Row, Screen } from "../ui/kit";
 
 const target = (type: AppNotification["type"]) => (type.startsWith("utility") || type === "budget_alert" ? "/bills" : type === "medication_refill" ? "/medicines" : "/tasks");
 
@@ -14,11 +15,13 @@ export function Alerts() {
       {!data ? (
         <Loading />
       ) : !data.items.length ? (
-        <Empty icon={Bell} title="No notifications" hint="Reminders and new bills show up here." />
+        <Empty title="No notifications" hint="Reminders and new bills show up here." example={<AlertsExample />}>
+          <Button kind="soft" onClick={() => navigate("/tasks")}>See your tasks</Button>
+        </Empty>
       ) : (
         <Group>
           {data.items.map((n) => (
-            <Row key={n.id} icon={Bell} tone={n.read_at ? "plain" : "brand"} title={n.title} detail={<span className="block">{n.body}</span>} note={shortDate(n.created_at)} onClick={() => { if (!n.read_at) void run(() => markNotificationRead(n.id)); navigate(target(n.type)); }} />
+            <Row key={n.id} icon={Bell} title={n.title} detail={<span className="block">{n.body}</span>} note={n.read_at ? shortDate(n.created_at) : "New"} noteTone="brand" onClick={() => { if (!n.read_at) void run(() => markNotificationRead(n.id)); navigate(target(n.type)); }} />
           ))}
         </Group>
       )}

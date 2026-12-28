@@ -5,6 +5,7 @@ import { PinScreen } from "../ui/Pin";
 import { canUseFingerprint, declineFingerprint, disableFingerprint, fingerprintOn, forgetLock, hasPin, lockEnabled, setLockEnabled } from "../ui/security";
 import { accents, getAccent, getSize, setAccent, setSize } from "../ui/theme";
 import { useNavigate } from "react-router-dom";
+import { PRIVACY } from "../ui/privacy";
 import { CircleHelp } from "../ui/icons";
 import { lockVaultNow } from "../ui/security";
 import { toast } from "sonner";
@@ -73,31 +74,32 @@ export function Settings() {
 
   return (
     <Screen title={t("Settings")} back>
-      <Group title={t("Language")}>
-        <div className="p-3"><Segments<Lang> value={getLang()} options={[["en", "English"], ["ur", "اردو"]]} onChange={(lang) => { setLang(lang); window.location.reload(); }} /></div>
+      <Group plain title={t("Language")}>
+        <div><Segments<Lang> value={getLang()} options={[["en", "English"], ["ur", "اردو"]]} onChange={(lang) => { setLang(lang); window.location.reload(); }} /></div>
       </Group>
-      <Group title="Text size">
-        <div className="p-3"><Segments value={getSize()} options={[["100", "Normal"], ["115", "Big"], ["130", "Biggest"]]} onChange={(size) => { setSize(size); setSizeState(size); }} /></div>
+      <Group plain title="Text size">
+        <div><Segments value={getSize()} options={[["100", "Normal"], ["115", "Big"], ["130", "Biggest"]]} onChange={(size) => { setSize(size); setSizeState(size); }} /></div>
       </Group>
       <Group>
         <Row icon={CircleHelp} title="Help" detail="Simple answers" chevron onClick={() => navigate("/help")} />
       </Group>
       <Group title="Security">
-        <Row icon={Lock} title="App lock" detail={lock ? "Asks when you open the app" : "Anyone with the phone can look"} value={lock ? "On" : "Off"} onClick={() => setCheck(lock ? "off" : "on")} />
-        {canFinger && pinExists ? <Row icon={Fingerprint} title="Fingerprint" detail="For the app and the vault" value={finger ? "On" : "Off"} onClick={() => setCheck(finger ? "finger-off" : "finger-on")} /> : null}
+        <Row icon={Lock} title="App lock" detail={lock ? "Asks when you open the app" : "Anyone with the phone can look"} switched={lock} onClick={() => setCheck(lock ? "off" : "on")} />
+        {canFinger && pinExists ? <Row icon={Fingerprint} title="Fingerprint" detail="For the app and the vault" switched={finger} onClick={() => setCheck(finger ? "finger-off" : "finger-on")} /> : null}
         {pinExists ? <Row icon={RectangleEllipsis} title="Change PIN" detail="Used by the app lock and vault" chevron onClick={() => setCheck("change")} /> : null}
       </Group>
-      <Group title="Colour">
-        <div className="flex justify-around p-3">
-          {accents.map(([id, name, swatch]) => (
-            <button key={id} type="button" aria-pressed={accent === id} onClick={() => { setAccent(id); setAccentState(id); }} className="flex min-h-12 flex-col items-center gap-1 text-[0.875rem] font-semibold">
-              <span className="grid size-11 place-items-center rounded-full text-black ring-1 ring-dim/50" style={{ background: swatch }}>{accent === id ? <Check className="size-5" /> : null}</span>
+      <Group plain title="Colour">
+        <div className="flex justify-between py-2">
+          {accents.map(([id, name]) => (
+            <button key={id} type="button" aria-pressed={accent === id} onClick={() => { setAccent(id); setAccentState(id); }} className="flex min-h-12 min-w-14 flex-col items-center gap-1 text-sm font-semibold">
+              <span data-accent={id} className="grid size-11 place-items-center rounded-full bg-brand text-on-brand">{accent === id ? <Check className="size-5" /> : null}</span>
               {name}
             </button>
           ))}
         </div>
       </Group>
-      <Group title="AI (optional): lets the app read photos of papers">
+      <Group title="AI">
+        <p className="px-4 py-3 text-sm text-dim">Optional. It reads photos of papers and answers any question.</p>
         <Row icon={KeyRound} title="Gemini API key" detail={hasKey ? "Saved on this phone" : "Not added yet"} chevron onClick={() => setSheet("key")} />
         <Row icon={ExternalLink} title="Get a free key" detail="aistudio.google.com/apikey" onClick={() => window.open("https://aistudio.google.com/apikey", "_blank", "noopener")} />
       </Group>
@@ -109,7 +111,7 @@ export function Settings() {
       <Group title="About">
         <Row icon={Bell} title="Reminders" detail={canReadWebsites() ? "Sent as phone notifications" : "Shown inside the app in a browser"} />
       </Group>
-      <p className="px-3 pt-3 text-[0.875rem] text-dim">Everything is saved on this phone. Text and photos you ask the AI to read are sent to Google. The key is not included in backups.</p>
+      <p className="pt-3 text-sm text-dim">{PRIVACY} The key is not included in backups.</p>
       {sheet === "key" ? (
         <Form
           title="Gemini API key"

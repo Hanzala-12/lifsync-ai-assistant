@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Check, CircleCheck, ListTodo } from "../ui/icons";
+import { Check, CircleCheck } from "../ui/icons";
 import { toast } from "sonner";
 import { confirmItem, deleteItem, Item, listItems, markItemDone, restoreItem, updateItem } from "@/lib/services";
-import { dueTone, run, rupees, shortDate, useData, when } from "../ui/data";
+import { dueTone, run, rupees, shortDate, useData, dueWords } from "../ui/data";
 import { Button, Empty, Group, IconButton, Loading, Row, Screen, Segments, Sheet } from "../ui/kit";
+import { CheckExample, DoneExample, TasksExample } from "../ui/examples";
 import { AddTask } from "../ui/forms";
 import { DosesToday, RefillsDue, useMedicines } from "../ui/meds";
 import { Plus } from "../ui/icons";
@@ -31,18 +32,18 @@ export function Tasks() {
   }
 
   return (
-    <Screen title="Tasks" action={<IconButton icon={Plus} label="Add a task" onClick={() => setAdding(true)} />}>
+    <Screen title="Tasks" action={items.length || medicineWork ? <IconButton icon={Plus} label="Add a task" onClick={() => setAdding(true)} /> : null}>
       <Segments value={tab} onChange={(v) => setParams({ tab: v }, { replace: true })} options={[["open", "To do"], ["check", toCheck ? `To check (${toCheck})` : "To check"], ["done", "Done"]]} />
       {tab === "open" ? <><DosesToday medicines={medicines} /><RefillsDue medicines={medicines} onOpen={() => navigate("/medicines")} /></> : null}
       {!data ? (
         <Loading />
       ) : !items.length ? (medicineWork ? null : (
         <Empty
-          icon={ListTodo}
-          title={tab === "done" ? "Nothing done yet" : tab === "check" ? "Nothing to check" : "All clear"}
-          hint={tab === "check" ? "Things the AI is unsure about wait here." : "Add your own, like a school fee. Bills appear here too."}
+          example={tab === "done" ? <DoneExample /> : tab === "check" ? <CheckExample /> : <TasksExample />}
+          title={tab === "done" ? "Nothing done yet" : tab === "check" ? "Nothing to check" : "No tasks"}
+          hint={tab === "done" ? "What you finish moves here." : tab === "check" ? "Things the AI is unsure about wait here." : "Add your own, like a school fee. Bills appear here too."}
         >
-          {tab === "open" ? <Button onClick={() => setAdding(true)}><Plus className="size-5" /> Add a task</Button> : null}
+          {tab === "open" ? <Button onClick={() => setAdding(true)}>Add a task</Button> : null}
         </Empty>
       )) : (
         <Group>
@@ -66,7 +67,7 @@ export function Tasks() {
               title={i.title}
               detail={i.entity_name ?? i.item_type}
               value={rupees(i.amount)}
-              note={i.is_resolved ? undefined : when(i.due_date)}
+              note={i.is_resolved ? undefined : dueWords(i.due_date)}
               noteTone={dueTone(i.due_date)}
               onClick={() => setOpen(i)}
             />
@@ -79,7 +80,7 @@ export function Tasks() {
         <Sheet title={open.title} onClose={() => setOpen(null)}>
           <p className="text-dim">{[open.entity_name, rupees(open.amount), open.due_date ? `due ${shortDate(open.due_date)}` : null].filter(Boolean).join(", ") || "No amount or date"}</p>
           {open.description ? <p className="pt-2">{open.description}</p> : null}
-          {open.requires_confirmation && open.source_text ? <p className="mt-3 rounded-xl bg-fill p-3 text-sm text-dim">From your file: {open.source_text}</p> : null}
+          {open.requires_confirmation && open.source_text ? <p className="mt-3 rounded-control bg-fill p-3 text-sm text-dim">From your file: {open.source_text}</p> : null}
           <div className="mt-4 space-y-2">
             {open.requires_confirmation ? (
               <Button onClick={() => void run(() => confirmItem(open.id), "Added to your tasks.").then(() => setOpen(null))}><CircleCheck className="size-5" /> Looks right</Button>

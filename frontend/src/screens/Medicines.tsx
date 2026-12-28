@@ -1,34 +1,38 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { PackagePlus, Pause, Pencil, Pill, Play, Plus, Trash2 } from "../ui/icons";
 import { deleteMedication, getFills, getMedications, logFill, Medication, updateMedication } from "@/api/medication";
 import { run, rupees, shortDate, today, useData, when } from "../ui/data";
 import { Button, Confirm, Empty, Form, Group, IconButton, Loading, Row, Screen, Sheet } from "../ui/kit";
+import { MedicinesExample } from "../ui/examples";
 import { AddMedicine, doseTimes } from "../ui/forms";
 import { clock, DosesToday } from "../ui/meds";
 
 export function Medicines() {
   const { data } = useData(() => getMedications(1, 100, true), "", "medicines");
-  const [openId, setOpenId] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<"add" | "refill" | "edit" | "remove" | null>(null);
+  // Home links straight to "I bought a new pack".
+  const refill = useSearchParams()[0].get("refill");
+  const [openId, setOpenId] = useState<string | null>(refill);
+  const [sheet, setSheet] = useState<"add" | "refill" | "edit" | "remove" | null>(refill ? "refill" : null);
   const medicines = data?.data ?? [];
   const open = medicines.find((m) => m.id === openId);
   const history = useData(async () => (openId ? (await getFills(openId, 1, 10)).data : []), openId ?? "");
   const tone = (m: Medication) => (m.refill_status === "overdue" ? "bad" : m.refill_status === "due_soon" ? "warn" : "plain");
 
   return (
-    <Screen title="Medicines" back action={<IconButton icon={Plus} label="Add a medicine" onClick={() => setSheet("add")} />}>
+    <Screen title="Medicines" back action={medicines.length ? <IconButton icon={Plus} label="Add a medicine" onClick={() => setSheet("add")} /> : null}>
       {!data ? (
         <Loading />
       ) : !medicines.length ? (
-        <Empty icon={Pill} title="No medicines yet" hint="Add one and you'll be reminded before it runs out.">
-          <Button onClick={() => setSheet("add")}><Plus className="size-5" /> Add a medicine</Button>
+        <Empty title="No medicines yet" hint="You are reminded to take it, and to buy it before it runs out." example={<MedicinesExample />}>
+          <Button onClick={() => setSheet("add")}>Add a medicine</Button>
         </Empty>
       ) : (
         <>
         <DosesToday medicines={medicines} />
         <Group title="All medicines">
           {medicines.map((m) => (
-            <Row key={m.id} icon={Pill} tone={m.is_active ? tone(m) : "plain"} title={m.name} detail={[m.person, m.dosage, m.times.map(clock).join(", ")].filter(Boolean).join(" · ")} note={!m.is_active ? "Stopped" : m.next_refill_date ? `Refill ${when(m.next_refill_date).toLowerCase()}` : "Add a refill"} noteTone={tone(m)} onClick={() => setOpenId(m.id)} />
+            <Row key={m.id} icon={Pill} tone={m.is_active ? tone(m) : "plain"} title={m.name} detail={[m.person, m.dosage, m.times.map(clock).join(", ")].filter(Boolean).join(", ")} note={!m.is_active ? "Stopped" : m.next_refill_date ? `Buy ${when(m.next_refill_date).toLowerCase()}` : "Add a refill"} noteTone={tone(m)} onClick={() => setOpenId(m.id)} />
           ))}
         </Group>
         </>
@@ -41,7 +45,7 @@ export function Medicines() {
           <Group>
             <Row icon={Pencil} title="Edit" onClick={() => setSheet("edit")} />
             <Row icon={open.is_active ? Pause : Play} title={open.is_active ? "Stop reminders" : "Start reminders again"} onClick={() => void run(() => updateMedication(open.id, { is_active: !open.is_active }))} />
-            <Row icon={Trash2} tone="bad" title="Delete" onClick={() => setSheet("remove")} />
+            <Row icon={Trash2} title="Delete" onClick={() => setSheet("remove")} />
           </Group>
           {history.data?.length ? (
             <Group title="Bought">

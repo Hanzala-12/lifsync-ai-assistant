@@ -4,17 +4,17 @@ import { useEffect, useRef, useState } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { App as NativeApp } from "@capacitor/app";
 import { Capacitor, SystemBars, SystemBarsStyle } from "@capacitor/core";
-import { Camera, CircleCheckBig, FileUp, Fuel, House, MessageCircle, Pill, Plus, ReceiptText, TextCursorInput, Zap, Sparkles } from "./ui/icons";
+import { Camera, CircleCheckBig, FileUp, Fuel, House, MessageCircle, Pill, Plus, ReceiptText, TextCursorInput } from "./ui/icons";
 import { syncLocalReminders } from "@/lib/localReminders";
 import { PinScreen } from "./ui/Pin";
 import { lockEnabled, lockOffered, lockVaultNow, setLockEnabled } from "./ui/security";
 import { vault } from "./ui/vaultToken";
 import { Button } from "./ui/kit";
 import { tap } from "./ui/data";
-import { closeTopSheet, Group, Row, Sheet } from "./ui/kit";
+import { closeTopSheet, Sheet } from "./ui/kit";
 import { AddAccount, AddFuel, AddMedicine, AddTask } from "./ui/forms";
 import { Help } from "./screens/Help";
-import { ListTodo } from "./ui/icons";
+import { Dot } from "./ui/dot";
 import { Home } from "./screens/Home";
 import { Bills } from "./screens/Bills";
 import { BillDetail } from "./screens/BillDetail";
@@ -34,7 +34,7 @@ const tabs = [
   { to: "/bills", label: "Bills", icon: ReceiptText },
   null,
   { to: "/tasks", label: "Tasks", icon: CircleCheckBig },
-  { to: "/chat", label: "Ask", icon: Sparkles },
+  { to: "/chat", label: "Ask", icon: MessageCircle },
 ];
 
 /** Android's back button: close the sheet, else go back, else leave the app. */
@@ -144,6 +144,26 @@ function useAppLock() {
   return null;
 }
 
+/** The bottom bar makes room for the keyboard while someone types. */
+function useKeyboardOpen() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const view = window.visualViewport;
+    if (!view) return;
+    let full = view.height;
+    let width = view.width;
+    const check = () => {
+      if (view.width !== width) { width = view.width; full = view.height; }
+      full = Math.max(full, view.height);
+      setOpen(full - view.height > 140);
+    };
+    view.addEventListener("resize", check);
+    return () => view.removeEventListener("resize", check);
+  }, []);
+  useEffect(() => { document.documentElement.classList.toggle("typing", open); }, [open]);
+  return open;
+}
+
 type Adding = "menu" | "bill" | "fuel" | "medicine" | "task" | null;
 
 export default function App() {
@@ -156,8 +176,8 @@ export default function App() {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [pathname]);
-  // The chat has its own bar at the bottom, so it takes the whole screen.
-  const isTab = pathname !== "/chat" && tabs.some((t) => t?.to === pathname);
+  const keyboard = useKeyboardOpen();
+  const isTab = !keyboard && tabs.some((t) => t?.to === pathname);
   const go = (path: string) => { setAdding(null); navigate(path); };
 
   return (
@@ -184,11 +204,11 @@ export default function App() {
       </main>
 
       {isTab ? (
-        <nav className="fixed inset-x-0 bottom-0 z-30 bg-gradient-to-t from-bg via-bg/90 to-transparent px-4 pt-3" style={{ paddingBottom: "calc(var(--safe-b) + 10px)" }}>
-          <div className="mx-auto grid h-[68px] max-w-xl grid-cols-5 rounded-full border border-line bg-surface px-2">
+        <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg" style={{ paddingBottom: "var(--safe-b)" }}>
+          <div className="mx-auto grid h-[4.25rem] max-w-xl grid-cols-5 px-2">
             {tabs.map((t) =>
               t ? (
-                <NavLink key={t.to} to={t.to} replace={t.to !== "/chat"} onClick={tap} className="flex flex-col items-center justify-center gap-0.5 text-xs font-bold">
+                <NavLink key={t.to} to={t.to} replace onClick={tap} className="flex flex-col items-center justify-center gap-0.5 text-xs font-bold">
                   {({ isActive }) => (
                     <>
                       <t.icon aria-hidden weight={isActive ? "fill" : "regular"} className={`size-6 ${isActive ? "text-brand" : "text-dim"}`} />
@@ -197,7 +217,7 @@ export default function App() {
                   )}
                 </NavLink>
               ) : (
-                <button key="add" type="button" aria-label="Add" onClick={() => { tap(); setAdding("menu"); }} className="m-auto grid size-[52px] place-items-center rounded-full bg-ink text-bg transition-transform active:scale-95">
+                <button key="add" type="button" aria-label="Add" onClick={() => { tap(); setAdding("menu"); }} className="m-auto grid size-13 place-items-center rounded-full bg-ink text-bg transition-transform active:scale-95">
                   <Plus weight="bold" className="size-6" />
                 </button>
               ),
@@ -210,18 +230,16 @@ export default function App() {
 
       {adding === "menu" ? (
         <Sheet title="Add" onClose={() => setAdding(null)}>
-          <Group title="Type it in">
-            <Row icon={ListTodo} title="My own task" detail="School fee, birthday, anything" onClick={() => setAdding("task")} />
-            <Row icon={Zap} title="Bill reference number" onClick={() => setAdding("bill")} />
-            <Row icon={Pill} title="Medicine" onClick={() => setAdding("medicine")} />
-            <Row icon={Fuel} title="Fuel fill-up" onClick={() => setAdding("fuel")} />
-          </Group>
-          <Group title="Papers and messages">
-            <Row icon={Camera} title="Take a photo" detail="Bill, letter or prescription" onClick={() => go("/add/photo")} />
-            <Row icon={FileUp} title="Photo or PDF from phone" onClick={() => go("/add/file")} />
-            <Row icon={TextCursorInput} title="Paste a message" onClick={() => go("/add/text")} />
-            <Row icon={MessageCircle} title="WhatsApp chat export" onClick={() => go("/add/whatsapp")} />
-          </Group>
+          <div className="grid grid-cols-2 gap-2 pb-3">
+            {([["Bill", ReceiptText, () => setAdding("bill")], ["Medicine", Pill, () => setAdding("medicine")], ["Task", CircleCheckBig, () => setAdding("task")], ["Photo of a paper", Camera, () => go("/add/photo")]] as const).map(([label, icon, open]) => (
+              <button key={label} type="button" onClick={open} className="flex min-h-24 flex-col items-start justify-between gap-2 rounded-control bg-fill p-3 text-start font-bold leading-snug active:bg-raised"><Dot icon={icon} />{label}</button>
+            ))}
+          </div>
+          <div className="divide-y divide-line border-t border-line">
+            {([["Fuel fill-up", Fuel, () => setAdding("fuel")], ["Photo or PDF from phone", FileUp, () => go("/add/file")], ["Paste a message", TextCursorInput, () => go("/add/text")], ["WhatsApp chat", MessageCircle, () => go("/add/whatsapp")]] as const).map(([label, Icon, open]) => (
+              <button key={label} type="button" onClick={open} className="flex min-h-13 w-full items-center gap-3 px-1 text-start font-semibold active:bg-fill"><Icon aria-hidden className="size-6 shrink-0 text-dim" />{label}</button>
+            ))}
+          </div>
         </Sheet>
       ) : null}
       {adding === "bill" ? <AddAccount onClose={() => setAdding(null)} onAdded={(path) => navigate(path)} /> : null}

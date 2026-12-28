@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { Calculator, Car, Fuel, Plus, RefreshCw, Trash2 } from "../ui/icons";
+import { Calculator, Fuel, Plus, RefreshCw, Trash2 } from "../ui/icons";
 import { toast } from "sonner";
 import { deleteFuelLog, deleteVehicle, FuelLog, getFuelLogs, getFuelPricesCurrent, getFuelSummary, getVehicles, restoreFuelLog, runFuelPricesFetch } from "@/api/fuel";
 import { canReadWebsites } from "@/local/http";
 import { apiRequest } from "@/lib/api";
 import { run, rupees, shortDate, useData } from "../ui/data";
-import { Button, Confirm, Empty, Field, Form, Group, IconButton, Loading, Row, Screen, Sheet } from "../ui/kit";
+import { Button, Confirm, Empty, Field, Form, Group, IconButton, Loading, Note, Row, Screen, Sheet } from "../ui/kit";
+import { VehiclesExample } from "../ui/examples";
 import { AddFuel, AddVehicle } from "../ui/forms";
 
 export function Vehicles() {
@@ -42,27 +43,27 @@ export function Vehicles() {
   const price = prices.data;
 
   return (
-    <Screen title="Vehicles and fuel" back action={<IconButton icon={Plus} label="Add a vehicle" onClick={() => setSheet("vehicle")} />}>
+    <Screen title="Vehicles and fuel" back action={current ? <IconButton icon={Plus} label="Add a vehicle" onClick={() => setSheet("vehicle")} /> : null}>
       {!vehicles.data ? (
         <Loading />
       ) : !current ? (
-        <Empty icon={Car} title="No vehicles yet" hint="Add your car or bike to see what fuel costs you.">
-          <Button onClick={() => setSheet("vehicle")}><Plus className="size-5" /> Add a vehicle</Button>
+        <Empty title="No vehicles yet" hint="Add your car or bike to see what fuel costs you." example={<VehiclesExample />}>
+          <Button onClick={() => setSheet("vehicle")}>Add a vehicle</Button>
         </Empty>
       ) : (
         <>
           {list.length > 1 ? (
             <div className="scrollbar-none flex gap-2 overflow-x-auto py-1">
               {list.map((v) => (
-                <button key={v.id} type="button" aria-pressed={v.id === id} onClick={() => setSelected(v.id)} className={`min-h-11 shrink-0 border-b-[3px] px-1 text-[1rem] font-bold ${v.id === id ? "border-ink" : "border-transparent text-dim"}`}>{v.name}</button>
+                <button key={v.id} type="button" aria-pressed={v.id === id} onClick={() => setSelected(v.id)} className={`min-h-12 shrink-0 border-b-[3px] px-1 text-base font-bold ${v.id === id ? "border-brand" : "border-transparent text-dim"}`}>{v.name}</button>
               ))}
             </div>
           ) : null}
           <div className="mt-2 border-b border-line pb-4">
             <p className="text-sm font-medium text-dim">{current.name}, this month</p>
-            <p className="mt-1 text-4xl font-bold">{rupees(summary.data?.total_spend_this_month ?? 0)}</p>
+            <p className="mt-1 text-figure font-bold">{rupees(summary.data?.total_spend_this_month ?? 0)}</p>
             <p className="mt-1 text-sm text-dim">{summary.data?.total_litres_this_month ?? 0} litres</p>
-            {summary.data?.anomaly_message ? <p className="mt-3 rounded-xl bg-warn-tint p-3 text-sm text-warn">{summary.data.anomaly_message}</p> : null}
+            {summary.data?.anomaly_message ? <div className="mt-3"><Note>{summary.data.anomaly_message}</Note></div> : null}
             <div className="mt-4"><Button onClick={() => setSheet("fuel")}><Fuel className="size-5" /> Add fill-up</Button></div>
           </div>
           {logs.data?.length ? (
@@ -81,14 +82,14 @@ export function Vehicles() {
             {([["Petrol", price.petrol_price], ["Diesel", price.diesel_hsd_price], ["Light diesel", price.diesel_lsd_price], ["Kerosene", price.kerosene_price]] as const).map(([name, value]) =>
               value ? <Row key={name} title={name} value={`Rs ${Number.isInteger(value) ? value : value.toFixed(2)}`} /> : null,
             )}
-            <p className="px-3 py-2 text-[0.875rem] text-dim">{price.source_name} prices since {shortDate(price.revision_date)} {price.revision_date.slice(0, 4)}</p>
+            <p className="px-3 py-2 text-sm text-dim">{price.source_name} prices since {shortDate(price.revision_date)} {price.revision_date.slice(0, 4)}</p>
           </>
         ) : null}
         <Row icon={RefreshCw} title={fetching ? "Getting prices…" : "Get today's prices"} detail={canReadWebsites() ? undefined : "Works in the Android app"} onClick={() => void updatePrices()} />
         <Row icon={Calculator} title="Estimate monthly cost" onClick={() => setSheet("estimate")} />
       </Group>
 
-      {current ? <Group><Row icon={Trash2} tone="bad" title={`Remove ${current.name}`} onClick={() => setSheet("remove")} /></Group> : null}
+      {current ? <Group><Row icon={Trash2} title={`Remove ${current.name}`} onClick={() => setSheet("remove")} /></Group> : null}
 
       {sheet === "vehicle" ? <AddVehicle onClose={() => setSheet(null)} /> : null}
       {sheet === "fuel" ? <AddFuel vehicleId={id} onClose={() => setSheet(null)} /> : null}
@@ -134,7 +135,7 @@ function Estimate({ price, onClose }: { price?: number; onClose: () => void }) {
         <Field spec={{ name: "km", label: "Distance in a month (km)", type: "number" }} value={km} onChange={setKm} />
         <Field spec={{ name: "average", label: "Average (km per litre)", type: "number" }} value={average} onChange={setAverage} />
         <Field spec={{ name: "rate", label: "Price per litre (Rs)", type: "number" }} value={rate} onChange={setRate} />
-        <p className="py-2 text-center text-3xl font-bold">{rupees(cost)}</p>
+        <p className="py-2 text-center text-amount font-bold">{rupees(cost)}</p>
       </div>
     </Sheet>
   );

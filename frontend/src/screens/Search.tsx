@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { FileText, CircleCheckBig, Search as SearchIcon, Zap, Pill, Car } from "../ui/icons";
+import { FileText, CircleCheckBig, Zap, Pill, Car } from "../ui/icons";
 import { globalSearch, SearchResult } from "@/lib/services";
 import { dueTone, rupees, when } from "../ui/data";
+import { SearchExample } from "../ui/examples";
 import { Empty, Group, Row, Screen } from "../ui/kit";
 
 export function Search() {
@@ -20,11 +21,11 @@ export function Search() {
 
   return (
     <Screen title="Search" back>
-      <div className="pt-1"><input autoFocus aria-label="Search" type="search" placeholder="Bills, medicines, cars, files" value={query} onChange={(e) => setParams(e.target.value ? { q: e.target.value } : {}, { replace: true })} className="min-h-12 w-full rounded-md border-0 bg-fill px-4 text-base" /></div>
+      <div className="pt-1"><input autoFocus aria-label="Search" type="search" placeholder="Bills, medicines, cars, files" value={query} onChange={(e) => setParams(e.target.value ? { q: e.target.value } : {}, { replace: true })} className="min-h-12 w-full rounded-control border-0 bg-fill px-4 text-base" /></div>
       {!result ? (
-        <Empty icon={SearchIcon} title="Search everything" hint="Type at least two letters." />
+        <Empty title="Search everything" hint="Type at least two letters, in English or Urdu." example={<SearchExample />} />
       ) : nothing ? (
-        <Empty icon={SearchIcon} title="No results" hint={`Nothing matches "${query}".`} />
+        <Empty title="No results" hint={`Nothing matches "${query}".`} />
       ) : (
         <>
           {result.items.length ? (
