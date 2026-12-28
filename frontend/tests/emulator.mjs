@@ -27,17 +27,6 @@ try {
     await see("Emulator meter");
     console.log("ok  data came back after uninstall and reinstall");
   } else {
-    await go("/dashboard");
-    await page.getByRole("button", { name: "Try sample data" }).click().catch(() => {});
-    await page.waitForTimeout(3000);
-    await page.getByRole("button", { name: "Enter the reading on your last bill" }).click();
-    const reading = page.getByRole("dialog").last();
-    await reading.getByLabel("Meter number").fill("5000");
-    await reading.getByRole("button", { name: "Save reading" }).click();
-    await see("Now read your meter");
-    console.log("ok  meter guard works in the installed app");
-    await shot("home");
-
     await go("/bills");
     await page.getByRole("button", { name: "Add a bill" }).first().click();
     const sheet = page.getByRole("dialog").last();
@@ -50,6 +39,15 @@ try {
     const picture = await page.getByRole("dialog").last().locator("img").count().catch(() => 0);
     console.log(picture ? "ok  IESCO's real picture code loaded in the app" : "note IESCO's picture code did not load from here");
     await page.keyboard.press("Escape");
+
+    await go("/dashboard");
+    await page.getByRole("button", { name: "Enter the reading on your last bill" }).click();
+    const reading = page.getByRole("dialog").last();
+    await reading.getByLabel("Meter number").fill("5000");
+    await reading.getByRole("button", { name: "Save reading" }).click();
+    await see("Now read your meter");
+    console.log("ok  meter guard works in the installed app");
+    await shot("home");
 
     await go("/bills");
     await see("Emulator meter");
@@ -64,6 +62,7 @@ try {
   }
 } catch (error) {
   await shot("failure");
+  console.log("On screen:", (await page.locator("body").innerText().catch(() => "?")).slice(0, 1500));
   throw error;
 } finally {
   await view.page().then((p) => p.context().close()).catch(() => {});
