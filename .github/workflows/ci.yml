@@ -125,7 +125,7 @@ jobs:
           npx cap add android
           npx --yes @capacitor/assets@3 generate --android --iconBackgroundColor '#0d9488' --splashBackgroundColor '#0d9488'
           # Android 11 only lets the app open payment apps it names.
-          sed -i 's#</manifest>#<queries><package android:name="pk.com.telenor.phoenix"/><package android:name="com.techlogix.mobilinkcustomer"/></queries></manifest>#' android/app/src/main/AndroidManifest.xml
+          sed -i 's#</manifest>#<queries><package android:name="pk.com.telenor.phoenix"/><package android:name="com.techlogix.mobilinkcustomer"/><package android:name="com.sadapay.app"/><package android:name="com.nayapay.app"/><package android:name="com.hbl.android.hblmobilebanking"/><package android:name="invo8.meezan.mb"/><package android:name="app.com.brd"/><package android:name="com.mcb.mcblive"/><package android:name="com.ofss.digx.mobile.android.allied"/><package android:name="com.base.bankalfalah"/></queries></manifest>#' android/app/src/main/AndroidManifest.xml
           sed -i "s/versionCode 1$/versionCode $GITHUB_RUN_NUMBER/" android/app/build.gradle
           cd android && ./gradlew assembleRelease assembleDebug
       # The release APK is what people install. The same key on every build lets a new one install over the old one.
