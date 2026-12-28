@@ -61,7 +61,7 @@ export function MeterHero({ account, onAdd, onOpen, primary = false, compact, ch
   return (
     <section aria-label="Electricity units" className="mt-2 rounded-panel border border-line bg-surface p-4">
       <p className="flex items-baseline justify-between gap-3 pb-2.5 text-sm font-semibold text-dim">
-        <span className="min-w-0 truncate">{account ? accountName(account) : "Electricity"}</span>
+        <span className="line-clamp-2 min-w-0 break-words">{account ? accountName(account) : "Electricity"}</span>
         {live && !live.ended ? <span className="shrink-0">{live.daysLeft} days left</span> : null}
       </p>
       {onOpen ? <button type="button" aria-label={known ? `${known.used} of ${LIMIT} units. Open meter` : "Open meter"} onClick={onOpen} className="block w-full text-start">{face}</button> : face}

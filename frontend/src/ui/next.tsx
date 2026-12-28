@@ -72,7 +72,7 @@ export function NextRow({ thing, main, onOpen }: { thing: NextThing; main: boole
       <Dot icon={thing.icon} />
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 break-words font-bold leading-snug">{thing.title}</span>
-        {thing.detail ? <span className="block truncate text-sm text-dim">{thing.detail}</span> : null}
+        {thing.detail ? <span className="line-clamp-2 break-words text-sm text-dim">{thing.detail}</span> : null}
         <span className="flex flex-wrap items-center gap-x-2.5 text-sm">
           {thing.amount ? <span className="font-extrabold">{rupees(thing.amount)}</span> : null}
           <span className={`flex items-center gap-1 ${tones[thing.tone]}`}>{thing.tone === "bad" ? <CircleAlert aria-hidden weight="fill" className="size-4" /> : thing.tone === "warn" ? <Clock aria-hidden weight="fill" className="size-4" /> : null}<span>{thing.when}</span></span>

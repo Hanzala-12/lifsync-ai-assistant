@@ -232,6 +232,10 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Undo").first.click()
     page.get_by_role("button", name="Done: Late thing").wait_for()
     page.goto(BASE + "/chat")
+    page.get_by_role("button", name="What should I pay first?").click()
+    see("Total: Rs")
+    assert page.get_by_text("Late thing").count() == 0, "a task without an amount is not a payment"
+    page.reload()
     page.get_by_role("button", name="Is anything late?").click()
     page.get_by_role("button", name="Late thing").wait_for()
     print("ok  next list and answer sources")

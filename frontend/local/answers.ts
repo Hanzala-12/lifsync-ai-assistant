@@ -61,9 +61,11 @@ export function answerHere(db: Database, question: string): Answer {
   const found = mine.map((a) => `• ${a.nickname || providerName(a.provider_id)}: ${a.reference_number}`);
   if (asks("reference", "number", "ریفرنس", "نمبر") && found.length) return say(found.join("\n"), mine.map((a) => ({ title: a.nickname || providerName(a.provider_id), path: `/bills/${a.id}`, kind: "bill" })));
   if (asks("pay", "bill", "due", "first", "بل", "ادا", "پہلے", "total", "کتنا")) {
-    if (!open.length) return say(ur ? "کچھ باقی نہیں۔" : "Nothing is waiting.");
-    const total = open.reduce((sum, i) => sum + (i.amount ?? 0), 0);
-    return say(`${open.slice(0, 5).map(line).join("\n")}\n${ur ? "کل" : "Total"}: ${rs(total)}`, open.map((i) => sourceOf(db, i)));
+    // Only things that cost money.
+    const due = open.filter((i) => i.amount);
+    if (!due.length) return say(ur ? "کچھ باقی نہیں۔" : "Nothing is waiting.");
+    const total = due.reduce((sum, i) => sum + (i.amount ?? 0), 0);
+    return say(`${due.slice(0, 5).map(line).join("\n")}\n${ur ? "کل" : "Total"}: ${rs(total)}`, due.map((i) => sourceOf(db, i)));
   }
   return say(ur
     ? "میں بل، تاریخیں، دوائیں، میٹر یونٹ اور پیٹرول کے بارے میں بتا سکتا ہوں۔ مثلاً: اس ہفتے کیا دینا ہے؟"
