@@ -87,18 +87,39 @@ route("DELETE", "/api/fuel/vehicles/:id", ({ db, params }) => {
   db.fuelLogs = db.fuelLogs.filter((l) => l.vehicle_id !== params.id);
 });
 
-route("POST", "/api/fuel/vehicles/:id/logs", ({ db, params, body }) => {
-  find(db.vehicles, params.id, "Vehicle");
+/** A car's distance only goes up: check against the fill-ups on either side of this date. */
+function checkLog(db: Database, vehicleId: string, body: Row, skip?: string) {
   const litres = Number(body.litres);
   const amount = Number(body.amount_pkr);
   if (!(litres > 0)) fail(400, "litres must be greater than 0");
   if (!(amount > 0)) fail(400, "Amount must be greater than 0");
   if (litres > 2000 || amount > 10_000_000 || Number(body.odometer_km ?? 0) > 10_000_000) fail(400, "That number is too large. Check it.");
-  if (body.log_date && body.log_date > dateKey()) fail(400, "The date is in the future.");
+  const date = body.log_date || dateKey();
+  if (date > dateKey()) fail(400, "The date is in the future.");
+  if (body.odometer_km != null && body.odometer_km !== "") {
+    const km = Number(body.odometer_km);
+    const others = logsOf(db, vehicleId).filter((l) => l.id !== skip && l.odometer_km != null);
+    const before = others.filter((l) => l.log_date <= date).at(-1);
+    const after = others.find((l) => l.log_date > date);
+    if (before && km < before.odometer_km) fail(400, `The car's meter cannot go down. It was ${before.odometer_km} km before this.`);
+    if (after && km > after.odometer_km) fail(400, `A later fill-up shows ${after.odometer_km} km. Check the number.`);
+  }
+  return { date, litres, amount, km: body.odometer_km == null || body.odometer_km === "" ? null : Number(body.odometer_km) };
+}
+
+route("PATCH", "/api/fuel/vehicles/:id/logs/:logId", ({ db, params, body }) => {
+  const log = find(db.fuelLogs, params.logId, "Fuel log");
+  const ok = checkLog(db, log.vehicle_id, body, log.id);
+  Object.assign(log, { log_date: ok.date, litres: ok.litres, amount_pkr: ok.amount, odometer_km: ok.km, price_per_litre: round2(ok.amount / ok.litres) });
+  return logView(db, log);
+});
+
+route("POST", "/api/fuel/vehicles/:id/logs", ({ db, params, body }) => {
+  find(db.vehicles, params.id, "Vehicle");
+  const ok = checkLog(db, params.id, body);
   const log = {
-    id: uid(), user_id: USER_ID, vehicle_id: params.id, log_date: body.log_date || dateKey(), litres, amount_pkr: amount,
-    odometer_km: body.odometer_km == null || body.odometer_km === "" ? null : Number(body.odometer_km),
-    price_per_litre: round2(amount / litres), notes: body.notes?.trim() || null, deleted_at: null, created_at: nowIso(),
+    id: uid(), user_id: USER_ID, vehicle_id: params.id, log_date: ok.date, litres: ok.litres, amount_pkr: ok.amount, odometer_km: ok.km,
+    price_per_litre: round2(ok.amount / ok.litres), notes: body.notes?.trim() || null, deleted_at: null, created_at: nowIso(),
   };
   db.fuelLogs.push(log);
   return logView(db, log);

@@ -128,12 +128,13 @@ export function PinScreen({ title, onDone, onClose, start = "auto", gate, enroll
 
   const heading = offer ? "Use your fingerprint?" : first ? "Enter it again" : mode === "create" ? "Create a PIN" : mode === "new" ? "Choose a new PIN" : title;
   const hint = offer ? "Unlock with a touch. Your PIN still works." : error || (mode === "unlock" ? "Enter your PIN" : "4 to 6 digits. Then press the tick.");
+  const warn = mode === "create" && !offer;
   const key = "grid h-16 place-items-center rounded-full text-2xl font-semibold active:bg-fill";
 
   if (forgot) {
     return createPortal(
       <div role="dialog" aria-modal="true" aria-label="Forgot PIN" className={`fixed inset-0 flex flex-col items-center justify-center gap-3 bg-bg px-8 text-center ${gate ? "z-[80]" : "z-[60]"}`}>
-        <h2 className="text-[22px] font-bold">{eraseAll ? "Erase everything?" : "Erase the vault?"}</h2>
+        <h2 className="text-[1.375rem] font-bold">{eraseAll ? "Erase everything?" : "Erase the vault?"}</h2>
         <p className="max-w-xs text-dim">
           {eraseAll
             ? "Without your PIN or fingerprint the only way in is to start again. All bills, tasks and files on this phone are deleted. You can restore a backup afterwards."
@@ -151,8 +152,9 @@ export function PinScreen({ title, onDone, onClose, start = "auto", gate, enroll
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label={heading} className={`fixed inset-0 flex flex-col items-center overflow-y-auto bg-bg px-8 ${gate ? "z-[80]" : "dim-in z-[60]"}`} style={{ paddingTop: "calc(var(--safe-t) + 32px)", paddingBottom: "calc(var(--safe-b) + 16px)" }}>
       <span aria-hidden className="mt-4 shrink-0 text-brand">{offer ? <Fingerprint className="size-12" /> : <Lock className="size-10" />}</span>
-      <h2 className="mt-4 text-center text-[22px] font-bold">{heading}</h2>
+      <h2 className="mt-4 text-center text-[1.375rem] font-bold">{heading}</h2>
       <p role="status" className={`mt-1 min-h-5 text-center text-sm ${error ? "text-bad" : "text-dim"}`}>{busy ? "Checking…" : hint}</p>
+      {warn ? <p className="mt-2 max-w-xs text-center text-sm text-warn">Remember it. A forgotten PIN cannot be recovered, and the vault has to be erased.</p> : null}
       {offer ? (
         <div className="mt-auto w-full max-w-xs space-y-2">
           <Button onClick={() => void enableFingerprint(offer).then(onDone).catch((e) => { void disableFingerprint(); toast.error(message(e)); onDone(); })}><Fingerprint className="size-5" /> Use fingerprint</Button>
@@ -163,7 +165,7 @@ export function PinScreen({ title, onDone, onClose, start = "auto", gate, enroll
           <div className="my-6 flex h-4 items-center gap-4" aria-label={`${pin.length} digits entered`}>
             {Array.from({ length: Math.max(4, pin.length) }, (_, i) => <span key={i} className={`size-3.5 rounded-full border-2 ${i < pin.length ? "border-brand bg-brand" : "border-dim"}`} />)}
           </div>
-          <div className="mt-auto grid w-full max-w-xs grid-cols-3 gap-2">
+          <div dir="ltr" className="mt-auto grid w-full max-w-xs grid-cols-3 gap-2">
             {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => <button key={d} type="button" className={key} onClick={() => press(d)}>{d}</button>)}
             <button type="button" aria-label="Delete digit" className={key} onClick={() => setPin(pin.slice(0, -1))}><Delete className="size-6" /></button>
             <button type="button" className={key} onClick={() => press("0")}>0</button>

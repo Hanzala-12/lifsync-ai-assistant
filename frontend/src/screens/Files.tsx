@@ -115,7 +115,7 @@ export function FileView() {
           {document.file_path ? <Original id={document.id} name={document.original_filename ?? document.title} /> : null}
           {document.raw_text ? (
             <Group title="Text">
-              <p className="whitespace-pre-wrap break-words p-4 text-[15px] leading-relaxed">{document.raw_text}</p>
+              <p className="whitespace-pre-wrap break-words p-4 text-[1rem] leading-relaxed">{document.raw_text}</p>
             </Group>
           ) : null}
           <div className="mt-4">

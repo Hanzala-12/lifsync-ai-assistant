@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { FileText, CircleCheckBig, Search as SearchIcon, Zap } from "../ui/icons";
+import { FileText, CircleCheckBig, Search as SearchIcon, Zap, Pill, Car } from "../ui/icons";
 import { globalSearch, SearchResult } from "@/lib/services";
 import { dueTone, rupees, when } from "../ui/data";
 import { Empty, Group, Row, Screen } from "../ui/kit";
@@ -16,11 +16,11 @@ export function Search() {
     else void globalSearch(query.trim()).then((r) => !stale && setResult(r));
     return () => { stale = true; };
   }, [query]);
-  const nothing = result && !result.items.length && !result.documents.length && !result.utility_accounts.length;
+  const nothing = result && !result.items.length && !result.documents.length && !result.utility_accounts.length && !result.medications.length && !result.vehicles.length;
 
   return (
     <Screen title="Search" back>
-      <div className="pt-1"><input autoFocus aria-label="Search" type="search" placeholder="Bills, files, companies" value={query} onChange={(e) => setParams(e.target.value ? { q: e.target.value } : {}, { replace: true })} className="min-h-12 w-full rounded-md border-0 bg-fill px-4 text-base" /></div>
+      <div className="pt-1"><input autoFocus aria-label="Search" type="search" placeholder="Bills, medicines, cars, files" value={query} onChange={(e) => setParams(e.target.value ? { q: e.target.value } : {}, { replace: true })} className="min-h-12 w-full rounded-md border-0 bg-fill px-4 text-base" /></div>
       {!result ? (
         <Empty icon={SearchIcon} title="Search everything" hint="Type at least two letters." />
       ) : nothing ? (
@@ -35,6 +35,16 @@ export function Search() {
           {result.documents.length ? (
             <Group title="Files">
               {result.documents.map((d) => <Row key={d.id} icon={FileText} title={d.title} detail={d.snippet} onClick={() => navigate(`/files/${d.id}`)} />)}
+            </Group>
+          ) : null}
+          {result.medications.length ? (
+            <Group title="Medicines">
+              {result.medications.map((m) => <Row key={m.id} icon={Pill} title={m.name} detail={m.dosage} chevron onClick={() => navigate("/medicines")} />)}
+            </Group>
+          ) : null}
+          {result.vehicles.length ? (
+            <Group title="Vehicles">
+              {result.vehicles.map((v) => <Row key={v.id} icon={Car} title={v.name} detail={v.license_plate} chevron onClick={() => navigate("/vehicles")} />)}
             </Group>
           ) : null}
           {result.utility_accounts.length ? (

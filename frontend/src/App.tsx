@@ -12,7 +12,9 @@ import { vault } from "./ui/vaultToken";
 import { Button } from "./ui/kit";
 import { tap } from "./ui/data";
 import { closeTopSheet, Group, Row, Sheet } from "./ui/kit";
-import { AddAccount, AddFuel, AddMedicine } from "./ui/forms";
+import { AddAccount, AddFuel, AddMedicine, AddTask } from "./ui/forms";
+import { Help } from "./screens/Help";
+import { ListTodo } from "./ui/icons";
 import { Home } from "./screens/Home";
 import { Bills } from "./screens/Bills";
 import { BillDetail } from "./screens/BillDetail";
@@ -142,7 +144,7 @@ function useAppLock() {
   return null;
 }
 
-type Adding = "menu" | "bill" | "fuel" | "medicine" | null;
+type Adding = "menu" | "bill" | "fuel" | "medicine" | "task" | null;
 
 export default function App() {
   const navigate = useNavigate();
@@ -176,6 +178,7 @@ export default function App() {
           <Route path="/alerts" element={<Alerts />} />
           <Route path="/spending" element={<Spending />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/help" element={<Help />} />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
       </main>
@@ -207,22 +210,24 @@ export default function App() {
 
       {adding === "menu" ? (
         <Sheet title="Add" onClose={() => setAdding(null)}>
-          <Group title="Let the AI read it">
+          <Group title="Type it in">
+            <Row icon={ListTodo} title="My own task" detail="School fee, birthday, anything" onClick={() => setAdding("task")} />
+            <Row icon={Zap} title="Bill reference number" onClick={() => setAdding("bill")} />
+            <Row icon={Pill} title="Medicine" onClick={() => setAdding("medicine")} />
+            <Row icon={Fuel} title="Fuel fill-up" onClick={() => setAdding("fuel")} />
+          </Group>
+          <Group title="Papers and messages">
             <Row icon={Camera} title="Take a photo" detail="Bill, letter or prescription" onClick={() => go("/add/photo")} />
             <Row icon={FileUp} title="Photo or PDF from phone" onClick={() => go("/add/file")} />
             <Row icon={TextCursorInput} title="Paste a message" onClick={() => go("/add/text")} />
             <Row icon={MessageCircle} title="WhatsApp chat export" onClick={() => go("/add/whatsapp")} />
-          </Group>
-          <Group title="Type it in">
-            <Row icon={Zap} title="Bill reference number" onClick={() => setAdding("bill")} />
-            <Row icon={Fuel} title="Fuel fill-up" onClick={() => setAdding("fuel")} />
-            <Row icon={Pill} title="Medicine" onClick={() => setAdding("medicine")} />
           </Group>
         </Sheet>
       ) : null}
       {adding === "bill" ? <AddAccount onClose={() => setAdding(null)} onAdded={(path) => navigate(path)} /> : null}
       {adding === "fuel" ? <AddFuel onClose={() => setAdding(null)} /> : null}
       {adding === "medicine" ? <AddMedicine onClose={() => setAdding(null)} /> : null}
+      {adding === "task" ? <AddTask onClose={() => setAdding(null)} /> : null}
     </>
   );
 }

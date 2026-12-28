@@ -72,7 +72,7 @@ function MeterSheet({ account, start, onClose }: { account: UtilityAccount; star
         }}
       >
         {start ? <p className="text-sm text-dim">Your bill prints a present reading and the day it was taken. LifeSync counts from there.</p> : null}
-        <Field spec={{ name: "value", label: "Meter number", numeric: true }} value={value} onChange={setValue} />
+        <Field spec={{ name: "value", label: start ? "Meter reading on that bill (units)" : "Meter reading now (units)", numeric: true }} value={value} onChange={setValue} />
         {start ? <Field spec={{ name: "date", label: "Day it was taken", type: "date" }} value={date} onChange={setDate} /> : null}
         <FromPhoto kind={start ? "bill" : "meter"} floor={start ? undefined : (account.cycle?.readings.at(-1)?.value ?? account.cycle?.start)} onRead={(n, when) => { setValue(n); if (when) setDate(when); }} />
         <div className="pt-2"><Button type="submit">Save reading</Button></div>
@@ -88,7 +88,7 @@ export function MeterPanel({ account, history = false }: { account: UtilityAccou
   const months = (account.history ?? []).slice(-6);
 
   let headline = "Stay at 200 units or less";
-  let detail = "Going over, even once, can cost you the cheaper rate for six months. Count this month as it happens.";
+  let detail = "If you use more than 200 units in any month, your rate goes up for six months.";
   if (live && !live.last) {
     headline = "Now read your meter";
     detail = `Counting from ${account.cycle!.start} on ${shortDate(account.cycle!.start_date)}.`;
@@ -112,18 +112,18 @@ export function MeterPanel({ account, history = false }: { account: UtilityAccou
         {live ? <Ring used={live.used} level={live.level} /> : null}
         <div className="min-w-0">
           <p role="status" className="text-xl font-extrabold leading-tight">{headline}</p>
-          <p className="mt-1.5 text-[13px] leading-snug text-dim">{detail}</p>
+          <p className="mt-1.5 text-[0.875rem] leading-snug text-dim">{detail}</p>
         </div>
       </div>
       <div className="mt-3"><Button kind="soft" onClick={() => setSheet(live ? "read" : "start")}>{live ? <><Camera weight="fill" className="size-5" /> Add today's reading</> : "Enter the reading on your last bill"}</Button></div>
-      {live ? <button type="button" onClick={() => setSheet("start")} className="min-h-11 w-full text-[13px] font-semibold text-dim underline">New bill arrived? Start a new month</button> : null}
+      {live ? <button type="button" onClick={() => setSheet("start")} className="min-h-11 w-full text-[0.875rem] font-semibold text-dim underline">New bill arrived? Start a new month</button> : null}
       {history && months.length ? (
         <div className="mt-3 border-t border-line pt-3">
-          <p className="text-[13px] font-semibold text-dim">{months.some((m) => m.units > LIMIT) ? `${months.filter((m) => m.units > LIMIT).length} of the last ${months.length} bills went over 200` : `Last ${months.length} bills: none over 200`}</p>
+          <p className="text-[0.875rem] font-semibold text-dim">{months.some((m) => m.units > LIMIT) ? `${months.filter((m) => m.units > LIMIT).length} of the last ${months.length} bills went over 200` : months.length === 1 ? "Last bill was not over 200" : `Last ${months.length} bills: none over 200`}</p>
           <ul className="mt-2 grid grid-cols-6 gap-1.5">
             {months.map((m) => (
               <li key={m.month} className={`rounded-lg py-1.5 text-center text-sm font-extrabold ${m.units > LIMIT ? "bg-bad-tint text-bad" : "bg-fill"}`}>
-                {m.units}<span className="block text-[11px] font-medium text-dim">{new Date(`${m.month}-15`).toLocaleDateString("en-GB", { month: "short" })}</span>
+                {m.units}<span className="block text-[0.75rem] font-medium text-dim">{new Date(`${m.month}-15`).toLocaleDateString("en-GB", { month: "short" })}</span>
               </li>
             ))}
           </ul>

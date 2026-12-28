@@ -38,8 +38,8 @@ export function Screen({ title, back, action, children }: { title: string; back?
   return (
     <div className={back ? "push-in" : ""}>
       <header className="sticky top-0 z-20 flex min-h-14 items-center gap-1 bg-bg px-2" style={{ paddingTop: "var(--safe-t)" }}>
-        {back ? <IconButton icon={ArrowLeft} label="Back" onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate("/dashboard"))} /> : null}
-        <h1 className="min-w-0 flex-1 truncate px-2 text-[22px] font-bold tracking-tight">{title}</h1>
+        {back ? <IconButton flip icon={ArrowLeft} label="Back" onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate("/dashboard"))} /> : null}
+        <h1 className="min-w-0 flex-1 truncate px-2 text-[1.375rem] font-bold tracking-tight">{title}</h1>
         {action}
       </header>
       <div className="mx-auto max-w-xl px-4 pb-32">{children}</div>
@@ -47,11 +47,11 @@ export function Screen({ title, back, action, children }: { title: string; back?
   );
 }
 
-export function IconButton({ icon: Icon, label, onClick, badge }: { icon: LucideIcon; label: string; onClick: () => void; badge?: number }) {
+export function IconButton({ icon: Icon, label, onClick, badge, flip }: { flip?: boolean; icon: LucideIcon; label: string; onClick: () => void; badge?: number }) {
   return (
     <button type="button" aria-label={label} onClick={onClick} className="relative grid size-12 shrink-0 place-items-center rounded-full active:bg-fill">
-      <Icon className="size-[22px]" />
-      {badge ? <span className="absolute right-1.5 top-1.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-bad px-1 text-[11px] font-bold text-bg">{badge > 9 ? "9+" : badge}</span> : null}
+      <Icon className={`size-[22px] ${flip ? "flip-rtl" : ""}`} />
+      {badge ? <span className="absolute right-1.5 top-1.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-bad px-1 text-[0.75rem] font-bold text-bg">{badge > 9 ? "9+" : badge}</span> : null}
     </button>
   );
 }
@@ -61,7 +61,7 @@ export function Group({ title, aside, children }: { title?: string; aside?: Reac
     <section className="mt-5">
       {title ? (
         <div className="flex items-baseline justify-between gap-3 pb-2">
-          <h2 className="text-[15px] font-bold">{title}</h2>
+          <h2 className="text-[1rem] font-bold">{title}</h2>
           {aside ? <span className="text-sm font-medium text-dim">{aside}</span> : null}
         </div>
       ) : null}
@@ -89,15 +89,15 @@ export function Row({ icon: Icon, tone = "plain", lead, title, detail, value, no
       {Icon ? <Dot icon={Icon} tone={tone} /> : null}
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 break-words text-base font-semibold leading-snug">{title}</span>
-        {detail ? <span className="line-clamp-2 break-words text-sm text-dim">{detail}</span> : null}
+        {detail ? <span className={`break-words text-sm text-dim ${typeof detail === "string" ? "line-clamp-2" : "block"}`}>{detail}</span> : null}
       </span>
       {value || note ? (
         <span className="max-w-[45%] shrink-0 break-words text-right">
           {value ? <span className="block text-base font-bold">{value}</span> : null}
-          {note ? <span className={`block text-[13px] ${valueTones[noteTone]}`}>{note}</span> : null}
+          {note ? <span className={`block text-[0.875rem] ${valueTones[noteTone]}`}>{note}</span> : null}
         </span>
       ) : null}
-      {chevron ? <ChevronRight className="size-5 shrink-0 text-dim" /> : null}
+      {chevron ? <ChevronRight className="flip-rtl size-5 shrink-0 text-dim" /> : null}
     </>
   );
   return (
@@ -112,10 +112,11 @@ export function Row({ icon: Icon, tone = "plain", lead, title, detail, value, no
   );
 }
 
-export function Empty({ title, hint, children }: { icon?: LucideIcon; title: string; hint: string; children?: ReactNode }) {
+export function Empty({ icon: Icon, title, hint, children }: { icon?: LucideIcon; title: string; hint: string; children?: ReactNode }) {
   return (
     <div className="py-10">
-      <p className="text-[24px] font-extrabold leading-tight tracking-tight">{title}</p>
+      {Icon ? <span aria-hidden className="mb-5 grid size-20 place-items-center rounded-full bg-tint text-brand"><Icon weight="duotone" className="size-10" /></span> : null}
+      <p className="text-[1.5rem] font-extrabold leading-tight tracking-tight">{title}</p>
       <p className="mt-1.5 max-w-80 text-base leading-snug text-dim">{hint}</p>
       {children ? <div className="mt-5 flex w-full flex-col gap-2">{children}</div> : null}
     </div>
@@ -192,10 +193,25 @@ export type FieldSpec = {
   optional?: boolean;
   numeric?: boolean;
   multiline?: boolean;
+  /** Several can be ticked; the value is a comma-separated list. */
+  checks?: Array<[string, string]>;
 };
 
 export function Field({ spec, value, onChange }: { spec: FieldSpec; value: string; onChange: (v: string) => void }) {
   const common = { "aria-label": spec.label, value, required: !spec.optional, maxLength: spec.multiline ? 20_000 : 60, onChange: (e: { target: { value: string } }) => onChange(e.target.value), className: inputStyle };
+  if (spec.checks) {
+    const on = value ? value.split(",") : [];
+    return (
+      <fieldset>
+        <legend className="pb-1 text-sm font-medium text-dim">{spec.label}</legend>
+        <div className="grid grid-cols-3 gap-2">
+          {spec.checks.map(([v, l]) => (
+            <button key={v} type="button" aria-pressed={on.includes(v)} onClick={() => onChange((on.includes(v) ? on.filter((x) => x !== v) : [...on, v]).join(","))} className={`min-h-12 rounded-xl px-1 text-sm font-bold ${on.includes(v) ? "bg-brand text-on-brand" : "bg-fill text-ink"}`}>{l}</button>
+          ))}
+        </div>
+      </fieldset>
+    );
+  }
   return (
     <label className="block text-sm font-medium text-dim">
       <span className="flex items-baseline justify-between gap-2"><span>{spec.label}</span>{spec.optional ? <span className="text-xs font-normal">optional</span> : null}</span>

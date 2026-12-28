@@ -17,6 +17,8 @@
   --color-warn: var(--warn);
   --color-warn-tint: var(--warn-tint);
   --color-raised: var(--raised);
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
   --radius-xl: 16px;
   --radius-2xl: 18px;
   --radius-3xl: 22px;
@@ -25,7 +27,7 @@
 /* Near black, quiet slabs, one bright colour for the thing to press. */
 :root {
   color-scheme: dark;
-  --bg: #0b0b10; --surface: #16151d; --fill: #1f1e28; --ink: #f5f4f7; --dim: #9a98a7; --line: #25242f;
+  --bg: #0b0b10; --surface: #16151d; --fill: #1f1e28; --ink: #f5f4f7; --dim: #b9b7c6; --line: #25242f;
   --brand: #c6f24e; --on-brand: #10130a; --tint: #222b11;
   --bad: #ff8a80; --bad-tint: #3a1c1f; --warn: #ffc85c; --warn-tint: #352912; --raised: #2e2d3a;
   --safe-t: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
@@ -36,6 +38,8 @@
 :root[data-accent="coral"] { --brand: #ff9c82; --on-brand: #1f0a05; }
 
 body { font-variant-numeric: tabular-nums; }
+/* Urdu reads right to left, so arrows point the other way. */
+[dir="rtl"] .flip-rtl { transform: scaleX(-1); }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 22px; }
 
 html, body, #root { height: 100%; }

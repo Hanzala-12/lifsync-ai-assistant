@@ -19,6 +19,9 @@ export type Medication = {
   refill_status: "ok" | "due_soon" | "overdue" | "inactive";
   total_fills: number;
   avg_cost_per_fill: number | null;
+  times: string[];
+  taken_today: string[];
+  person?: string | null;
 };
 
 export type MedicationFill = {

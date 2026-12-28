@@ -27,13 +27,14 @@ export const monthName = (key: string, style: "short" | "long" = "short") =>
 /** Units used in the last months, as printed on the bill. Tap a bar to read it. */
 export function UsageChart({ history }: { history: NonNullable<UtilityAccount["history"]> }) {
   const months = history.slice(-12);
+  const short = months.length <= 6;
   const [picked, setPicked] = useState(months.length - 1);
   const top = Math.max(...months.map((m) => m.units), 1);
   const m = months[Math.min(picked, months.length - 1)];
   return (
     <div className="mt-5 rounded-2xl border border-line bg-surface p-4">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-[15px] font-bold">Units used</h2>
+        <h2 className="text-[1rem] font-bold">Units used</h2>
         <p className="text-sm font-medium text-dim" role="status">{monthName(m.month)}: {m.units} units, {rupees(m.amount)}</p>
       </div>
       <div className="mt-3 flex h-32 items-end gap-1">
@@ -42,7 +43,7 @@ export function UsageChart({ history }: { history: NonNullable<UtilityAccount["h
             <span className="flex w-full flex-1 items-end justify-center">
               <span className={`bar-rise w-full max-w-5 rounded-t-[5px] ${i === picked ? "bg-brand" : "bg-brand/25"}`} style={{ height: `${Math.max(4, (x.units / top) * 100)}%`, animationDelay: `${i * 25}ms` }} />
             </span>
-            <span className={`text-xs ${i === picked ? "font-bold" : "text-dim"}`}>{monthName(x.month)[0]}</span>
+            <span className={`text-xs ${i === picked ? "font-bold" : "text-dim"}`}>{short ? monthName(x.month) : monthName(x.month)[0]}</span>
           </button>
         ))}
       </div>
@@ -100,7 +101,7 @@ export function GetBill({ account, onClose }: { account: UtilityAccount; onClose
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (ready) void ask(code); }}>
         {picture ? (
           <>
-            <p className="text-[15px] text-dim">{account.provider_name} asks you to type the {ptcl ? "letters" : "digits"} in this picture.</p>
+            <p className="text-[1rem] text-dim">{account.provider_name} asks you to type the {ptcl ? "letters" : "digits"} in this picture.</p>
             {ptcl ? (
               <>
                 <label className="block text-sm font-medium text-dim">Phone number with area code

@@ -95,6 +95,18 @@ route("GET", "/api/items", ({ db, query }) => {
   return { items: page.rows, page: page.page, limit: page.limit, total: page.total, last_synced_at: nowIso() };
 });
 
+/** A task the person writes themselves: school fee, a birthday, anything. */
+route("POST", "/api/items", ({ db, body }) => {
+  const title = String(body.title ?? "").trim();
+  if (!title) fail(422, "Write what you need to do.");
+  const amount = body.amount === "" || body.amount == null ? null : Number(body.amount);
+  if (amount != null && !(amount >= 0 && amount < 1e9)) fail(422, "That number is too large. Check it.");
+  const item = newItem({ document_id: null, title: title.slice(0, 120), entity_name: "My task", amount, due_date: /^\d{4}-\d{2}-\d{2}$/.test(String(body.due_date)) ? body.due_date : null });
+  db.items.push(item);
+  addReminder(db, item);
+  return withUrgency(item);
+});
+
 route("GET", "/api/items/summary", ({ db }) => {
   const rows = visibleItems(db);
   const open = rows.filter((i) => !i.is_resolved && !i.requires_confirmation);

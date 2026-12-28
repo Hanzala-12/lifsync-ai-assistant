@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bell, CalendarDays, Camera, CaretRight, ChartColumn, Check, CircleAlert, CircleCheckBig, FileText, Fuel, Lock, Pill, ReceiptText, Search, Settings, Sparkles, Zap, type LucideIcon } from "../ui/icons";
-import { getDashboardUpcoming, getDemoStatus, listItems, listNotifications, markItemDone, markUtilityBillPaid, seedDemoData, clearDemoData, DashboardUpcomingItem } from "@/lib/services";
+import { Bell, Camera, CaretRight, ChartColumn, Check, CircleAlert, CircleCheckBig, FileText, Fuel, Lock, Pill, ReceiptText, Search, Settings, Sparkles, Zap, type LucideIcon } from "../ui/icons";
+import { getDashboardUpcoming, getDemoStatus, listItems, listNotifications, markItemDone, seedDemoData, clearDemoData, DashboardUpcomingItem } from "@/lib/services";
 import { daysFromNow, dueTone, run, rupees, shortDate, tap, useData, when } from "../ui/data";
 import { Dot, iconFor } from "../ui/dot";
 import { listUtilityAccounts } from "@/lib/services";
@@ -10,10 +10,12 @@ import { canReadWebsites } from "@/local/http";
 import { backupDue } from "@/lib/backupDue";
 import { t } from "@/lib/i18n";
 import { AddAccount } from "../ui/forms";
+import { markPaid } from "../ui/paid";
+import { DosesToday, useMedicines } from "../ui/meds";
 import { meterStatus } from "@/lib/meter";
 import { dateKey } from "@/local/db";
 import { vault } from "../ui/vaultToken";
-import { Button, Empty, Group, IconButton, Loading, Row, Screen, Sheet } from "../ui/kit";
+import { Button, Group, IconButton, Loading, Row, Screen, Sheet } from "../ui/kit";
 
 /** One thing that is due: its picture, its name, the amount and the day. */
 function Due({ item, onClick }: { item: DashboardUpcomingItem; onClick: () => void }) {
@@ -22,12 +24,12 @@ function Due({ item, onClick }: { item: DashboardUpcomingItem; onClick: () => vo
     <button type="button" onClick={onClick} className="flex min-h-[72px] w-full items-center gap-3.5 border-b border-line py-3 text-left last:border-0 active:bg-fill">
       <Dot icon={iconFor(item.kind, `${item.title} ${item.subtitle ?? ""}`)} />
       <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 break-words text-[15px] font-bold leading-snug">{item.title}</span>
-        <span className={`mt-0.5 block text-[13px] ${tone === "bad" ? "text-bad" : tone === "warn" ? "text-warn" : "text-dim"}`}>{when(item.due_date)}</span>
+        <span className="line-clamp-2 break-words text-[1rem] font-bold leading-snug">{item.title}</span>
+        <span className={`mt-0.5 block text-[0.875rem] ${tone === "bad" ? "text-bad" : tone === "warn" ? "text-warn" : "text-dim"}`}>{when(item.due_date)}</span>
       </span>
       <span className="max-w-[40%] shrink-0 break-words text-right">
-        {item.amount_pkr ? <span className="block text-[15px] font-extrabold">{rupees(item.amount_pkr)}</span> : null}
-        {item.due_date ? <span className="block text-[13px] text-dim">{shortDate(item.due_date)}</span> : null}
+        {item.amount_pkr ? <span className="block text-[1rem] font-extrabold">{rupees(item.amount_pkr)}</span> : null}
+        {item.due_date ? <span className="block text-[0.875rem] text-dim">{shortDate(item.due_date)}</span> : null}
       </span>
     </button>
   );
@@ -41,6 +43,7 @@ export function Home() {
   const demo = useData(getDemoStatus);
   const accounts = useData(() => listUtilityAccounts(1, 100), "", "bills");
   const [adding, setAdding] = useState(false);
+  const medicines = useMedicines();
   const [open, setOpen] = useState<DashboardUpcomingItem | null>(null);
   const meter = (accounts.data?.items ?? []).find((a) => a.category === "Electricity");
   const status = meter?.cycle ? meterStatus(meter.cycle, dateKey()) : null;
@@ -60,7 +63,7 @@ export function Home() {
 
   const items = upcoming.data?.items ?? [];
   // "To pay" is what is late or due in the next 30 days.
-  const payable = items.filter((i) => i.amount_pkr && (!i.due_date || daysFromNow(i.due_date) <= 30));
+  const payable = items.filter((i) => i.kind !== "medication" && i.amount_pkr && (!i.due_date || daysFromNow(i.due_date) <= 30));
   const total = payable.reduce((sum, i) => sum + (i.amount_pkr ?? 0), 0);
   const firstBill = payable.find((i) => i.kind === "bill");
   const groups: Array<[string, DashboardUpcomingItem[]]> = [
@@ -91,7 +94,7 @@ export function Home() {
           ) : null}
           <button type="button" onClick={() => { tap(); navigate("/chat"); }} className="card mt-2 flex min-h-14 w-full items-center gap-3 px-4 text-left active:bg-fill">
             <Sparkles aria-hidden weight="fill" className="size-5 shrink-0 text-brand" />
-            <span className="min-w-0 flex-1 truncate text-[15px] text-dim">{t("Ask about your home…")}</span>
+            <span className="min-w-0 flex-1 truncate text-[1rem] text-dim">{t("Ask about your home…")}</span>
             <CaretRight aria-hidden className="size-4 text-dim" />
           </button>
 
@@ -99,10 +102,10 @@ export function Home() {
             <section className="mt-5">
               <p className="text-sm font-medium text-dim">{t("To pay in the next 30 days")}</p>
               <div className="mt-1 flex items-end justify-between gap-3">
-                <p className="text-[44px] font-extrabold leading-none tracking-[-0.04em]">
+                <p className="text-[2.75rem] font-extrabold leading-none tracking-[-0.04em]">
                   <span className="mr-1.5 text-xl tracking-normal text-dim">Rs</span>{total.toLocaleString("en-PK")}
                 </p>
-                {firstBill ? <button type="button" onClick={() => { tap(); navigate(`${firstBill.path}?pay=1`); }} className="min-h-12 shrink-0 rounded-full bg-brand px-6 text-[15px] font-extrabold text-on-brand active:scale-95">{t("Pay")}</button> : null}
+                {firstBill ? <button type="button" onClick={() => { tap(); navigate(`${firstBill.path}?pay=1`); }} className="min-h-12 shrink-0 rounded-full bg-brand px-6 text-[1rem] font-extrabold text-on-brand active:scale-95">{t("Pay")}</button> : null}
               </div>
               <p className="mt-2 text-sm text-dim">
                 {payable.length ? `${payable.length} payment${payable.length > 1 ? "s" : ""}${payable[0].due_date ? `, first ${when(payable[0].due_date).toLowerCase()}` : ""}` : "Nothing to pay right now."}
@@ -122,7 +125,7 @@ export function Home() {
           {meter && units ? (
             <button type="button" onClick={() => navigate(`/bills/${meter.id}`)} className="card mt-5 flex w-full items-center gap-3 px-4 py-3 text-left active:bg-fill">
               <span className="min-w-0 flex-1">
-                <span className="block text-[15px] font-bold">{units.left < 0 ? `${-units.left} units over 200` : `${units.left} of 200 units left`}</span>
+                <span className="block text-[1rem] font-bold">{units.left < 0 ? `${-units.left} units over 200` : `${units.left} of 200 units left`}</span>
                 <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-fill"><span className={`block h-full rounded-full ${units.level === "over" ? "bg-bad" : units.level === "risk" ? "bg-warn" : "bg-brand"}`} style={{ width: `${Math.min(100, (units.used / 200) * 100)}%` }} /></span>
               </span>
               <CaretRight aria-hidden className="size-4 shrink-0 text-dim" />
@@ -147,25 +150,31 @@ export function Home() {
             </Group>
           ) : null}
 
+          <DosesToday medicines={medicines} />
+
           {groups.map(([title, rows]) =>
             rows.length ? (
               <section key={title} className="mt-6">
                 <div className="flex items-baseline justify-between gap-3">
                   <h2 className="text-base font-extrabold">{t(title)}</h2>
-                  <span className="text-[13px] font-semibold text-dim">{rupees(rows.reduce((sum, i) => sum + (i.amount_pkr ?? 0), 0) || null)}</span>
+                  <span className="text-[0.875rem] font-semibold text-dim">{rupees(rows.reduce((sum, i) => sum + (i.kind === "medication" ? 0 : i.amount_pkr ?? 0), 0) || null)}</span>
                 </div>
                 {rows.map((i) => <Due key={`${i.kind}-${i.id}`} item={i} onClick={() => setOpen(i)} />)}
               </section>
             ) : null,
           )}
 
-          {!items.length ? (
-            <Empty icon={CalendarDays} title={t("Nothing due")} hint="Add your meter or take a photo of a bill. LifeSync reminds you before it is due.">
-              <Button onClick={() => navigate("/add/photo")}><Camera className="size-5" /> {t("Take a photo")}</Button>
-              <Button kind="soft" onClick={() => void run(seedDemoData, "Sample data added.")}><Sparkles className="size-5" /> Try sample data</Button>
-            </Empty>
+          {!items.length && !medicines.length ? (
+            <>
+              <Group title="Set up your home">
+                <Row icon={Zap} title="Add your electricity meter" detail="Bills and the 200-unit warning" chevron onClick={() => setAdding(true)} />
+                <Row icon={Pill} title="Add a medicine" detail="Reminders to take it and to buy it" chevron onClick={() => navigate("/medicines")} />
+                <Row icon={CircleCheckBig} title="Write a task" detail="School fee, birthday, anything" chevron onClick={() => navigate("/tasks")} />
+                <Row icon={Camera} title={t("Take a photo")} detail="Of a bill or paper" chevron onClick={() => navigate("/add/photo")} />
+              </Group>
+              <div className="mt-4"><Button kind="soft" onClick={() => void run(seedDemoData, "Sample data added.")}><Sparkles className="size-5" /> Try sample data</Button></div>
+            </>
           ) : null}
-
 
         </>
       )}
@@ -179,7 +188,7 @@ export function Home() {
           </p>
           <div className="space-y-2">
             {open.kind === "bill" ? (
-              <Button onClick={() => void run(() => markUtilityBillPaid(open.id), "Marked as paid.").then(() => setOpen(null))}><Check className="size-5" /> {t("Mark as paid")}</Button>
+              <Button onClick={() => void markPaid(open.id).then(() => setOpen(null))}><Check className="size-5" /> {t("Mark as paid")}</Button>
             ) : null}
             {open.kind === "task" ? (
               <Button onClick={() => void run(() => markItemDone(open.id), "Done.").then(() => setOpen(null))}><Check className="size-5" /> Mark as done</Button>

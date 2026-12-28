@@ -18,7 +18,7 @@ export function Alerts() {
       ) : (
         <Group>
           {data.items.map((n) => (
-            <Row key={n.id} icon={Bell} tone={n.read_at ? "plain" : "brand"} title={n.title} detail={n.body} note={shortDate(n.created_at)} onClick={() => { if (!n.read_at) void run(() => markNotificationRead(n.id)); navigate(target(n.type)); }} />
+            <Row key={n.id} icon={Bell} tone={n.read_at ? "plain" : "brand"} title={n.title} detail={<span className="block">{n.body}</span>} note={shortDate(n.created_at)} onClick={() => { if (!n.read_at) void run(() => markNotificationRead(n.id)); navigate(target(n.type)); }} />
           ))}
         </Group>
       )}

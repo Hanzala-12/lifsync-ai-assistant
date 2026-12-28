@@ -176,6 +176,34 @@ route("POST", "/api/documents/private", async (request) => {
   return { document_id: document.id };
 });
 
+/** Kept without any AI: the person names it, and can give a date to be reminded. */
+route("POST", "/api/documents/manual", async (request) => {
+  const { db, form } = request;
+  const value = (name: string) => String(form?.get(name) ?? "").trim();
+  const file = form?.get("file") instanceof File ? uploadedFile(request) : null;
+  if (file && !FILE_TYPES.includes(file.type)) fail(415, "Choose a photo or a PDF.");
+  const text = value("text");
+  const title = value("title") || file?.name || text.slice(0, 40);
+  if (!title) fail(422, "Give it a name.");
+  const due = /^\d{4}-\d{2}-\d{2}$/.test(value("due_date")) ? value("due_date") : null;
+  const amount = value("amount") ? Number(value("amount")) : null;
+  if (amount != null && !(amount >= 0 && amount < 1e9)) fail(422, "That number is too large. Check it.");
+  const now = nowIso();
+  const document: Row = {
+    id: uid(), user_id: USER_ID, title: title.slice(0, 120), source: file ? "upload" : "manual", raw_text: text || title, document_type: "general",
+    original_filename: file?.name ?? null, file_path: file ? "device" : null, ai_processed: false, is_vaulted: false,
+    extraction_status: "success", extraction_error: null, deleted_at: null, created_at: now, updated_at: now,
+  };
+  if (file) await storeOriginal(document.id, file, null);
+  db.documents.push(document);
+  if (due || amount != null) {
+    const item = newItem({ document_id: document.id, title: document.title, due_date: due, amount });
+    db.items.push(item);
+    addReminder(db, item);
+  }
+  return { document_id: document.id };
+});
+
 route("GET", "/api/documents/:id/file", async ({ db, params, vaultToken }) => {
   const document = find(db.documents, params.id, "Document");
   let file = await getFile(document.id);

@@ -56,11 +56,13 @@ function anomaly(db: Database, account: Row, month: string, amount: number | nul
   const history = billsOf(db, account.id).filter((b) => b.billing_month_key < month && b.payable_amount != null).slice(0, 3);
   if (amount == null || history.length < 2) return null;
   const average = sum(history.map((b) => b.payable_amount)) / history.length;
-  return amount > average * 1.25 ? `This bill is well above your recent average of PKR ${Math.round(average).toLocaleString("en-PK")}.` : null;
+  return amount > average * 1.25 ? `This bill is well above your recent average of Rs ${Math.round(average).toLocaleString("en-PK")}.` : null;
 }
 
+const niceDate = (date: string | null) => (date ? new Date(`${date}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "date not printed");
+
 /** Saves a fetched bill; one per account per month. */
-export function saveBill(db: Database, account: Row, fetched: Bill): { bill: Row; isNew: boolean } {
+export function saveBill(db: Database, account: Row, fetched: Bill, typed = false): { bill: Row; isNew: boolean } {
   const { history, ...bill } = fetched;
   // The bill prints the last year of use; keep it with the account.
   const months = new Map<string, Row>((history.length ? history : ((account.history ?? []) as Row[])).map((m) => [m.month, m]));
@@ -77,14 +79,9 @@ export function saveBill(db: Database, account: Row, fetched: Bill): { bill: Row
     return { bill: existing, isNew: false };
   }
 
-  const amountText = bill.payable_amount != null ? `PKR ${bill.payable_amount.toLocaleString("en-PK")}` : "amount in app";
-  const document = {
-    id: uid(), user_id: USER_ID, title: `${account.provider_id} Utility Bill`, source: "manual", document_type: "utility_bill",
-    raw_text: `Provider: ${account.provider_id}\nReference: ${account.reference_number}\nBilling Month: ${bill.billing_month}\nPayable: ${bill.payable_amount}\nDue Date: ${bill.due_date}`,
-    ai_processed: true, is_vaulted: false, extraction_status: "success", original_filename: null, deleted_at: null, created_at: nowIso(), updated_at: nowIso(),
-  };
+  const amountText = bill.payable_amount != null ? `Rs ${bill.payable_amount.toLocaleString("en-PK")}` : "amount in app";
   const item = newItem({
-    document_id: document.id, item_type: "bill", title: `${account.provider_id} ${account.category} Bill - ${bill.billing_month}`,
+    document_id: null, item_type: "bill", title: `${account.provider_id} ${account.category} Bill - ${bill.billing_month}`,
     description: `Ref: ${account.reference_number}`, due_date: bill.due_date, amount: bill.payable_amount, entity_name: account.provider_id,
     context_priority: "high", priority_reason: "Utility bill tracking",
   });
@@ -93,13 +90,12 @@ export function saveBill(db: Database, account: Row, fetched: Bill): { bill: Row
     anomaly_explanation: anomaly(db, account, bill.billing_month_key, bill.payable_amount),
     paid_at: null, paid_amount_pkr: null, fetched_at: nowIso(), created_at: nowIso(),
   };
-  db.documents.push(document);
   db.items.push(item);
   db.bills.push(row);
   addReminder(db, item);
-  notify(db, "utility_new_bill", "New utility bill arrived", `${account.provider_id} ${bill.billing_month} bill is available (${amountText}). Due: ${bill.due_date ?? "no due date"}.`);
+  if (!typed) notify(db, "utility_new_bill", "Your new bill is here", `${account.provider_id} ${bill.billing_month} bill: ${amountText}. Due ${niceDate(bill.due_date)}.`);
   if (account.budget_limit && (bill.payable_amount ?? 0) > account.budget_limit) {
-    notify(db, "budget_alert", "Budget alert", `${account.provider_id} bill (${amountText}) is over your limit of PKR ${account.budget_limit.toLocaleString("en-PK")}.`);
+    notify(db, "budget_alert", "Budget alert", `${account.provider_id} bill (${amountText}) is over your limit of Rs ${account.budget_limit.toLocaleString("en-PK")}.`);
   }
   return { bill: row, isNew: true };
 }
@@ -269,11 +265,13 @@ route("POST", "/api/utility/accounts/:id/bills", ({ db, params, body }) => {
   const amount = validNumber(body.amount) ?? fail(422, "Enter the amount to pay");
   const due = validDate(body.due_date);
   const month = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(String(body.month ?? ""));
+  const late = validNumber(body.after_due_amount);
+  if (late != null && late < amount) fail(422, "The amount after the due date cannot be less than the amount to pay.");
   const saved = saveBill(db, account, {
     ...monthOf(null, month ? `${month[0]}-15` : due),
     due_date: due, issue_date: null, payable_amount: amount, after_due_amount: validNumber(body.after_due_amount),
     units_consumed: validNumber(body.units), customer_name: null, late_until: null, after_late_amount: null, history: [],
-  });
+  }, true);
   return { success: true, bill: billView(account, saved.bill, saved.isNew) };
 });
 
@@ -313,6 +311,14 @@ route("PATCH", "/api/utility/bills/:id/mark-paid", ({ db, params, body }) => {
   Object.assign(bill, { bill_status: "paid", paid_at: body.paid_at ?? nowIso(), paid_amount_pkr: body.paid_amount_pkr ?? bill.payable_amount });
   const item = db.items.find((i) => i.id === bill.extracted_item_id);
   if (item) Object.assign(item, { is_resolved: true, resolved_at: bill.paid_at, completed_at: bill.paid_at });
+  return { success: true, bill: billView(account, bill) };
+});
+
+route("PATCH", "/api/utility/bills/:id/mark-unpaid", ({ db, params }) => {
+  const [bill, account] = billAndAccount(db, params.id);
+  Object.assign(bill, { bill_status: "new", paid_at: null, paid_amount_pkr: null });
+  const item = db.items.find((i) => i.id === bill.extracted_item_id);
+  if (item) Object.assign(item, { is_resolved: false, resolved_at: null, completed_at: null });
   return { success: true, bill: billView(account, bill) };
 });
 

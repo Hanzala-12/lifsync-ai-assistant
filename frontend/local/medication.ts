@@ -10,9 +10,11 @@ export function medicationView(db: Database, medication: Row): Row {
   const next = fills[0]?.next_refill_date ?? null;
   const days = next ? daysUntil(next) : null;
   const costs = fills.filter((f) => f.cost_pkr != null).map((f) => f.cost_pkr);
+  const times: string[] = medication.times ?? [];
+  const taken: string[] = medication.taken?.[dateKey()] ?? [];
   const status = !medication.is_active ? "inactive" : days == null || days > 3 ? "ok" : days < 0 ? "overdue" : "due_soon";
   return {
-    ...medication, next_refill_date: next, days_until_refill: days, refill_status: status,
+    ...medication, times, taken_today: taken, next_refill_date: next, days_until_refill: days, refill_status: status,
     total_fills: fills.length, avg_cost_per_fill: costs.length ? round2(sum(costs) / costs.length) : null,
   };
 }
@@ -32,6 +34,10 @@ export function medicationSummary(db: Database) {
 }
 
 const ORDER = ["overdue", "due_soon", "ok", "inactive"];
+
+function cleanTimes(value: unknown): string[] {
+  return [...new Set((Array.isArray(value) ? value : []).filter((t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(t))).map(String))].sort();
+}
 
 function checkAmounts(body: Row) {
   for (const [field, label, max] of [["quantity_per_fill", "Tablets", 10_000], ["quantity", "Tablets", 10_000], ["days_supply", "Days", 3650], ["cost_per_fill_pkr", "Price", 10_000_000], ["cost_pkr", "Price", 10_000_000]] as const) {
@@ -57,7 +63,7 @@ route("POST", "/api/medications", ({ db, body }) => {
   const now = nowIso();
   const medication = {
     cost_per_fill_pkr: null, pharmacy_name: null, notes: null, ...body,
-    id: uid(), user_id: USER_ID, name: body.name.trim(), is_active: true, created_at: now, updated_at: now,
+    id: uid(), user_id: USER_ID, name: body.name.trim(), is_active: true, dosage: String(body.dosage ?? "").trim(), times: cleanTimes(body.times), person: String(body.person ?? "").trim() || null, created_at: now, updated_at: now,
   };
   db.medications.push(medication);
   return medicationView(db, medication);
@@ -86,7 +92,19 @@ route("GET", "/api/medications/due", ({ db, query }) => {
 route("PATCH", "/api/medications/:id", ({ db, params, body }) => {
   checkAmounts(body);
   const medication = find(db.medications, params.id, "Medication");
+  if ("times" in body) body.times = cleanTimes(body.times);
   Object.assign(medication, body, { updated_at: nowIso() });
+  return medicationView(db, medication);
+});
+route("POST", "/api/medications/:id/taken", ({ db, params, body }) => {
+  const medication = find(db.medications, params.id, "Medication");
+  const today = dateKey();
+  const now = new Set<string>(medication.taken?.[today] ?? []);
+  if (body.taken) now.add(String(body.time));
+  else now.delete(String(body.time));
+  // Only the last month is worth keeping.
+  const from = addDays(today, -30);
+  medication.taken = { ...Object.fromEntries(Object.entries(medication.taken ?? {}).filter(([day]) => day >= from)), [today]: [...now] };
   return medicationView(db, medication);
 });
 route("DELETE", "/api/medications/:id", ({ db, params }) => {

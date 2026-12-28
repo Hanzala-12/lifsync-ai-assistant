@@ -3,16 +3,18 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { Toaster } from "sonner";
 import App from "./App.tsx";
+import { startTranslating } from "../lib/translate";
 import "./index.css";
 import { applyAccent } from "./ui/theme";
 
 applyAccent();
 void clearShared();
 
+startTranslating();
 createRoot(document.getElementById("root")!).render(
   <BrowserRouter basename={import.meta.env.BASE_URL}>
     <App />
-    <Toaster position="bottom-center" theme="dark" duration={2500} offset={{ bottom: "calc(var(--safe-b) + 76px)" }} mobileOffset={{ bottom: "calc(var(--safe-b) + 76px)" }} />
+    <Toaster position="top-center" theme="dark" duration={3000} toastOptions={{ style: { fontFamily: "var(--font-sans)", fontSize: "0.95rem" } }} offset={{ top: "calc(var(--safe-t) + 8px)" }} mobileOffset={{ top: "calc(var(--safe-t) + 8px)" }} />
   </BrowserRouter>,
 );
 

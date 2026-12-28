@@ -24,7 +24,7 @@ with sync_playwright() as p:
 
     page.goto(BASE + "/dashboard")
     page.get_by_role("button", name="Not now").click()
-    see("Nothing due")
+    see("Set up your home")
 
     # A PTCL bill, fetched with the picture code.
     page.goto(BASE + "/bills")
@@ -69,14 +69,14 @@ with sync_playwright() as p:
     page.goto(BASE + "/dashboard")
     page.get_by_role("button", name="Meter", exact=True).click()
     page.get_by_role("button", name="Enter the reading on your last bill").click()
-    dialog().get_by_label("Meter number").fill("5000")
+    dialog().get_by_label("Meter reading").fill("5000")
     dialog().get_by_label("Day it was taken").fill(ten_days_ago)
     dialog().get_by_role("button", name="Save reading").click()
     see("Now read your meter")
 
     def reading(value):
         page.get_by_role("button", name="Add today's reading").click()
-        dialog().get_by_label("Meter number").fill(value)
+        dialog().get_by_label("Meter reading").fill(value)
         dialog().get_by_role("button", name="Save reading").click()
 
     reading("4000")
@@ -99,7 +99,7 @@ with sync_playwright() as p:
         page.wait_for_url("**" + path)
     page.goto(BASE + "/dashboard")
     page.get_by_role("link", name="Ask", exact=True).click()
-    see("Turn on the assistant")
+    see("Ask about your home")
     print("ok  home leads everywhere")
     page.goto(BASE + "/dashboard")
     page.get_by_role("button", name="Meter", exact=True).click()
@@ -125,12 +125,57 @@ with sync_playwright() as p:
     assert found[0] == "5142", found
     print("ok  price date and reading choice")
 
+    # Own tasks, medicine times, a paper saved without any AI key, and search.
+    page.goto(BASE + "/tasks")
+    page.get_by_role("button", name="Add a task").first.click()
+    dialog().get_by_label("What do you need to do?").fill("School fee")
+    dialog().get_by_label("Amount (Rs)").fill("4500")
+    dialog().locator("button[type=submit]").click()
+    see("School fee")
+    page.goto(BASE + "/medicines")
+    page.get_by_role("button", name="Add a medicine").first.click()
+    dialog().get_by_label("Medicine name").fill("Panadol")
+    dialog().get_by_role("button", name="Night").click()
+    dialog().get_by_label("Who takes it").fill("Ammi")
+    dialog().locator("button[type=submit]").click()
+    page.get_by_role("button", name="Taken: Panadol 9:00 pm").click()
+    see("Taken")
+    page.goto(BASE + "/tasks")
+    see("Medicines today")
+    page.goto(BASE + "/search")
+    page.get_by_role("searchbox").or_(page.get_by_placeholder("Bills, medicines, cars, files")).first.fill("dawai")
+    see("Panadol")
+    page.goto(BASE + "/add/text")
+    page.get_by_label("Message or note").fill("School closed on Friday")
+    page.get_by_label("Name").fill("School notice")
+    page.get_by_label("Remind me on").fill((date(*today) + timedelta(days=3)).isoformat())
+    page.get_by_role("button", name="Save", exact=True).click()
+    page.wait_for_url("**/files/*")
+    see("School notice")
+    page.goto(BASE + "/chat")
+    page.get_by_role("button", name="Which medicines do I take?").click()
+    page.get_by_text("Panadol").first.wait_for()
+    print("ok  tasks, medicines, papers, search, assistant")
+
+    # Paying can be taken back.
+    page.goto(BASE + "/bills")
+    page.get_by_text("PTCL").first.click()
+    page.get_by_role("button", name="Mark as paid").click()
+    page.get_by_role("button", name="Not paid yet? Undo").click()
+    page.get_by_role("button", name="Mark as paid").wait_for()
+    print("ok  undo paid")
+
     # Urdu.
     page.goto(BASE + "/settings")
     page.get_by_role("button", name="اردو").click()
     see("سیٹنگز")
+    assert page.evaluate("document.documentElement.dir") == "rtl"
+    see("حروف کا سائز")
+    see("بیک اپ محفوظ کریں")
     page.goto(BASE + "/bills")
     see("بل")
+    page.goto(BASE + "/tasks")
+    see("آج کی دوائیں")
     page.goto(BASE + "/settings")
     page.get_by_role("button", name="English").click()
     see("Colour")

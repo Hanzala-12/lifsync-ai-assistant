@@ -1,7 +1,8 @@
 /** Dashboard, search, monthly report and the chat assistant. */
 import { addDays, dateKey, monthLabel, nowIso, recentMonths, round2, sum, uid, USER_ID, type Database, type Row } from "./db";
 import { fail, route } from "./router";
-import { generate } from "./ai";
+import { generate, getApiKey } from "./ai";
+import { answerHere } from "./answers";
 import { addReminder, liveReminders, newItem, visibleItems } from "./items";
 import { medicationView } from "./medication";
 import { liveAccounts, providerName } from "./utility";
@@ -34,12 +35,32 @@ route("GET", "/api/dashboard/upcoming", ({ db }) => {
   return { items: rows, counts: { overdue: count("overdue"), due_soon: count("due_soon"), upcoming: count("upcoming") }, last_synced_at: nowIso() };
 });
 
+/** Words people use for the same thing, in English, Roman Urdu and Urdu. */
+const SAME: string[][] = [
+  ["electricity", "bijli", "light", "meter", "بجلی", "iesco", "lesco", "fesco", "gepco", "mepco", "pesco", "hesco", "sepco", "qesco", "tesco", "k-electric"],
+  ["gas", "گیس", "sngpl", "ssgc"],
+  ["internet", "phone", "ptcl", "wifi", "انٹرنیٹ"],
+  ["water", "pani", "paani", "پانی", "wasa"],
+  ["medicine", "dawai", "dawa", "دوا", "tablet", "refill"],
+  ["fuel", "petrol", "پیٹرول", "diesel", "vehicle", "car", "bike", "gari", "گاڑی"],
+  ["bill", "بل"],
+];
+
+function matcher(q: string) {
+  const words = [q.toLowerCase()];
+  for (const group of SAME) if (group.includes(q.toLowerCase())) words.push(...group);
+  return (...values: unknown[]) => {
+    const text = values.map((v) => String(v ?? "").toLowerCase()).join(" ");
+    return words.some((word) => text.includes(word));
+  };
+}
+
 route("GET", "/api/search", ({ db, query }) => {
   const q = (query.get("q") ?? "").trim();
   if (q.length < 2) fail(400, "Search query must be at least 2 characters.");
   const limit = Number(query.get("limit")) || 12;
-  const has = (...values: unknown[]) => values.some((v) => String(v ?? "").toLowerCase().includes(q.toLowerCase()));
-  const items = visibleItems(db).filter((i) => has(i.title, i.description, i.entity_name));
+  const has = matcher(q);
+  const items = visibleItems(db).filter((i) => has(i.title, i.description, i.entity_name, i.item_type));
   const ids = new Set(items.map((i) => i.id));
   return {
     query: q,
@@ -54,9 +75,11 @@ route("GET", "/api/search", ({ db, query }) => {
     items: items.slice(0, limit),
     reminders: liveReminders(db).filter((r) => ids.has(r.extracted_item_id)).slice(0, limit),
     utility_accounts: liveAccounts(db)
-      .filter((a) => has(a.provider_id, a.reference_number, a.nickname, a.property_label) || (/^[\d\s-]+$/.test(q) && a.reference_number.includes(q.replace(/[\s-]/g, ""))))
+      .filter((a) => has(a.provider_id, a.category, a.reference_number, a.nickname, a.property_label, "bill") || (/^[\d\s-]+$/.test(q) && a.reference_number.includes(q.replace(/[\s-]/g, ""))))
       .slice(0, limit)
       .map((a) => ({ ...a, provider_name: providerName(a.provider_id) })),
+    medications: db.medications.filter((m) => has(m.name, m.dosage, m.person, "medicine")).slice(0, limit).map((m) => ({ id: m.id, name: m.name, dosage: m.dosage })),
+    vehicles: db.vehicles.filter((v) => has(v.name, v.license_plate, v.fuel_type, "vehicle")).slice(0, limit).map((v) => ({ id: v.id, name: v.name, license_plate: v.license_plate })),
   };
 });
 
@@ -86,13 +109,15 @@ function report(db: Database, month: number, year: number): Row {
       overdue_count: rows.filter((i) => i.final_urgency === "overdue" && !i.is_resolved).length,
       resolved_count: rows.length - open, unresolved_count: open,
     },
-    ai_summary: rows.length ? `${rows.length} amount(s) totalling PKR ${total.toLocaleString("en-PK")} this month; ${open} still open.` : "No amounts recorded this month.",
+    ai_summary: rows.length ? `${rows.length} amount(s) totalling Rs ${total.toLocaleString("en-PK")} this month; ${open} still open.` : "No amounts recorded this month.",
   };
 }
 route("GET", "/api/reports/latest", ({ db }) => report(db, new Date().getMonth() + 1, new Date().getFullYear()));
 route("GET", "/api/reports", ({ db, query }) => report(db, Number(query.get("month")), Number(query.get("year"))));
 
 route("POST", "/api/assistant/chat", async ({ db, body }) => {
+  // Without a key the common questions are still answered, from what is saved here.
+  if (!getApiKey()) return { reply: answerHere(db, String(body.message ?? "")) };
   const summary = visibleItems(db)
     .filter((i) => !i.is_resolved)
     .slice(0, 100)

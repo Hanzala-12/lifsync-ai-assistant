@@ -1,13 +1,13 @@
 /** Turning a photo, PDF, message or chat export into tasks. */
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Camera, FileUp, KeyRound, Lock, MessageCircle } from "../ui/icons";
+import { Camera, FileUp, Lock, MessageCircle } from "../ui/icons";
 import { toast } from "sonner";
 import { DocumentProcessingResult, streamTextDocument, streamUploadDocument, streamWhatsAppUpload, ExtractionProgressEvent } from "@/lib/services";
 import { emitChange } from "../ui/events";
 import { getApiKey } from "@/local/ai";
 import { message } from "../ui/data";
-import { Button, Empty, Field, Screen } from "../ui/kit";
+import { Button, Field, Screen } from "../ui/kit";
 import { PinScreen } from "../ui/Pin";
 import { apiRequest } from "@/lib/api";
 import { vault } from "../ui/vaultToken";
@@ -21,6 +21,11 @@ export function Add() {
   const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
   const [toVault, setToVault] = useState(false);
+  const [name, setName] = useState("");
+  const [date, setDate] = useState("");
+  const [amount, setAmount] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const own = !getApiKey() && mode !== "private";
   const [asking, setAsking] = useState(mode === "private" && !vault.token);
   const [progress, setProgress] = useState<string | null>(null);
   const here = useRef(true);
@@ -62,12 +67,34 @@ export function Add() {
     vault.picking = 0;
     if (!file) return;
     if (mode === "private") return void keep(file);
+    if (own) {
+      setFile(file);
+      setName((old) => old || file.name.replace(/\.[^.]+$/, ""));
+      return;
+    }
     const send = mode === "whatsapp" ? streamWhatsAppUpload : streamUploadDocument;
     void process((onProgress, token) => send(file, onProgress, token, toVault));
   }
 
+  /** Kept as it is, with a name and, if wanted, a date to be reminded. */
+  async function saveOwn() {
+    const form = new FormData();
+    if (file) form.append("file", file);
+    form.append("title", name);
+    form.append("text", text);
+    form.append("due_date", date);
+    form.append("amount", amount);
+    try {
+      const result = await apiRequest<{ document_id: string }>("/api/documents/manual", { method: "POST", body: form });
+      toast.success("Saved.");
+      if (here.current) navigate(`/files/${result.document_id}`, { replace: true });
+    } catch (error) {
+      toast.error(message(error));
+    }
+  }
+
   return (
-    <Screen title={titles[mode] ?? "Add"} back>
+    <Screen title={own ? "Save a paper" : titles[mode] ?? "Add"} back>
       {mode === "private" && !progress ? (
         <div className="space-y-4 pt-2">
           <p className="px-1 text-dim">Encrypted on this phone. Never sent to the AI.</p>
@@ -77,10 +104,24 @@ export function Add() {
           {!vault.token ? <Button kind="soft" onClick={() => setAsking(true)}>Unlock vault</Button> : null}
           <input ref={input} type="file" hidden aria-label="File" onChange={(e) => { picked(e.target.files?.[0]); e.target.value = ""; }} />
         </div>
-      ) : !getApiKey() && !progress ? (
-        <Empty icon={KeyRound} title="Add your AI key first" hint="LifeSync uses your own free Gemini key to read documents.">
-          <Button onClick={() => navigate("/settings")}>Open settings</Button>
-        </Empty>
+      ) : own ? (
+        <form className="space-y-4 pt-2" onSubmit={(e) => { e.preventDefault(); void saveOwn(); }}>
+          {mode === "text" || mode === "whatsapp" ? (
+            <Field spec={{ name: "text", label: "Message or note", multiline: true, placeholder: "Paste it here" }} value={text} onChange={setText} />
+          ) : (
+            <>
+              <Button kind="soft" onClick={() => { input.current!.setAttribute("capture", "environment"); input.current!.accept = "image/*"; pick(); }}><Camera className="size-5" /> Take photo</Button>
+              <Button kind="soft" onClick={() => { input.current!.removeAttribute("capture"); input.current!.accept = "application/pdf,image/png,image/jpeg,image/webp"; pick(); }}><FileUp className="size-5" /> Choose photo or PDF</Button>
+              {file ? <p className="px-1 text-sm text-brand">{file.name}</p> : null}
+              <input ref={input} type="file" hidden aria-label="File" onChange={(e) => { picked(e.target.files?.[0]); e.target.value = ""; }} />
+            </>
+          )}
+          <Field spec={{ name: "title", label: "Name", placeholder: "School letter, warranty", optional: true }} value={name} onChange={setName} />
+          <Field spec={{ name: "date", label: "Remind me on", type: "date", optional: true }} value={date} onChange={setDate} />
+          <Field spec={{ name: "amount", label: "Amount (Rs)", type: "number", optional: true }} value={amount} onChange={setAmount} />
+          <Button type="submit" disabled={!file && !text.trim() && !name.trim()}>Save</Button>
+          <button type="button" className="min-h-12 w-full text-sm font-semibold text-dim" onClick={() => navigate("/settings")}>With a free AI key the app can read papers for you</button>
+        </form>
       ) : progress ? (
         <div className="px-6 py-24 text-center" role="status">
           <p className="text-xl font-bold">{progress}</p>

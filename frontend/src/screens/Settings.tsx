@@ -3,7 +3,9 @@ import { useEffect } from "react";
 import { Bell, Check, Download, ExternalLink, Fingerprint, KeyRound, Lock, RectangleEllipsis, Upload } from "../ui/icons";
 import { PinScreen } from "../ui/Pin";
 import { canUseFingerprint, declineFingerprint, disableFingerprint, fingerprintOn, forgetLock, hasPin, lockEnabled, setLockEnabled } from "../ui/security";
-import { accents, getAccent, setAccent } from "../ui/theme";
+import { accents, getAccent, getSize, setAccent, setSize } from "../ui/theme";
+import { useNavigate } from "react-router-dom";
+import { CircleHelp } from "../ui/icons";
 import { lockVaultNow } from "../ui/security";
 import { toast } from "sonner";
 import { exportBackup, restoreBackup } from "@/local/backup";
@@ -14,6 +16,8 @@ import { message, run } from "../ui/data";
 import { Confirm, Form, Group, Row, Screen, Segments, Sheet, Button } from "../ui/kit";
 
 export function Settings() {
+  const navigate = useNavigate();
+  const [, setSizeState] = useState(getSize());
   const [sheet, setSheet] = useState<"key" | null>(null);
   const [restore, setRestore] = useState<File | null>(null);
   const [hasKey, setHasKey] = useState(Boolean(getApiKey()));
@@ -35,7 +39,7 @@ export function Settings() {
   async function confirmed() {
     const wanted = check;
     if (wanted === "change") return setCheck("new");
-    if (wanted === "export") void run(exportBackup);
+    if (wanted === "export") void run(exportBackup, "Backup saved.");
     if (wanted === "restore") setPick(true);
     if (wanted === "on") setLockEnabled(true);
     if (wanted === "off") setLockEnabled(false);
@@ -72,6 +76,12 @@ export function Settings() {
       <Group title={t("Language")}>
         <div className="p-3"><Segments<Lang> value={getLang()} options={[["en", "English"], ["ur", "اردو"]]} onChange={(lang) => { setLang(lang); window.location.reload(); }} /></div>
       </Group>
+      <Group title="Text size">
+        <div className="p-3"><Segments value={getSize()} options={[["100", "Normal"], ["115", "Big"], ["130", "Biggest"]]} onChange={(size) => { setSize(size); setSizeState(size); }} /></div>
+      </Group>
+      <Group>
+        <Row icon={CircleHelp} title="Help" detail="Simple answers" chevron onClick={() => navigate("/help")} />
+      </Group>
       <Group title="Security">
         <Row icon={Lock} title="App lock" detail={lock ? "Asks when you open the app" : "Anyone with the phone can look"} value={lock ? "On" : "Off"} onClick={() => setCheck(lock ? "off" : "on")} />
         {canFinger && pinExists ? <Row icon={Fingerprint} title="Fingerprint" detail="For the app and the vault" value={finger ? "On" : "Off"} onClick={() => setCheck(finger ? "finger-off" : "finger-on")} /> : null}
@@ -80,26 +90,26 @@ export function Settings() {
       <Group title="Colour">
         <div className="flex justify-around p-3">
           {accents.map(([id, name, swatch]) => (
-            <button key={id} type="button" aria-pressed={accent === id} onClick={() => { setAccent(id); setAccentState(id); }} className="flex min-h-12 flex-col items-center gap-1 text-[13px] font-semibold">
+            <button key={id} type="button" aria-pressed={accent === id} onClick={() => { setAccent(id); setAccentState(id); }} className="flex min-h-12 flex-col items-center gap-1 text-[0.875rem] font-semibold">
               <span className="grid size-11 place-items-center rounded-full text-black ring-1 ring-dim/50" style={{ background: swatch }}>{accent === id ? <Check className="size-5" /> : null}</span>
               {name}
             </button>
           ))}
         </div>
       </Group>
-      <Group title="AI">
+      <Group title="AI (optional): lets the app read photos of papers">
         <Row icon={KeyRound} title="Gemini API key" detail={hasKey ? "Saved on this phone" : "Not added yet"} chevron onClick={() => setSheet("key")} />
         <Row icon={ExternalLink} title="Get a free key" detail="aistudio.google.com/apikey" onClick={() => window.open("https://aistudio.google.com/apikey", "_blank", "noopener")} />
       </Group>
       <Group title="Backup">
-        <Row icon={Download} title={t("Save backup")} detail="Do this before updating or uninstalling" onClick={() => (pinExists ? setCheck("export") : void run(exportBackup))} />
+        <Row icon={Download} title={t("Save backup")} detail="Do this before updating or uninstalling" onClick={() => (pinExists ? setCheck("export") : void run(exportBackup, "Backup saved."))} />
         <Row icon={Upload} title={t("Restore backup")} onClick={() => (pinExists ? setCheck("restore") : input.current?.click())} />
       </Group>
       <input ref={input} type="file" hidden aria-label="Backup file" accept="application/json,.json" onChange={(e) => { setRestore(e.target.files?.[0] ?? null); e.target.value = ""; }} />
       <Group title="About">
         <Row icon={Bell} title="Reminders" detail={canReadWebsites() ? "Sent as phone notifications" : "Shown inside the app in a browser"} />
       </Group>
-      <p className="px-3 pt-3 text-[13px] text-dim">Everything is saved on this phone. Text and photos you ask the AI to read are sent to Google. The key is not included in backups.</p>
+      <p className="px-3 pt-3 text-[0.875rem] text-dim">Everything is saved on this phone. Text and photos you ask the AI to read are sent to Google. The key is not included in backups.</p>
       {sheet === "key" ? (
         <Form
           title="Gemini API key"

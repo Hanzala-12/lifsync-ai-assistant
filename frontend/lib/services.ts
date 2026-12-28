@@ -197,6 +197,8 @@ export type SearchResult = {
     snoozed_until: string | null;
     is_recurring: boolean;
   }>;
+  medications: Array<{ id: string; name: string; dosage: string }>;
+  vehicles: Array<{ id: string; name: string; license_plate: string | null }>;
   utility_accounts: Array<{
     id: string;
     category: string;

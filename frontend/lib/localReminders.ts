@@ -2,6 +2,11 @@ import { Capacitor } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
 
 import { listUtilityAccounts, listUpcomingReminders } from "@/lib/services";
+import { getMedications } from "@/api/medication";
+import { getLang } from "./i18n";
+import { toUrdu } from "./urdu";
+
+const say = (text: string) => (getLang() === "ur" ? toUrdu(text) : text);
 
 // Android needs a 32-bit integer id per notification.
 function notificationId(uuid: string): number {
@@ -50,7 +55,15 @@ export async function syncLocalReminders(): Promise<void> {
       notifications.push({ id: notificationId(account.id) + i, title: "Read your meter", body: "Add today's number to see how many units you have left.", schedule: { at, allowWhileIdle: true } });
     }
   }
+  // Every day, at the times chosen for each medicine.
+  const daily = (await getMedications(1, 100, false)).data.flatMap((medicine) =>
+    medicine.times.map((time, i) => {
+      const [hour, minute] = time.split(":").map(Number);
+      return { id: notificationId(medicine.id) + 10 + i, title: say("Time to take your medicine"), body: [medicine.person, medicine.name, medicine.dosage].filter(Boolean).join(", "), schedule: { on: { hour, minute }, allowWhileIdle: true } };
+    }),
+  );
   // Not to-the-minute alarms: Android 14 withholds that permission, and asking for it
   // would throw the person into a system settings screen.
-  if (notifications.length) await LocalNotifications.schedule({ notifications: notifications.map((n) => ({ ...n, isExactNotification: false })) });
+  const all = [...notifications.map((n) => ({ ...n, title: say(n.title), body: say(n.body) })), ...daily];
+  if (all.length) await LocalNotifications.schedule({ notifications: all.map((n) => ({ ...n, isExactNotification: false })) });
 }

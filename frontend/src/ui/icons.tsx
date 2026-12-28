@@ -53,6 +53,7 @@ import {
   WalletIcon,
   WarningCircleIcon,
   WifiHighIcon,
+  QuestionIcon,
   type Icon,
 } from "@phosphor-icons/react";
 
@@ -114,3 +115,4 @@ export const Flame = FlameIcon;
 export const Drop = DropIcon;
 export const Wifi = WifiHighIcon;
 export const Scan = ScanIcon;
+export const CircleHelp = QuestionIcon;

@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Check, ChevronRight, Plus, Zap } from "../ui/icons";
-import { listUtilityAccounts, markUtilityBillPaid, UtilityAccount } from "@/lib/services";
-import { dueTone, run, rupees, shortDate, tap, useData, when } from "../ui/data";
+import { listUtilityAccounts, UtilityAccount } from "@/lib/services";
+import { dueTone, rupees, shortDate, tap, useData, when } from "../ui/data";
 import { Button, Empty, IconButton, Loading, Screen } from "../ui/kit";
 import { t } from "@/lib/i18n";
 import { AddAccount } from "../ui/forms";
+import { markPaid } from "../ui/paid";
 import { accountName, billIsOld, monthName, spaced } from "../ui/bill";
 
 const chips = { bad: "bg-bad-tint text-bad", warn: "bg-warn-tint text-warn", brand: "bg-tint text-brand", plain: "bg-fill text-dim" };
@@ -48,10 +49,10 @@ export function Bills() {
                   </span>
                   <span className="mt-3 flex items-end justify-between gap-3">
                     <span>
-                      <span className="block text-[28px] font-bold leading-none tracking-tight">{bill ? rupees(bill.payable_amount) : "Rs --"}</span>
-                      {bill ? <span className="mt-1 block text-[13px] text-dim">{monthName(bill.billing_month_key, "long")}</span> : null}
+                      <span className="block text-[1.75rem] font-bold leading-none tracking-tight">{bill ? rupees(bill.payable_amount) : "Rs --"}</span>
+                      {bill ? <span className="mt-1 block text-[0.875rem] text-dim">{monthName(bill.billing_month_key, "long")}</span> : null}
                     </span>
-                    <span className={`rounded-sm px-2 py-1 text-[13px] font-bold ${chips[tone]}`}>{t(label)}</span>
+                    <span className={`rounded-sm px-2 py-1 text-[0.875rem] font-bold ${chips[tone]}`}>{t(label)}</span>
                   </span>
                   {a.history && a.history.length > 1 ? (
                     <span aria-hidden className="mt-4 flex h-10 items-end gap-1">
@@ -63,7 +64,7 @@ export function Bills() {
                   {billIsOld(a) && bill ? <span className="mt-3 block border-t border-line pt-3 text-sm font-semibold text-brand">A newer bill may be out. Open to get it.</span> : null}
                 </button>
                 {bill && bill.bill_status !== "paid" ? (
-                  <button type="button" onClick={() => void run(() => markUtilityBillPaid(bill.id), "Marked as paid.")} className="flex min-h-12 w-full items-center justify-center gap-2 border-t border-line text-[15px] font-bold text-brand active:bg-fill"><Check className="size-5" /> {t("Mark as paid")}</button>
+                  <button type="button" onClick={() => void markPaid(bill.id)} className="flex min-h-12 w-full items-center justify-center gap-2 border-t border-line text-[1rem] font-bold text-brand active:bg-fill"><Check className="size-5" /> {t("Mark as paid")}</button>
                 ) : null}
               </li>
             );

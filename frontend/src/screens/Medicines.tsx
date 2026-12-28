@@ -3,7 +3,8 @@ import { PackagePlus, Pause, Pencil, Pill, Play, Plus, Trash2 } from "../ui/icon
 import { deleteMedication, getFills, getMedications, logFill, Medication, updateMedication } from "@/api/medication";
 import { run, rupees, shortDate, today, useData, when } from "../ui/data";
 import { Button, Confirm, Empty, Form, Group, IconButton, Loading, Row, Screen, Sheet } from "../ui/kit";
-import { AddMedicine } from "../ui/forms";
+import { AddMedicine, doseTimes } from "../ui/forms";
+import { clock, DosesToday } from "../ui/meds";
 
 export function Medicines() {
   const { data } = useData(() => getMedications(1, 100, true), "", "medicines");
@@ -23,16 +24,19 @@ export function Medicines() {
           <Button onClick={() => setSheet("add")}><Plus className="size-5" /> Add a medicine</Button>
         </Empty>
       ) : (
-        <Group>
+        <>
+        <DosesToday medicines={medicines} />
+        <Group title="All medicines">
           {medicines.map((m) => (
-            <Row key={m.id} icon={Pill} tone={m.is_active ? tone(m) : "plain"} title={m.name} detail={m.dosage} note={!m.is_active ? "Stopped" : m.next_refill_date ? `Refill ${when(m.next_refill_date).toLowerCase()}` : "Add a refill"} noteTone={tone(m)} onClick={() => setOpenId(m.id)} />
+            <Row key={m.id} icon={Pill} tone={m.is_active ? tone(m) : "plain"} title={m.name} detail={[m.person, m.dosage, m.times.map(clock).join(", ")].filter(Boolean).join(" · ")} note={!m.is_active ? "Stopped" : m.next_refill_date ? `Refill ${when(m.next_refill_date).toLowerCase()}` : "Add a refill"} noteTone={tone(m)} onClick={() => setOpenId(m.id)} />
           ))}
         </Group>
+        </>
       )}
 
       {open && !sheet ? (
         <Sheet title={open.name} onClose={() => setOpenId(null)}>
-          <p className="text-dim">{[open.dosage, open.next_refill_date ? `refill by ${shortDate(open.next_refill_date)}` : null].filter(Boolean).join(", ")}</p>
+          <p className="text-dim">{[open.dosage, open.next_refill_date ? `buy again by ${shortDate(open.next_refill_date)}, a few days before it ends` : null].filter(Boolean).join(", ")}</p>
           <div className="mt-4"><Button onClick={() => setSheet("refill")}><PackagePlus className="size-5" /> I bought a new pack</Button></div>
           <Group>
             <Row icon={Pencil} title="Edit" onClick={() => setSheet("edit")} />
@@ -69,9 +73,11 @@ export function Medicines() {
           onClose={() => setSheet(null)}
           fields={[
             { name: "name", label: "Medicine name", value: open.name },
-            { name: "dosage", label: "Dose", value: open.dosage },
+            { name: "times", label: "When to take it", checks: doseTimes, value: open.times.join(",") },
+            { name: "dosage", label: "Dose", value: open.dosage, optional: true },
+            { name: "person", label: "Who takes it", value: open.person ?? "", optional: true },
           ]}
-          onSubmit={(v) => run(() => updateMedication(open.id, { name: v.name, dosage: v.dosage }), "Saved.")}
+          onSubmit={(v) => run(() => updateMedication(open.id, { name: v.name, dosage: v.dosage, person: v.person || null, times: v.times ? v.times.split(",") : [] } as Partial<Medication>), "Saved.")}
         />
       ) : null}
       {sheet === "remove" && open ? (

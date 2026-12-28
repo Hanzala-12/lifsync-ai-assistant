@@ -3,8 +3,9 @@ import { Calculator, Car, Fuel, Plus, RefreshCw, Trash2 } from "../ui/icons";
 import { toast } from "sonner";
 import { deleteFuelLog, deleteVehicle, FuelLog, getFuelLogs, getFuelPricesCurrent, getFuelSummary, getVehicles, restoreFuelLog, runFuelPricesFetch } from "@/api/fuel";
 import { canReadWebsites } from "@/local/http";
+import { apiRequest } from "@/lib/api";
 import { run, rupees, shortDate, useData } from "../ui/data";
-import { Button, Confirm, Empty, Field, Group, IconButton, Loading, Row, Screen, Sheet } from "../ui/kit";
+import { Button, Confirm, Empty, Field, Form, Group, IconButton, Loading, Row, Screen, Sheet } from "../ui/kit";
 import { AddFuel, AddVehicle } from "../ui/forms";
 
 export function Vehicles() {
@@ -18,6 +19,7 @@ export function Vehicles() {
   const prices = useData(() => getFuelPricesCurrent().catch(() => null));
   const [sheet, setSheet] = useState<"vehicle" | "fuel" | "remove" | "estimate" | null>(null);
   const [log, setLog] = useState<FuelLog | null>(null);
+  const [editing, setEditing] = useState<FuelLog | null>(null);
   const [fetching, setFetching] = useState(false);
 
   async function updatePrices() {
@@ -52,7 +54,7 @@ export function Vehicles() {
           {list.length > 1 ? (
             <div className="scrollbar-none flex gap-2 overflow-x-auto py-1">
               {list.map((v) => (
-                <button key={v.id} type="button" aria-pressed={v.id === id} onClick={() => setSelected(v.id)} className={`min-h-11 shrink-0 border-b-[3px] px-1 text-[15px] font-bold ${v.id === id ? "border-ink" : "border-transparent text-dim"}`}>{v.name}</button>
+                <button key={v.id} type="button" aria-pressed={v.id === id} onClick={() => setSelected(v.id)} className={`min-h-11 shrink-0 border-b-[3px] px-1 text-[1rem] font-bold ${v.id === id ? "border-ink" : "border-transparent text-dim"}`}>{v.name}</button>
               ))}
             </div>
           ) : null}
@@ -79,7 +81,7 @@ export function Vehicles() {
             {([["Petrol", price.petrol_price], ["Diesel", price.diesel_hsd_price], ["Light diesel", price.diesel_lsd_price], ["Kerosene", price.kerosene_price]] as const).map(([name, value]) =>
               value ? <Row key={name} title={name} value={`Rs ${Number.isInteger(value) ? value : value.toFixed(2)}`} /> : null,
             )}
-            <p className="px-3 py-2 text-[13px] text-dim">{price.source_name} prices since {shortDate(price.revision_date)} {price.revision_date.slice(0, 4)}</p>
+            <p className="px-3 py-2 text-[0.875rem] text-dim">{price.source_name} prices since {shortDate(price.revision_date)} {price.revision_date.slice(0, 4)}</p>
           </>
         ) : null}
         <Row icon={RefreshCw} title={fetching ? "Getting prices…" : "Get today's prices"} detail={canReadWebsites() ? undefined : "Works in the Android app"} onClick={() => void updatePrices()} />
@@ -94,10 +96,27 @@ export function Vehicles() {
       {sheet === "remove" && current ? (
         <Confirm title={`Remove ${current.name}?`} text="Its fill-ups are deleted too." action="Remove" onClose={() => setSheet(null)} onYes={() => void run(() => deleteVehicle(current.id), "Vehicle removed.")} />
       ) : null}
+      {editing ? (
+        <Form
+          title="Edit fill-up"
+          submit="Save"
+          onClose={() => setEditing(null)}
+          fields={[
+            { name: "amount", label: "Amount (Rs)", type: "number", value: String(editing.amount_pkr) },
+            { name: "litres", label: "Litres", type: "number", value: String(editing.litres) },
+            { name: "odometer", label: "Meter reading (km)", type: "number", optional: true, value: String(editing.odometer_km ?? "") },
+            { name: "date", label: "Date", type: "date", value: editing.log_date },
+          ]}
+          onSubmit={(v) => run(() => apiRequest(`/api/fuel/vehicles/${editing.vehicle_id}/logs/${editing.id}`, { method: "PATCH", body: { log_date: v.date, litres: Number(v.litres), amount_pkr: Number(v.amount), odometer_km: v.odometer ? Number(v.odometer) : null } }), "Saved.")}
+        />
+      ) : null}
       {log ? (
         <Sheet title={`${rupees(log.amount_pkr)} on ${shortDate(log.log_date)}`} onClose={() => setLog(null)}>
           <p className="pb-4 text-dim">{log.litres} litres at {rupees(log.price_per_litre)} per litre{log.odometer_km ? `, meter ${log.odometer_km} km` : ""}</p>
-          <Button kind="danger" onClick={() => void removeLog(log)}>Delete fill-up</Button>
+          <div className="space-y-2">
+            <Button kind="soft" onClick={() => { setEditing(log); setLog(null); }}>Edit fill-up</Button>
+            <Button kind="danger" onClick={() => void removeLog(log)}>Delete fill-up</Button>
+          </div>
         </Sheet>
       ) : null}
     </Screen>

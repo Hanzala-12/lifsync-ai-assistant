@@ -2,12 +2,13 @@ import { useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Check, Copy, Download, ExternalLink, FileDown, Pencil, RefreshCw, Share2, Trash2, Plus, Wallet } from "../ui/icons";
 import { toast } from "sonner";
-import { deleteUtilityAccount, downloadUtilityBillPdf, fetchUtilityNow, listUtilityAccounts, markUtilityBillPaid, updateUtilityAccount, UtilityBill } from "@/lib/services";
+import { deleteUtilityAccount, downloadUtilityBillPdf, fetchUtilityNow, listUtilityAccounts, updateUtilityAccount, UtilityBill } from "@/lib/services";
 import { saveFile, shareText } from "@/lib/saveFile";
 import { canReadWebsites, WEB_ONLY_MESSAGE } from "@/local/http";
 import { t } from "@/lib/i18n";
 import { familyLine } from "@/lib/family";
 import { MeterPanel } from "../ui/meter";
+import { markPaid, unpay } from "../ui/paid";
 import { PaySheet } from "../ui/pay";
 import { daysFromNow, run, rupees, shortDate, useData } from "../ui/data";
 import { Button, Confirm, Empty, Form, Group, IconButton, Loading, Row, Screen } from "../ui/kit";
@@ -34,7 +35,7 @@ function PayBy({ bill }: { bill: UtilityBill }) {
     <Group title={t("What you pay")}>
       {steps.map(([label, , amount], i) => (
         <div key={label} className={`flex min-h-14 items-center justify-between gap-3 px-4 ${i === now && bill.bill_status !== "paid" ? "bg-tint" : ""}`}>
-          <span className="font-semibold">{label}{i === now && bill.bill_status !== "paid" ? <span className="block text-[13px] font-bold text-brand">{t("If you pay today")}</span> : null}</span>
+          <span className="font-semibold">{label}{i === now && bill.bill_status !== "paid" ? <span className="block text-[0.875rem] font-bold text-brand">{t("If you pay today")}</span> : null}</span>
           <span className="font-bold">{rupees(amount)}</span>
         </div>
       ))}
@@ -79,13 +80,13 @@ export function BillDetail() {
     ) : (
       <>
         <p className="rounded-xl bg-fill p-3 text-sm text-dim">{WEB_ONLY_MESSAGE} Here, open their website below, then add the bill.</p>
-        <Button kind={bill && !paid ? "soft" : "main"} onClick={() => setSheet("bill")}><Plus className="size-5" /> {t("Add this bill")}</Button>
+        <Button kind={bill ? "soft" : "main"} onClick={() => setSheet("bill")}><Plus className="size-5" /> {t(bill ? "Add a newer bill" : "Add this bill")}</Button>
       </>
     )
   ) : (
     <>
       <p className="px-1 text-sm text-dim">LifeSync cannot fetch {account.provider_name} bills by itself. Check the bill on their website below, then add it here.</p>
-      <Button kind={bill && !paid ? "soft" : "main"} onClick={() => setSheet("bill")}><Plus className="size-5" /> {t("Add this bill")}</Button>
+      <Button kind={bill ? "soft" : "main"} onClick={() => setSheet("bill")}><Plus className="size-5" /> {t(bill ? "Add a newer bill" : "Add this bill")}</Button>
     </>
   );
 
@@ -93,9 +94,9 @@ export function BillDetail() {
     <Screen title={accountName(account)} back action={<IconButton icon={Pencil} label="Edit" onClick={() => setSheet("edit")} />}>
       <section className="border-b border-line pb-3">
         <p className="text-sm font-medium text-dim">{bill ? `${monthName(bill.billing_month_key, "long")} bill` : account.provider_name}</p>
-        <p className="mt-1 break-words text-[44px] font-bold leading-none tracking-tight">{bill ? rupees(bill.payable_amount) : t("No bill yet")}</p>
+        <p className="mt-1 break-words text-[2.75rem] font-bold leading-none tracking-tight">{bill ? rupees(bill.payable_amount) : t("No bill yet")}</p>
         {bill ? (
-          <p className="mt-3 flex flex-wrap gap-2 text-[13px] font-bold">
+          <p className="mt-3 flex flex-wrap gap-2 text-[0.875rem] font-bold">
             <span className="rounded-sm bg-ink px-2 py-1 text-bg">{countdown(bill)}</span>
             {bill.units_consumed != null ? <span className="rounded-sm bg-fill px-2 py-1">{bill.units_consumed} units</span> : null}
             {bill.split_share ? <span className="rounded-sm bg-fill px-2 py-1">Your share {rupees(bill.split_share)}</span> : null}
@@ -114,14 +115,15 @@ export function BillDetail() {
 
       <div className="mt-3 space-y-2">
         {bill && !paid ? <Button onClick={() => setSheet("pay")}><Wallet className="size-5" /> {t("Pay")}</Button> : null}
-        {bill && !paid ? <Button kind="soft" onClick={() => void run(() => markUtilityBillPaid(bill.id), "Marked as paid.")}><Check className="size-5" /> {t("Mark as paid")}</Button> : null}
+        {bill && !paid ? <Button kind="soft" onClick={() => void markPaid(bill.id)}><Check className="size-5" /> {t("Mark as paid")}</Button> : null}
+        {bill && paid ? <Button kind="soft" onClick={() => void unpay(bill.id)}>Not paid yet? Undo</Button> : null}
         {getButton}
       </div>
 
       {bill?.anomaly_explanation ? <p className="mt-4 rounded-xl bg-warn-tint p-3 text-sm text-warn">{bill.anomaly_explanation}</p> : null}
       {bill ? <PayBy bill={bill} /> : null}
-      {bill && account.history && usageNote(account.history, bill.billing_month_key) ? <p className="mt-5 px-1 text-[15px] font-semibold">{usageNote(account.history, bill.billing_month_key)}</p> : null}
-      {account.history?.length ? <UsageChart history={account.history} /> : null}
+      {bill && account.history && usageNote(account.history, bill.billing_month_key) ? <p className="mt-5 px-1 text-[1rem] font-semibold">{usageNote(account.history, bill.billing_month_key)}</p> : null}
+      {account.history && account.history.length > 1 ? <UsageChart history={account.history} /> : null}
       {account.category === "Electricity" ? <div className="mt-5"><MeterPanel account={account} history /></div> : null}
 
       <Group>

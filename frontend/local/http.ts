@@ -11,7 +11,7 @@ const fakeSite = (): FakeSite | undefined => (import.meta.env.DEV ? (window as u
 export const canReadWebsites = () => Capacitor.isNativePlatform() || Boolean(fakeSite());
 
 export const WEB_ONLY_MESSAGE =
-  "Live data from provider websites works in the Android app. Browsers (including iPhone) block it.";
+  "Getting bills automatically works in the Android app.";
 
 const HEADERS = {
   "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",

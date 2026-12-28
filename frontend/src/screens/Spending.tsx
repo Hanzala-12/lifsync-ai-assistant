@@ -15,8 +15,12 @@ const kinds: Array<[Spend["kind"], string]> = [["bill", "Bills"], ["fuel", "Fuel
 export function Spending() {
   const navigate = useNavigate();
   const { data } = useData(() => apiRequest<{ months: Month[] }>("/api/insights"), "", "insights");
-  const [picked, setPicked] = useState(5);
+  const [chosen, setPicked] = useState(5);
   if (!data) return <Screen title="Spending" back><Loading /></Screen>;
+  // Months before the first cost are left out, so the chart has no empty stretch.
+  const first = Math.max(0, data.months.findIndex((m) => m.total));
+  const shown = data.months.slice(first);
+  const picked = Math.max(chosen, first);
   const month = data.months[picked];
   const previous = data.months[picked - 1];
   const top = Math.max(...data.months.map((m) => m.total), 1);
@@ -30,20 +34,20 @@ export function Spending() {
         <>
           <section className="border-b border-line pb-3">
             <p className="text-sm font-medium text-dim">Bills and costs, {monthName(month.key, "long")}</p>
-            <p className="mt-1 text-[44px] font-bold leading-none tracking-tight">{rupees(month.total)}</p>
+            <p className="mt-1 text-[2.75rem] font-bold leading-none tracking-tight">{rupees(month.total)}</p>
             <p className="mt-2 text-sm text-dim">
               {[month.unpaid ? `${rupees(month.unpaid)} still to pay` : month.total ? "All paid" : "Nothing recorded", change ? `${rupees(Math.abs(change))} ${change > 0 ? "more" : "less"} than ${monthName(previous.key)}` : ""].filter(Boolean).join(". ")}
             </p>
-            <div className="mt-5 flex h-28 items-end gap-2">
-              {data.months.map((m, i) => (
-                <button key={m.key} type="button" aria-label={`${monthName(m.key, "long")}, ${rupees(m.total)}`} aria-pressed={i === picked} onClick={() => { tap(); setPicked(i); }} className="flex h-full min-w-0 flex-1 flex-col items-center gap-1.5">
+            {shown.length > 1 ? <div className="mt-5 flex h-28 items-end gap-2">
+              {shown.map((m, i) => (
+                <button key={m.key} type="button" aria-label={`${monthName(m.key, "long")}, ${rupees(m.total)}`} aria-pressed={first + i === picked} onClick={() => { tap(); setPicked(first + i); }} className="flex h-full min-w-0 flex-1 flex-col items-center gap-1.5">
                   <span className="flex w-full flex-1 items-end justify-center">
-                    <span className={`bar-rise w-full max-w-7 rounded-t-md ${i === picked ? "bg-white" : "bg-ink/30"}`} style={{ height: `${Math.max(3, (m.total / top) * 100)}%` }} />
+                    <span className={`bar-rise w-full max-w-7 rounded-t-md ${first + i === picked ? "bg-white" : "bg-ink/30"}`} style={{ height: `${Math.max(3, (m.total / top) * 100)}%` }} />
                   </span>
-                  <span className={`text-xs ${i === picked ? "font-bold" : "text-dim"}`}>{monthName(m.key)}</span>
+                  <span className={`text-xs ${first + i === picked ? "font-bold" : "text-dim"}`}>{monthName(m.key)}</span>
                 </button>
               ))}
-            </div>
+            </div> : null}
           </section>
           <Group title="Where it goes">
             {kinds.flatMap(([kind, title]) => {
@@ -60,7 +64,7 @@ export function Spending() {
                     <span className="font-bold">{rupees(total)}</span>
                   </span>
                   <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-fill"><span className="block h-full rounded-full bg-brand" style={{ width: `${(total / month.total) * 100}%` }} /></span>
-                  <span className="mt-1.5 block text-[13px] text-dim">{rows.map((r) => r.name).join(", ")}{unpaid ? `. ${rupees(unpaid)} unpaid` : ""}</span>
+                  <span className="mt-1.5 block text-[0.875rem] text-dim">{rows.map((r) => r.name).join(", ")}{unpaid ? `. ${rupees(unpaid)} unpaid` : ""}</span>
                 </button>,
               ];
             })}
