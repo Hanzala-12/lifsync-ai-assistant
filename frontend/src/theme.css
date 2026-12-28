@@ -1,0 +1,60 @@
+/* The one place for colours, text sizes, corners and spacing. Screens only use the names below. */
+@theme inline {
+  --font-sans: "Manrope Variable", system-ui, Roboto, "Segoe UI", sans-serif;
+
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-paper: var(--paper);
+  --color-fill: var(--fill);
+  --color-raised: var(--raised);
+  --color-well: var(--well);
+  --color-line: var(--line);
+  --color-edge: var(--edge);
+  --color-ink: var(--ink);
+  --color-dim: var(--dim);
+  --color-brand: var(--brand);
+  --color-on-brand: var(--on-brand);
+  --color-bad: var(--bad);
+  --color-warn: var(--warn);
+
+  /* Text: small, normal, heading, amount, main figure, meter digit. */
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+  --text-base: 1rem;
+  --text-title: 1.375rem;
+  --text-title--line-height: 1.25;
+  --text-amount: 1.75rem;
+  --text-amount--line-height: 1.1;
+  --text-figure: 2.75rem;
+  --text-figure--line-height: 1;
+  --text-counter: 3rem;
+  --text-counter--line-height: 1;
+
+  /* Corners: paper (bills, meter windows, chart bars), control (things you press or fill), panel (the meter and sheets). */
+  --radius-*: initial;
+  --radius-paper: 4px;
+  --radius-control: 12px;
+  --radius-panel: 20px;
+}
+
+:root {
+  color-scheme: dark;
+  --bg: #0b0b10; --surface: #16151d; --paper: #1c1b24; --fill: #1f1e28; --raised: #2e2d3a; --well: #050508;
+  --line: #25242f; --edge: #474556;
+  --ink: #f5f4f7; --dim: #b9b7c6;
+  /* Only for: late or over the limit (bad), due soon or close to the limit (warn). Always with words. */
+  --bad: #ff6f66; --warn: #ffb040;
+  /* Category icons: one calm family, with no yellow, orange or red in it. */
+  --cat-blue: #a9c3e6; --cat-mauve: #d0b5dc; --cat-teal: #9fcfcb; --cat-violet: #bab6ea; --cat-grey: #cfcdd9;
+
+  --safe-t: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --safe-b: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  /* Height of the bottom bar, so every screen can leave room for it. */
+  --bar: calc(4.25rem + var(--safe-b));
+}
+
+/* The accent the person picked: the main button and the selected item, nothing else. */
+:root, [data-accent="lime"] { --brand: #c6f24e; --on-brand: #10130a; }
+[data-accent="yellow"] { --brand: #ffd93d; --on-brand: #171200; }
+[data-accent="blue"] { --brand: #8cc8ff; --on-brand: #061420; }
+[data-accent="coral"] { --brand: #ff9c82; --on-brand: #1f0a05; }

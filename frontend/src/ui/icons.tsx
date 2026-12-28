@@ -45,7 +45,6 @@ import {
   ReceiptIcon,
   ScanIcon,
   ShareNetworkIcon,
-  SparkleIcon,
   TelevisionSimpleIcon,
   TextTIcon,
   TrashIcon,
@@ -54,6 +53,7 @@ import {
   WarningCircleIcon,
   WifiHighIcon,
   QuestionIcon,
+  ClockIcon,
   type Icon,
 } from "@phosphor-icons/react";
 
@@ -103,7 +103,6 @@ export const Search = MagnifyingGlassIcon;
 export const SendHorizontal = PaperPlaneRightIcon;
 export const Settings = GearSixIcon;
 export const Share2 = ShareNetworkIcon;
-export const Sparkles = SparkleIcon;
 export const TextCursorInput = TextTIcon;
 export const Trash2 = TrashIcon;
 export const Upload = UploadSimpleIcon;
@@ -116,3 +115,4 @@ export const Drop = DropIcon;
 export const Wifi = WifiHighIcon;
 export const Scan = ScanIcon;
 export const CircleHelp = QuestionIcon;
+export const Clock = ClockIcon;

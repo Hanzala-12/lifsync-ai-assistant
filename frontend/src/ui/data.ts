@@ -83,3 +83,9 @@ export const dueTone = (date: string | null | undefined): Tone => {
   const days = daysFromNow(date);
   return days < 0 ? "bad" : days <= 3 ? "warn" : "plain";
 };
+
+/** The same, as a full phrase: "Due in 3 days". */
+export const dueWords = (date: string | null | undefined) => {
+  const words = when(date);
+  return !date || words.endsWith("late") ? words : `Due ${/^\d/.test(words) ? words : words.toLowerCase()}`;
+};

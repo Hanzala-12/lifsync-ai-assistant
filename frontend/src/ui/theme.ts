@@ -1,8 +1,8 @@
 export const accents = [
-  ["lime", "Lime", "#c6f24e"],
-  ["yellow", "Yellow", "#ffd93d"],
-  ["blue", "Blue", "#8cc8ff"],
-  ["coral", "Coral", "#ff9c82"],
+  ["lime", "Lime"],
+  ["yellow", "Yellow"],
+  ["blue", "Blue"],
+  ["coral", "Coral"],
 ] as const;
 export type Accent = (typeof accents)[number][0];
 
@@ -17,6 +17,7 @@ export function setSize(size: string): void {
 export function applyAccent(): void {
   // Everything is sized from the root, so this enlarges the whole app.
   document.documentElement.style.fontSize = `${getSize()}%`;
+  document.documentElement.dataset.size = getSize();
   document.documentElement.dataset.accent = getAccent();
 }
 
