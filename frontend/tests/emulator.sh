@@ -25,9 +25,9 @@ node frontend/tests/emulator.mjs
 echo "== Android's own backup brings the data back after a reinstall"
 adb shell bmgr enable true
 adb shell bmgr transport com.android.localtransport/.LocalTransport
-adb shell am force-stop $ID
+# (Not force-stopped: Android refuses to back up a stopped app.)
 adb shell bmgr backupnow $ID | tee results/backup.txt
-grep -q "Success" results/backup.txt
+grep -q "Package $ID with result: Success" results/backup.txt
 adb uninstall $ID
 adb install apk/lifesync-debug.apk
 sleep 10

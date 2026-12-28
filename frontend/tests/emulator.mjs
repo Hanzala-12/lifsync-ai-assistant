@@ -27,6 +27,13 @@ try {
     await see("Emulator meter");
     console.log("ok  data came back after uninstall and reinstall");
   } else {
+    await go("/dashboard");
+    await page.getByRole("button", { name: "Try sample data" }).click().catch(() => {});
+    await page.waitForTimeout(3000);
+    await shot("home");
+    const alarms = sh("dumpsys alarm").split("\n").filter((line) => line.includes(ID)).length;
+    console.log(alarms ? `ok  reminders are scheduled with Android (${alarms} lines)` : "note no reminder alarm seen");
+
     await go("/bills");
     await page.getByRole("button", { name: "Add a bill" }).first().click();
     const sheet = page.getByRole("dialog").last();
@@ -39,13 +46,6 @@ try {
     const picture = await page.getByRole("dialog").last().locator("img").count().catch(() => 0);
     console.log(picture ? "ok  IESCO's real picture code loaded in the app" : "note IESCO's picture code did not load from here");
     await page.keyboard.press("Escape");
-
-    await go("/dashboard");
-    await page.getByRole("button", { name: "Try sample data" }).click().catch(() => {});
-    await page.waitForTimeout(3000);
-    await shot("home");
-    const alarms = sh("dumpsys alarm").split("\n").filter((line) => line.includes(ID)).length;
-    console.log(alarms ? `ok  reminders are scheduled with Android (${alarms} lines)` : "note no reminder alarm seen");
 
     await go("/bills");
     await see("Emulator meter");
