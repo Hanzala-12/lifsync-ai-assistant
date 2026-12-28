@@ -81,7 +81,7 @@ export function Settings() {
         <div className="flex justify-around p-3">
           {accents.map(([id, name, swatch]) => (
             <button key={id} type="button" aria-pressed={accent === id} onClick={() => { setAccent(id); setAccentState(id); }} className="flex min-h-12 flex-col items-center gap-1 text-[13px] font-semibold">
-              <span className="grid size-11 place-items-center rounded-full text-white ring-1 ring-dim/50" style={{ background: swatch }}>{accent === id ? <Check className="size-5" /> : null}</span>
+              <span className="grid size-11 place-items-center rounded-full text-black ring-1 ring-dim/50" style={{ background: swatch }}>{accent === id ? <Check className="size-5" /> : null}</span>
               {name}
             </button>
           ))}

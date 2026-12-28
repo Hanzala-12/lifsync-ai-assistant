@@ -1,8 +1,8 @@
 @import "tailwindcss";
-@import "@fontsource-variable/schibsted-grotesk";
+@import "@fontsource-variable/archivo/wdth.css";
 
 @theme inline {
-  --font-sans: "Schibsted Grotesk Variable", system-ui, Roboto, "Segoe UI", sans-serif;
+  --font-sans: "Archivo Variable", system-ui, Roboto, "Segoe UI", sans-serif;
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-fill: var(--fill);
@@ -10,7 +10,8 @@
   --color-dim: var(--dim);
   --color-line: var(--line);
   --color-brand: var(--brand);
-  --color-hero: var(--hero);
+  --color-panel: var(--panel);
+  --color-on-panel: var(--on-panel);
   --color-on-brand: var(--on-brand);
   --color-tint: var(--tint);
   --color-bad: var(--bad);
@@ -18,29 +19,35 @@
   --color-warn: var(--warn);
   --color-warn-tint: var(--warn-tint);
   --color-raised: var(--raised);
+  --radius-xl: 6px;
+  --radius-2xl: 8px;
+  --radius-3xl: 12px;
 }
 
+/* Black ink on paper, and one colour: the label on the meter. */
 :root {
   color-scheme: light dark;
-  --bg: #f3f4f7; --surface: #ffffff; --fill: #ebedf2; --ink: #11141c; --dim: #586072; --line: #e3e6ed;
-  --brand: #2451cf; --on-brand: #ffffff; --tint: #e6ecfd; --hero: #132455;
-  --bad: #b3261e; --bad-tint: #fce9e7; --warn: #8a5300; --warn-tint: #fdefd6; --raised: #ffffff;
+  --bg: #ffffff; --surface: #ffffff; --fill: #f0f0ec; --ink: #121210; --dim: #5b5b55; --line: #dcdcd4;
+  --brand: #121210; --on-brand: #ffffff; --tint: #fff3b8; --panel: #ffd21f; --on-panel: #121210;
+  --bad: #a3140c; --bad-tint: #fbe7e4; --warn: #7a4a00; --warn-tint: #ffefc7; --raised: #ffffff;
   --safe-t: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
   --safe-b: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
 }
-:root[data-accent="violet"] { --brand: #6340cc; --tint: #efe9fd; --hero: #2a1a5e; }
-:root[data-accent="coral"] { --brand: #b43c23; --tint: #fceae5; --hero: #4f1c14; }
-:root[data-accent="graphite"] { --brand: #2a2e37; --tint: #e7e9ee; --hero: #1d212b; }
+:root[data-accent="blue"] { --panel: #a9d3ff; }
+:root[data-accent="coral"] { --panel: #ffb4a0; }
+:root[data-accent="graphite"] { --panel: #d9d9d2; }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0b0c10; --surface: #15171d; --fill: #23252c; --ink: #eef0f5; --dim: #a0a6b4; --line: #282a32;
-    --brand: #8fabff; --on-brand: #0b1330; --tint: #1e2747; --hero: #1a2652;
-    --bad: #ff9d94; --bad-tint: #3b1c1a; --warn: #f3c46d; --warn-tint: #372a10; --raised: #3d404b;
+    --bg: #10100e; --surface: #1a1a17; --fill: #262622; --ink: #f3f3ec; --dim: #a8a89e; --line: #30302b;
+    --brand: #f3f3ec; --on-brand: #121210; --tint: #3a3310;
+    --bad: #ff9d94; --bad-tint: #3b1c1a; --warn: #f3c46d; --warn-tint: #372a10; --raised: #45453e;
   }
-  :root[data-accent="violet"] { --brand: #b6a0ff; --on-brand: #1c0f45; --tint: #2a2248; --hero: #2c2058; }
-  :root[data-accent="coral"] { --brand: #ff9d86; --on-brand: #3d0f04; --tint: #3b221d; --hero: #47221b; }
-  :root[data-accent="graphite"] { --brand: #dfe2ea; --on-brand: #13151b; --tint: #2b2d35; --hero: #252935; }
 }
+
+.wide { font-stretch: 112%; letter-spacing: -0.01em; }
+.register { font-variant-numeric: tabular-nums; }
+.drum { font-stretch: 70%; background: linear-gradient(#050505, #34342f 28%, #3d3d37 50%, #34342f 72%, #050505); }
+h1, h2 { font-stretch: 112%; }
 
 html, body, #root { height: 100%; }
 body {

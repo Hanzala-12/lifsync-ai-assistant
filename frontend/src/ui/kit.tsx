@@ -60,12 +60,12 @@ export function Group({ title, aside, children }: { title?: string; aside?: Reac
   return (
     <section className="mt-5">
       {title ? (
-        <div className="flex items-baseline justify-between gap-3 px-1 pb-2">
+        <div className="flex items-baseline justify-between gap-3 pb-2">
           <h2 className="text-[15px] font-bold">{title}</h2>
           {aside ? <span className="text-sm font-medium text-dim">{aside}</span> : null}
         </div>
       ) : null}
-      <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">{children}</div>
+      <div className="-mx-4 divide-y divide-line border-y border-line">{children}</div>
     </section>
   );
 }

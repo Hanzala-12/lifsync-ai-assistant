@@ -181,6 +181,30 @@ function removeBills(db: Database, accountId: string) {
   }
 }
 
+const whole = (value: unknown) => (/^\d{1,7}(\.\d+)?$/.test(String(value ?? "").trim()) ? Math.floor(Number(value)) : fail(400, "Type the number on the meter."));
+
+/** Starts a month: the reading printed on the last bill, and the day it was taken. */
+route("POST", "/api/utility/accounts/:id/meter", ({ db, params, body }) => {
+  const account = find(db.accounts, params.id, "Account");
+  const date = String(body.start_date ?? "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > dateKey()) fail(400, "Pick the day the bill's reading was taken.");
+  account.cycle = { start: whole(body.start), start_date: date, readings: [] };
+  return accountView(db, account);
+});
+
+route("POST", "/api/utility/accounts/:id/reading", ({ db, params, body }) => {
+  const account = find(db.accounts, params.id, "Account");
+  if (!account.cycle) fail(400, "Start with the reading on your last bill.");
+  const value = whole(body.value);
+  const today = dateKey();
+  const earlier = (account.cycle.readings as Row[]).filter((r) => r.date !== today);
+  const floor = earlier.at(-1)?.value ?? account.cycle.start;
+  if (value < floor) fail(400, `The meter cannot go down. The last reading was ${floor}.`);
+  if (value - floor > 5000) fail(400, "That is very far from the last reading. Check the number.");
+  account.cycle.readings = [...earlier, { date: today, value }];
+  return accountView(db, account);
+});
+
 route("DELETE", "/api/utility/accounts/:id", ({ db, params }) => {
   removeBills(db, params.id);
   Object.assign(find(db.accounts, params.id, "Account"), { deleted_at: nowIso(), is_active: false });

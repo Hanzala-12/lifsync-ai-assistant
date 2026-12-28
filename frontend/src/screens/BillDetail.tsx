@@ -7,7 +7,7 @@ import { saveFile, shareText } from "@/lib/saveFile";
 import { canReadWebsites, WEB_ONLY_MESSAGE } from "@/local/http";
 import { t } from "@/lib/i18n";
 import { familyLine } from "@/lib/family";
-import { UnitsCard } from "../ui/units";
+import { MeterPanel } from "../ui/meter";
 import { PaySheet } from "../ui/pay";
 import { daysFromNow, run, rupees, shortDate, useData } from "../ui/data";
 import { Button, Confirm, Empty, Form, Group, IconButton, Loading, Row, Screen } from "../ui/kit";
@@ -91,21 +91,21 @@ export function BillDetail() {
 
   return (
     <Screen title={accountName(account)} back action={<IconButton icon={Pencil} label="Edit" onClick={() => setSheet("edit")} />}>
-      <section className="rounded-3xl bg-hero p-5 text-white">
-        <p className="text-sm font-medium text-white/75">{bill ? `${monthName(bill.billing_month_key, "long")} bill` : account.provider_name}</p>
+      <section className="border-b border-line pb-3">
+        <p className="text-sm font-medium text-dim">{bill ? `${monthName(bill.billing_month_key, "long")} bill` : account.provider_name}</p>
         <p className="mt-1 break-words text-[44px] font-bold leading-none tracking-tight">{bill ? rupees(bill.payable_amount) : t("No bill yet")}</p>
         {bill ? (
           <p className="mt-3 flex flex-wrap gap-2 text-[13px] font-bold">
-            <span className="rounded-full bg-white px-3 py-1 text-hero">{countdown(bill)}</span>
-            {bill.units_consumed != null ? <span className="rounded-full bg-white/15 px-3 py-1">{bill.units_consumed} units</span> : null}
-            {bill.split_share ? <span className="rounded-full bg-white/15 px-3 py-1">Your share {rupees(bill.split_share)}</span> : null}
+            <span className="rounded-sm bg-ink px-2 py-1 text-bg">{countdown(bill)}</span>
+            {bill.units_consumed != null ? <span className="rounded-sm bg-fill px-2 py-1">{bill.units_consumed} units</span> : null}
+            {bill.split_share ? <span className="rounded-sm bg-fill px-2 py-1">Your share {rupees(bill.split_share)}</span> : null}
           </p>
         ) : null}
         <button
           type="button"
           aria-label="Copy reference number"
           onClick={() => void navigator.clipboard.writeText(account.reference_number).then(() => toast.success("Reference number copied."), () => toast.error("Could not copy."))}
-          className="mt-4 flex min-h-12 w-full items-center justify-between gap-3 border-t border-white/20 pt-2 text-left text-sm"
+          className="mt-4 flex min-h-12 w-full items-center justify-between gap-3 border-t border-line pt-2 text-left text-sm"
         >
           <span className="min-w-0 truncate">{account.provider_name} {spaced(account.reference_number)}</span>
           <Copy aria-hidden className="size-4 shrink-0" />
@@ -122,7 +122,7 @@ export function BillDetail() {
       {bill ? <PayBy bill={bill} /> : null}
       {bill && account.history && usageNote(account.history, bill.billing_month_key) ? <p className="mt-5 px-1 text-[15px] font-semibold">{usageNote(account.history, bill.billing_month_key)}</p> : null}
       {account.history?.length ? <UsageChart history={account.history} /> : null}
-      {account.category === "Electricity" ? <UnitsCard account={account} /> : null}
+      {account.category === "Electricity" ? <div className="mt-5"><MeterPanel account={account} /></div> : null}
 
       <Group>
         {account.can_fetch && canGet ? <Row icon={Plus} title="Enter a bill yourself" detail="If their website is not working" onClick={() => setSheet("bill")} /> : null}

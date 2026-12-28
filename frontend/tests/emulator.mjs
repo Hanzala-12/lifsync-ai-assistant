@@ -30,9 +30,13 @@ try {
     await go("/dashboard");
     await page.getByRole("button", { name: "Try sample data" }).click().catch(() => {});
     await page.waitForTimeout(3000);
+    await page.getByRole("button", { name: "Enter the reading on your last bill" }).click();
+    const reading = page.getByRole("dialog").last();
+    await reading.getByLabel("Meter number").fill("5000");
+    await reading.getByRole("button", { name: "Save reading" }).click();
+    await see("Now read your meter");
+    console.log("ok  meter guard works in the installed app");
     await shot("home");
-    const alarms = sh("dumpsys alarm").split("\n").filter((line) => line.includes(ID)).length;
-    console.log(alarms ? `ok  reminders are scheduled with Android (${alarms} lines)` : "note no reminder alarm seen");
 
     await go("/bills");
     await page.getByRole("button", { name: "Add a bill" }).first().click();
@@ -55,6 +59,8 @@ try {
     await page.waitForTimeout(5000);
     sh("input keyevent KEYCODE_HOME");
     await new Promise((done) => setTimeout(done, 5000));
+    const alarms = sh("dumpsys alarm").split("\n").filter((line) => line.includes(ID)).length;
+    console.log(alarms ? `ok  reminders are scheduled with Android (${alarms} lines)` : "note no reminder alarm seen");
   }
 } catch (error) {
   await shot("failure");

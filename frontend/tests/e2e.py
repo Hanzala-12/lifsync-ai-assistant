@@ -1,5 +1,6 @@
 """Browser tests for the app. Start `npx vite --port 4200`, then run `python3 tests/e2e.py`."""
 import os
+from datetime import date, timedelta
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -62,16 +63,31 @@ with sync_playwright() as p:
     page.keyboard.press("Escape")
     print("ok  family message")
 
-    # The 200-unit check.
-    base = page.get_by_label("Reading on your last bill")
-    base.fill("5000")
-    page.get_by_label("Meter reading today").fill("5150")
-    see("150 units used, 50 left")
-    page.get_by_label("Meter reading today").fill("5230")
+    # The 200-unit meter guard, on the home screen.
+    today = page.evaluate("() => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()] }")
+    ten_days_ago = (date(*today) - timedelta(days=10)).isoformat()
+    page.goto(BASE + "/dashboard")
+    page.get_by_role("button", name="Enter the reading on your last bill").click()
+    dialog().get_by_label("Meter number").fill("5000")
+    dialog().get_by_label("Day it was taken").fill(ten_days_ago)
+    dialog().get_by_role("button", name="Save reading").click()
+    see("Now read your meter")
+
+    def reading(value):
+        page.get_by_role("button", name="Add today's reading").click()
+        dialog().get_by_label("Meter number").fill(value)
+        dialog().get_by_role("button", name="Save reading").click()
+
+    reading("4000")
+    see("The meter cannot go down")
+    page.keyboard.press("Escape")
+    reading("5040")
+    see("160 units left")
+    reading("5087")
+    see("Heading for 261 units")
+    reading("5230")
     see("30 over 200")
-    page.get_by_label("Meter reading today").fill("4000")
-    see("lower than the last one")
-    print("ok  200-unit check")
+    print("ok  meter guard")
 
     # Urdu.
     page.goto(BASE + "/settings")

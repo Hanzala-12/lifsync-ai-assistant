@@ -243,6 +243,7 @@ anomaly_detected: boolean;
 };
 
 export type UtilityAccount = {
+  cycle?: import("./meter").Cycle;
   id: string;
   category: string;
   provider_id: string;
@@ -788,4 +789,12 @@ export interface AIUsageResponse {
 export async function getAIUsage(): Promise<AIUsageResponse> {
   const json = await apiRequest("/api/usage/tokens", { method: "GET" });
   return json as AIUsageResponse;
+}
+
+export function startMeterCycle(id: string, start: string, start_date: string) {
+  return apiRequest<UtilityAccount>(`/api/utility/accounts/${id}/meter`, { method: "POST", body: JSON.stringify({ start, start_date }) });
+}
+
+export function addMeterReading(id: string, value: string) {
+  return apiRequest<UtilityAccount>(`/api/utility/accounts/${id}/reading`, { method: "POST", body: JSON.stringify({ value }) });
 }

@@ -118,7 +118,7 @@ function seedExtras(db: Database) {
   const months = recentMonths(12);
   const units = [131, 118, 142, 196, 268, 342, 318, 251, 204, 166, 159, 100];
   const account = {
-    ...base, id: uid(), provider_id: "IESCO", reference_number: "01234567890123", nickname: "Home meter", property_label: null,
+    ...base, id: uid(), category: "Electricity", provider_id: "IESCO", reference_number: "01234567890123", nickname: "Home meter", property_label: null,
     consumer_name: null, budget_limit: null, split_count: 1, suffix: "U", last_checked_at: now,
     history: months.map((month, i) => ({ month, units: units[i], amount: units[i] * 42, paid: units[i] * 42 })),
   };

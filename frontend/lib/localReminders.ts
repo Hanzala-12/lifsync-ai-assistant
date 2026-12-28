@@ -1,7 +1,7 @@
 import { Capacitor } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
 
-import { listUpcomingReminders } from "@/lib/services";
+import { listUtilityAccounts, listUpcomingReminders } from "@/lib/services";
 
 // Android needs a 32-bit integer id per notification.
 function notificationId(uuid: string): number {
@@ -38,5 +38,17 @@ export async function syncLocalReminders(): Promise<void> {
       body: reminder.item_title ?? "Something is due soon",
       schedule: { at, allowWhileIdle: true },
     }));
+  // While a month is being counted, ask for a reading every three days.
+  for (const account of (await listUtilityAccounts(1, 100)).items) {
+    const cycle = account.cycle;
+    if (!cycle) continue;
+    const from = Date.parse(`${cycle.readings.at(-1)?.date ?? cycle.start_date}T19:00:00`);
+    const end = Date.parse(`${cycle.start_date}T19:00:00`) + 30 * 86_400_000;
+    for (let i = 1; i <= 4; i++) {
+      const at = new Date(from + i * 3 * 86_400_000);
+      if (at.getTime() <= now || at.getTime() > end) continue;
+      notifications.push({ id: notificationId(account.id) + i, title: "Read your meter", body: "Add today's number to see how many units you have left.", schedule: { at, allowWhileIdle: true } });
+    }
+  }
   if (notifications.length) await LocalNotifications.schedule({ notifications });
 }

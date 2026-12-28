@@ -32,13 +32,13 @@ export function Bills() {
           <Button onClick={() => setAdding(true)}><Plus className="size-5" /> {t("Add a bill")}</Button>
         </Empty>
       ) : (
-        <ul className="space-y-3 pt-1">
+        <ul className="-mx-4 divide-y-8 divide-fill">
           {accounts.map((a) => {
             const [label, tone] = status(a);
             const bill = a.latest_bill;
             return (
               <li key={a.id}>
-                <div className="overflow-hidden rounded-2xl border border-line bg-surface">
+                <div>
                 <button type="button" onClick={() => { tap(); navigate(`/bills/${a.id}`); }} className="w-full p-4 text-left active:bg-fill">
                   <span className="flex items-center gap-2">
                     <span className="min-w-0 flex-1">
@@ -52,7 +52,7 @@ export function Bills() {
                       <span className="block text-[28px] font-bold leading-none tracking-tight">{bill ? rupees(bill.payable_amount) : "Rs --"}</span>
                       {bill ? <span className="mt-1 block text-[13px] text-dim">{monthName(bill.billing_month_key, "long")}</span> : null}
                     </span>
-                    <span className={`rounded-full px-3 py-1 text-[13px] font-bold ${chips[tone]}`}>{t(label)}</span>
+                    <span className={`rounded-sm px-2 py-1 text-[13px] font-bold ${chips[tone]}`}>{t(label)}</span>
                   </span>
                   {a.history && a.history.length > 1 ? (
                     <span aria-hidden className="mt-4 flex h-10 items-end gap-1">

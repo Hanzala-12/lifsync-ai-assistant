@@ -8,6 +8,8 @@ import { accountName, billIsOld, monthName } from "../ui/bill";
 import { canReadWebsites } from "@/local/http";
 import { backupDue } from "@/lib/backupDue";
 import { t } from "@/lib/i18n";
+import { AddAccount } from "../ui/forms";
+import { MeterPanel } from "../ui/meter";
 import { vault } from "../ui/vaultToken";
 import { Button, Empty, Group, IconButton, Loading, Row, Screen, Sheet } from "../ui/kit";
 
@@ -31,19 +33,19 @@ function Runway({ dues }: { dues: DashboardUpcomingItem[] }) {
   return (
     <div className="mt-4">
       {shown ? <p className="pb-1 text-[13px] font-bold" role="status">{shortDate(shown.date)}: {rupees(shown.amount)}</p> : null}
-      <div className="flex h-12 items-end gap-[3px] border-b border-white/30">
+      <div className="flex h-12 items-end gap-[3px] border-b border-line">
         {Array.from({ length: 30 }, (_, day) => {
           const mark = days.get(day);
           if (!mark) return <span key={day} aria-hidden className="min-w-0 flex-1" />;
           return (
             <button key={day} type="button" aria-label={`${shortDate(mark.date)}, ${rupees(mark.amount)}`} onClick={() => { tap(); setPicked(day); }} className="flex h-full min-w-0 flex-1 items-end">
-              <span className={`bar-rise w-full rounded-t-sm ${mark.late ? "bg-[#ff9d94]" : "bg-[#ffd47a]"}`} style={{ height: `${30 + (mark.amount / top) * 70}%` }} />
+              <span className={`bar-rise w-full rounded-t-sm ${mark.late ? "bg-bad" : "bg-ink"}`} style={{ height: `${30 + (mark.amount / top) * 70}%` }} />
             </button>
           );
         })}
       </div>
-      <div className="flex gap-[3px]" aria-hidden>{Array.from({ length: 30 }, (_, day) => <span key={day} className="flex h-1.5 min-w-0 flex-1 justify-center">{day % 7 === 0 ? <span className="w-px bg-white/45" /> : null}</span>)}</div>
-      <div className="mt-1 flex justify-between text-xs text-white/70"><span>Today</span><span>{shortDate(end)}</span></div>
+      <div className="flex gap-[3px]" aria-hidden>{Array.from({ length: 30 }, (_, day) => <span key={day} className="flex h-1.5 min-w-0 flex-1 justify-center">{day % 7 === 0 ? <span className="w-px bg-dim" /> : null}</span>)}</div>
+      <div className="mt-1 flex justify-between text-xs text-dim"><span>Today</span><span>{shortDate(end)}</span></div>
     </div>
   );
 }
@@ -81,7 +83,11 @@ export function Home() {
   const review = useData(() => listItems({ requires_confirmation: true, limit: 1 }), "", "to-check");
   const demo = useData(getDemoStatus);
   const accounts = useData(() => listUtilityAccounts(1, 100), "", "bills");
+  const [adding, setAdding] = useState(false);
   const [open, setOpen] = useState<DashboardUpcomingItem | null>(null);
+  const meters = (accounts.data?.items ?? []).filter((a) => a.category === "Electricity");
+  const [meterId, setMeterId] = useState("");
+  const meter = meters.find((a) => a.id === meterId) ?? meters[0];
   const stale = canReadWebsites() ? (accounts.data?.items ?? []).filter(billIsOld) : [];
 
   const items = upcoming.data?.items ?? [];
@@ -114,10 +120,22 @@ export function Home() {
           {demo.data?.active ? (
             <p className="flex items-center justify-between gap-3 px-1 text-sm text-dim">Sample data<button type="button" className="min-h-10 px-2 font-semibold text-brand" onClick={() => void run(clearDemoData, "Sample data removed.")}>Remove</button></p>
           ) : null}
-          {items.length ? <section className="rounded-3xl bg-hero p-5 text-white">
-            <p className="text-sm font-medium text-white/75">{t("To pay in the next 30 days")}</p>
+          {meters.length > 1 ? (
+            <div className="scrollbar-none -mx-4 flex gap-4 overflow-x-auto px-4">
+              {meters.map((a) => <button key={a.id} type="button" aria-pressed={a.id === meter?.id} onClick={() => setMeterId(a.id)} className={`min-h-11 shrink-0 border-b-[3px] text-[15px] font-bold ${a.id === meter?.id ? "border-ink" : "border-transparent text-dim"}`}>{accountName(a)}</button>)}
+            </div>
+          ) : null}
+          {meter ? <MeterPanel key={meter.id} account={meter} /> : accounts.data ? (
+            <section className="-mx-4 bg-panel px-4 py-5 text-on-panel">
+              <p className="wide text-[26px] font-extrabold leading-tight">Stay under 200 units</p>
+              <p className="mt-1 text-[15px]">Add your electricity meter. LifeSync counts the units and warns you before the rate goes up.</p>
+              <button type="button" onClick={() => setAdding(true)} className="mt-4 min-h-12 w-full rounded-md bg-black font-bold text-white">Add my meter</button>
+            </section>
+          ) : null}
+          {items.length ? <section className="mt-5 border-b border-line pb-3">
+            <p className="text-sm font-medium text-dim">{t("To pay in the next 30 days")}</p>
             <p className="mt-1 text-[44px] font-bold leading-none tracking-tight">{rupees(total)}</p>
-            <p className="mt-2 text-sm text-white/75">
+            <p className="mt-2 text-sm text-dim">
               {payable.length ? `${payable.length} payment${payable.length > 1 ? "s" : ""}${payable[0].due_date ? `, first ${when(payable[0].due_date).toLowerCase()}` : ""}` : "Nothing to pay right now."}
             </p>
             <Runway dues={payable} />
@@ -163,6 +181,8 @@ export function Home() {
 
         </>
       )}
+
+      {adding ? <AddAccount onClose={() => setAdding(false)} onAdded={(path) => navigate(path)} /> : null}
 
       {open ? (
         <Sheet title={open.title} onClose={() => setOpen(null)}>
