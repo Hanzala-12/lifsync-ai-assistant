@@ -64,7 +64,7 @@ export function MeterHero({ account, onAdd, onOpen, primary = false, children }:
         <span className="min-w-0 truncate">{account ? accountName(account) : "Electricity"}</span>
         {live && !live.ended ? <span className="shrink-0">{live.daysLeft} days left</span> : null}
       </p>
-      {onOpen ? <button type="button" aria-label="Open meter" onClick={onOpen} className="block w-full text-start">{face}</button> : face}
+      {onOpen ? <button type="button" aria-label={known ? `${known.used} of ${LIMIT} units. Open meter` : "Open meter"} onClick={onOpen} className="block w-full text-start">{face}</button> : face}
       <p role="status" className="mt-3 leading-snug">
         <span className={`flex items-center gap-1.5 font-extrabold ${tone}`}><Icon aria-hidden weight="fill" className="size-5 shrink-0" /><span>{says.title}</span></span>
         <span className="mt-0.5 block">{says.text}</span>

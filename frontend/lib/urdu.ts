@@ -507,6 +507,27 @@ No. It stays on this phone. Only text and photos you ask the AI to read are sent
 
 // The meter, the Next list, paper bills and examples
 add(`
+See original bill|اصل بل دیکھیں
+Original bill|اصل بل
+As the company shows it. You can download it.|جیسا کمپنی دکھاتی ہے۔ آپ اسے محفوظ کر سکتے ہیں۔
+Type the picture code once to get it|دیکھنے کے لیے ایک بار تصویر کا کوڈ لکھیں
+Bigger|بڑا
+Smaller|چھوٹا
+Save PDF|پی ڈی ایف محفوظ کریں
+Share|بھیجیں
+Saved in Downloads.|ڈاؤن لوڈز میں محفوظ ہو گیا۔
+Save this bill in LifeSync|یہ بل لائف سنک میں محفوظ کریں
+The original bill is kept too. Check these figures against it before saving.|اصل بل بھی محفوظ رہے گا۔ محفوظ کرنے سے پہلے رقم اس سے ملا لیں۔
+Opens inside LifeSync. Your number is copied.|لائف سنک کے اندر کھلتی ہے۔ آپ کا نمبر کاپی ہو جاتا ہے۔
+Your number is copied, then their page opens|آپ کا نمبر کاپی ہو کر ان کا صفحہ کھلتا ہے
+This company wants you on its own website. It opens inside LifeSync. When you see the bill, press Save this bill.|یہ کمپنی اپنی ویب سائٹ پر بل دکھاتی ہے۔ وہ لائف سنک کے اندر کھلے گی۔ بل نظر آئے تو محفوظ کریں کا بٹن دبائیں۔
+This company wants you on its own website. It opens inside LifeSync, and you save the bill from there.|یہ کمپنی اپنی ویب سائٹ پر بل دکھاتی ہے۔ وہ لائف سنک کے اندر کھلے گی اور آپ وہیں سے بل محفوظ کریں گے۔
+Check the bill on their website, then add it here.|ان کی ویب سائٹ پر بل دیکھیں، پھر یہاں شامل کریں۔
+Consumer number (Account ID)|صارف نمبر (اکاؤنٹ آئی ڈی)
+An SNGPL consumer number has 11 digits. It is printed as Account ID on the bill.|سوئی گیس کے صارف نمبر میں 11 ہندسے ہوتے ہیں۔ بل پر اسے اکاؤنٹ آئی ڈی لکھا ہوتا ہے۔
+That did not match. Type the new picture exactly as it is shown.|کوڈ نہیں ملا۔ نئی تصویر کو بالکل ویسے ہی لکھیں جیسے نظر آ رہی ہے۔
+The original of this bill was not kept. Get the bill again.|اس بل کی اصل کاپی محفوظ نہیں۔ بل دوبارہ منگوائیں۔
+The PDF could not be made from this bill.|اس بل کی پی ڈی ایف نہیں بن سکی۔
 Next|اب کیا کرنا ہے
 Hide|چھپائیں
 New bill arrived? Start a new month|نیا بل آ گیا؟ نیا مہینہ شروع کریں
@@ -619,6 +640,7 @@ const PATTERNS: Array<[RegExp, string]> = [
   [/^At this pace you will cross 200 around (.+)\.$/, "اس رفتار سے {1} کے قریب 200 پار ہو جائیں گے۔"],
   [/^At this pace you will finish at about (\d+) units\.$/, "اس رفتار سے مہینہ تقریباً $1 یونٹ پر ختم ہو گا۔"],
   [/^Only (\d+) units left for (\d+) days?\.$/, "$2 دن کے لیے صرف $1 یونٹ باقی ہیں۔"],
+  [/^(\d+) of 200 units\. Open meter$/, "200 میں سے $1 یونٹ۔ میٹر کھولیں"],
   [/^(\d+) of 200 units$/, "200 میں سے $1 یونٹ"],
   [/^(\d+) over$/, "$1 زیادہ"],
   [/^(\d+) of the last (\d+) bills went over 200$/, "پچھلے $2 میں سے $1 بل 200 سے اوپر گئے"],

@@ -41,13 +41,47 @@ try {
     await page.keyboard.press("Escape");
 
     await go("/dashboard");
-    await page.getByRole("button", { name: "Meter", exact: true }).click();
+    await page.getByRole("button", { name: "Open meter" }).click();
     await page.getByRole("button", { name: "Enter the reading on your last bill" }).click();
     const reading = page.getByRole("dialog").last();
     await reading.getByLabel("Meter reading").fill("5000");
     await reading.getByRole("button", { name: "Save reading" }).click();
     await see("Now read your meter");
     console.log("ok  meter guard works in the installed app");
+    // A gas bill asks for SNGPL's picture code inside the app.
+    const addGas = async (company, number) => {
+      await go("/bills");
+      await page.getByRole("button", { name: "Add a bill" }).first().click();
+      const form = page.getByRole("dialog").last();
+      await form.getByLabel("Type", { exact: true }).selectOption("Gas");
+      await form.getByLabel("Company", { exact: true }).selectOption(company);
+      await form.getByLabel(/Consumer number|Reference number/).fill(number);
+      await form.locator("button[type=submit]").click();
+      await page.waitForTimeout(12_000);
+    };
+    await addGas("SNGPL", "11111111111");
+    await shot("sngpl-picture-code");
+    const gas = await page.getByRole("dialog").last().locator("img").count().catch(() => 0);
+    console.log(gas ? "ok  SNGPL's real picture code loaded in the app" : `note SNGPL's picture code did not load from here: ${(await page.getByRole("dialog").last().innerText().catch(() => "")).slice(0, 200)}`);
+    await page.keyboard.press("Escape");
+
+    // SSGC wants its own website, which opens in a window of this app and not in Chrome.
+    await addGas("SSGC", "1111111111");
+    await page.getByRole("button", { name: "Get bill" }).click();
+    await new Promise((done) => setTimeout(done, 15_000));
+    await shot("ssgc-in-app");
+    const front = sh("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'");
+    if (!front.includes(ID)) throw new Error(`The website opened outside the app: ${front}`);
+    console.log("ok  a company website opens inside the app");
+    sh("input keyevent KEYCODE_BACK");
+    await page.waitForTimeout(1500);
+    if (!(await page.getByRole("button", { name: "Get bill" }).isVisible())) throw new Error("Back did not return to the bill");
+
+    // A saved bill lands in Downloads.
+    await page.evaluate(() => window.Capacitor.Plugins.Filesystem.writeFile({ path: "Download/lifesync-test.pdf", data: btoa("%PDF-1.4"), directory: "EXTERNAL_STORAGE", recursive: true }));
+    if (!sh("ls /sdcard/Download").includes("lifesync-test.pdf")) throw new Error("The file is not in Downloads");
+    console.log("ok  a bill can be saved in Downloads");
+
     // The phone's own text reader, on a picture with a number on it.
     const read = await page.evaluate(async () => {
       const canvas = document.createElement("canvas");

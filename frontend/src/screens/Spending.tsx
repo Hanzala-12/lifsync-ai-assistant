@@ -41,7 +41,7 @@ export function Spending() {
             <p className="mt-2 text-sm text-dim">
               {[month.unpaid ? `${rupees(month.unpaid)} still to pay` : month.total ? "All paid" : "Nothing recorded", change ? `${rupees(Math.abs(change))} ${change > 0 ? "more" : "less"} than ${monthName(previous.key)}` : ""].filter(Boolean).join(". ")}
             </p>
-            {shown.length > 1 ? <div className="-mx-2 mt-5 flex h-28 items-end">
+            {shown.length > 1 ? <div dir="ltr" ref={(row) => { if (row && !row.dataset.placed) { row.dataset.placed = "1"; row.scrollLeft = row.scrollWidth; } }} className="scrollbar-none -mx-2 mt-5 flex h-28 items-end overflow-x-auto">
               {shown.map((m, i) => (
                 <button key={m.key} type="button" aria-label={`${monthName(m.key, "long")}, ${rupees(m.total)}`} aria-pressed={first + i === picked} onClick={() => { tap(); setPicked(first + i); }} className="flex h-full min-w-12 flex-1 flex-col items-center gap-1.5">
                   <span className="flex w-full flex-1 items-end justify-center">
