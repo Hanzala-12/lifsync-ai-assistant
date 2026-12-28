@@ -21,13 +21,13 @@ const HEADERS = {
 
 export type Page = { status: number; text: string; url: string };
 
-export async function fetchPage(url: string, form?: Record<string, string>): Promise<Page> {
+export async function fetchPage(url: string, form?: Record<string, string>, from?: string): Promise<Page> {
   const fake = fakeSite();
   if (fake) return { ...fake(url, form), url };
   const response = await CapacitorHttp.request({
     url,
     method: form ? "POST" : "GET",
-    headers: form ? { ...HEADERS, "Content-Type": "application/x-www-form-urlencoded" } : HEADERS,
+    headers: form ? { ...HEADERS, "Content-Type": "application/x-www-form-urlencoded", ...(from ? { Referer: from } : {}) } : HEADERS,
     data: form ? new URLSearchParams(form).toString() : undefined,
     responseType: "text",
     connectTimeout: 20_000,

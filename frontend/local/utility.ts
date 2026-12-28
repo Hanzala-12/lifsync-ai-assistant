@@ -1,22 +1,23 @@
 /** Utility accounts and bills. */
 import { addDays, dateKey, daysUntil, nowIso, recentMonths, round2, sum, uid, USER_ID, type Database, type Row } from "./db";
 import { fail, find, paginate, route } from "./router";
-import { canFetch, isDisco, isPtcl, monthOf, needsCode, submitPtclCode, officialBillUrl, startCodeCheck, submitCode, type Bill, type CodeChallenge, type CodeSession } from "./billProviders";
+import { canFetch, isDisco, isPtcl, monthOf, needsCode, submitPtclCode, submitSngplCode, guessBill, officialBillUrl, startCodeCheck, submitCode, type Bill, type CodeChallenge, type CodeSession } from "./billProviders";
 import { canReadWebsites, WEB_ONLY_MESSAGE } from "./http";
 import { addReminder, newItem, notify } from "./items";
 import { textPdf } from "./pdf";
+import { keepPage, keepPdf, readOriginal } from "./original";
 import { generate, parseJson } from "./ai";
 import { fileToBase64 } from "./documents";
 
 const CATEGORIES: Array<[string, string, string, Array<[string, string, string]>]> = [
-  ["Electricity", "Electricity", "zap", [["LESCO", "LESCO", "Lahore"], ["IESCO", "IESCO", "Islamabad"], ["FESCO", "FESCO", "Faisalabad"], ["GEPCO", "GEPCO", "Gujranwala"], ["MEPCO", "MEPCO", "Multan"], ["HESCO", "HESCO", "Hyderabad"], ["PESCO", "PESCO", "Peshawar"], ["QESCO", "QESCO", "Quetta"], ["SEPCO", "SEPCO", "Sukkur"], ["TESCO", "TESCO", "Tribal Areas"]]],
+  ["Electricity", "Electricity", "zap", [["LESCO", "LESCO", "Lahore"], ["IESCO", "IESCO", "Islamabad"], ["FESCO", "FESCO", "Faisalabad"], ["GEPCO", "GEPCO", "Gujranwala"], ["MEPCO", "MEPCO", "Multan"], ["HESCO", "HESCO", "Hyderabad"], ["PESCO", "PESCO", "Peshawar"], ["QESCO", "QESCO", "Quetta"], ["SEPCO", "SEPCO", "Sukkur"], ["TESCO", "TESCO", "Tribal Areas"], ["KE", "K-Electric", "Karachi"]]],
   ["Gas", "Gas", "flame", [["SNGPL", "SNGPL", "North Pakistan"], ["SSGC", "SSGC", "South Pakistan"]]],
   ["Internet", "Internet & Telecom", "wifi", [["PTCL_BB", "PTCL Broadband", "Nationwide"], ["PTCL_LANDLINE", "PTCL Landline", "Nationwide"], ["STORMFIBER", "StormFiber", "Karachi/Lahore"], ["NAYATEL", "Nayatel", "Islamabad"]]],
   ["Water", "Water", "droplets", [["WASA_LHR", "WASA Lahore", "Lahore"], ["WASA_RWP", "WASA Rawalpindi", "Rawalpindi"], ["KWSB", "KW&SB", "Karachi"]]],
 ];
 
 export const TAXONOMY = Object.fromEntries(
-  CATEGORIES.map(([key, label, icon, providers]) => [key, { label, icon, providers: providers.map(([id, name, region]) => ({ id, name, region })) }])
+  CATEGORIES.map(([key, label, icon, providers]) => [key, { label, icon, providers: providers.map(([id, name, region]) => ({ id, name, region, can_fetch: canFetch(id) })) }])
 );
 const PROVIDERS = new Map(CATEGORIES.flatMap(([category, , , list]) => list.map(([id, name, region]) => [id, { id, name, region, category }])));
 
@@ -108,6 +109,11 @@ function cleanReference(provider: string, raw: unknown): string {
     value = value.replace(/[\s-]/g, "").replace(/[UR]$/i, "");
     if (!/^\d{13,14}$/.test(value)) fail(422, "An electricity reference number has 14 digits. Check your bill.");
     return value.padStart(14, "0");
+  }
+  if (provider === "SNGPL") {
+    value = value.replace(/[\s-]/g, "");
+    if (!/^\d{10,11}$/.test(value)) fail(422, "An SNGPL consumer number has 11 digits. It is printed as Account ID on the bill.");
+    return value.padStart(11, "0");
   }
   if (value.length > 30 || value.replace(/\D/g, "").length < 5) fail(422, "That number looks too short. Check your bill.");
   return provider.startsWith("PTCL") ? value : value.replace(/[\s-]/g, "");
@@ -242,14 +248,17 @@ route("POST", "/api/utility/accounts/:id/fetch", async ({ db, params, body }) =>
   waiting.delete(account.id);
   const result = ptcl
     ? await submitPtclCode(session, phone, accountId, String(body.code))
-    : await submitCode(session, account.reference_number, String(body.code), body.suffix === "R" ? "R" : "U");
+    : account.provider_id === "SNGPL"
+      ? await submitSngplCode(session, account.reference_number, String(body.code))
+      : await submitCode(session, account.reference_number, String(body.code), body.suffix === "R" ? "R" : "U");
   if ("next" in result) return ask(account, result.next, true);
-  if ("error" in result && result.error === "Unreadable") fail(503, "PTCL answered, but the app could not read the bill. Use Add this bill, and send us a screenshot.");
+  if ("error" in result && result.error === "Unreadable") fail(503, `${providerName(account.provider_id)} answered, but the app could not read the bill. Open the official website below and save it from there.`);
   if ("error" in result) fail(result.error === "No bill found" ? 400 : 503, result.error === "No bill found" ? missing : down);
   if (ptcl) Object.assign(account, { phone_number: phone, reference_number: accountId });
   account.last_checked_at = nowIso();
   if (body.suffix) account.suffix = body.suffix;
   const saved = saveBill(db, account, result.bill);
+  if (result.page && (await keepPage(saved.bill.id, result.page))) saved.bill.original = "page";
   return { success: true, new_bill: saved.isNew, bill: billView(account, saved.bill, saved.isNew), captcha: null, wrong_code: false };
 });
 
@@ -260,7 +269,7 @@ const validNumber = (value: unknown) => {
 };
 
 /** A bill the person typed in, or checked after the AI read it. Works for every company. */
-route("POST", "/api/utility/accounts/:id/bills", ({ db, params, body }) => {
+route("POST", "/api/utility/accounts/:id/bills", async ({ db, params, body }) => {
   const account = find(db.accounts, params.id, "Account");
   const amount = validNumber(body.amount) ?? fail(422, "Enter the amount to pay");
   const due = validDate(body.due_date);
@@ -272,7 +281,19 @@ route("POST", "/api/utility/accounts/:id/bills", ({ db, params, body }) => {
     due_date: due, issue_date: null, payable_amount: amount, after_due_amount: validNumber(body.after_due_amount),
     units_consumed: validNumber(body.units), customer_name: null, late_until: null, after_late_amount: null, history: [],
   }, true);
+  // Saved from the company's website inside the app: keep what was on the screen there.
+  if (typeof body.page?.html === "string" && (await keepPage(saved.bill.id, { html: body.page.html, url: String(body.page.url ?? "") }))) saved.bill.original = "page";
+  if (body.pdf instanceof ArrayBuffer) { await keepPdf(saved.bill.id, body.pdf); saved.bill.original = "pdf"; }
   return { success: true, bill: billView(account, saved.bill, saved.isNew) };
+});
+
+/** What a page from the company's website seems to say, for the person to check. */
+route("POST", "/api/utility/guess-bill", ({ body }) => guessBill(String(body.html ?? "")));
+
+/** The bill exactly as the company shows it. */
+route("GET", "/api/utility/bills/:id/original", async ({ db, params }) => {
+  find(db.bills, params.id, "Bill");
+  return (await readOriginal(params.id)) ?? fail(404, "The original of this bill was not kept. Get the bill again.");
 });
 
 /** Reads a screenshot or PDF of a bill. Nothing is saved until the person has checked the figures. */

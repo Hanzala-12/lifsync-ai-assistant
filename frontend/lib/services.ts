@@ -216,7 +216,7 @@ export type UtilityTaxonomy = {
     {
       label: string;
       icon: string;
-      providers: Array<{ id: string; name: string; region: string }>;
+      providers: Array<{ id: string; name: string; region: string; can_fetch: boolean }>;
     }
   >;
 };
@@ -240,7 +240,9 @@ export type UtilityBill = {
   paid_at: string | null;
   paid_amount_pkr: number | null;
   anomaly_explanation: string | null;
-anomaly_detected: boolean;
+  anomaly_detected: boolean;
+  /** The company's own bill is kept on the phone. */
+  original?: "page" | "pdf";
   fetched_at: string;
 };
 
@@ -704,11 +706,14 @@ export function fetchUtilityNow(id: string, typed?: { code: string; suffix: "U" 
   });
 }
 
-export type BillDraft = { amount: number | string; after_due_amount?: number | string | null; due_date?: string | null; month?: string | null; units?: number | string | null };
+export type BillDraft = { amount: number | string; after_due_amount?: number | string | null; due_date?: string | null; month?: string | null; units?: number | string | null; page?: { html: string; url: string }; pdf?: ArrayBuffer };
 
 export function addUtilityBill(accountId: string, draft: BillDraft) {
   return apiRequest<{ success: boolean; bill: UtilityBill }>(`/api/utility/accounts/${accountId}/bills`, { method: "POST", body: draft });
 }
+
+/** Figures found on a page from the company's website, for the person to check. */
+export const guessUtilityBill = (html: string) => apiRequest<{ amount: number | null; after_due_amount: number | null; due_date: string | null; month: string | null }>("/api/utility/guess-bill", { method: "POST", body: { html } });
 
 /** Figures read from a screenshot or PDF, for the person to check before saving. */
 export function readUtilityBill(accountId: string, file: File) {

@@ -58,3 +58,17 @@ export async function shareText(text: string): Promise<void> {
   await navigator.clipboard.writeText(text);
   throw new Error("Copied. Paste it into your chat.");
 }
+
+/** Puts a file in the phone's Downloads folder. True when it went there; otherwise the share sheet was offered. */
+export async function downloadFile(blob: Blob, filename: string): Promise<boolean> {
+  if (Capacitor.getPlatform() === "android") {
+    try {
+      await Filesystem.writeFile({ path: `Download/${filename}`, data: await toBase64(blob), directory: Directory.ExternalStorage, recursive: true });
+      return true;
+    } catch {
+      // Older phones may refuse; the share sheet can save it too.
+    }
+  }
+  await saveFile(blob, filename);
+  return !Capacitor.isNativePlatform();
+}

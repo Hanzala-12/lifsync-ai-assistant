@@ -1,5 +1,6 @@
 /** Export and restore, so a lost or replaced phone does not mean lost data. The API key is left out. */
 import { COLLECTIONS, dateKey, getFile, load, replaceAll, type Database, type StoredFile } from "./db";
+import { originalKey } from "./original";
 import { saveFile } from "@/lib/saveFile";
 
 type SavedFile = { id: string; name: string; type: string; iv?: string; data: string };
@@ -18,6 +19,10 @@ export async function exportBackup(): Promise<void> {
     const file = await getFile(document.id);
     // Vault files stay encrypted inside the backup.
     if (file) files.push({ id: document.id, name: file.name, type: file.type, iv: file.iv && encode(file.iv), data: encode(new Uint8Array(file.data)) });
+  }
+  for (const bill of db.bills.filter((b) => b.original && !b.deleted_at)) {
+    const file = await getFile(originalKey(bill.id));
+    if (file) files.push({ id: originalKey(bill.id), name: file.name, type: file.type, data: encode(new Uint8Array(file.data)) });
   }
   const backup = new Blob([JSON.stringify({ app: "lifesync", version: 2, data: db, files })], { type: "application/json" });
   await saveFile(backup, `lifesync-backup-${dateKey()}.json`);

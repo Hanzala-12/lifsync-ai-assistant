@@ -2,7 +2,7 @@
 import { addDays, dateKey, monthLabel, nowIso, recentMonths, round2, sum, uid, USER_ID, type Database, type Row } from "./db";
 import { fail, route } from "./router";
 import { generate, getApiKey } from "./ai";
-import { answerHere } from "./answers";
+import { answerHere, sourceOf } from "./answers";
 import { addReminder, liveReminders, newItem, visibleItems } from "./items";
 import { medicationView } from "./medication";
 import { liveAccounts, providerName } from "./utility";
@@ -117,7 +117,8 @@ route("GET", "/api/reports", ({ db, query }) => report(db, Number(query.get("mon
 
 route("POST", "/api/assistant/chat", async ({ db, body }) => {
   // Without a key the common questions are still answered, from what is saved here.
-  if (!getApiKey()) return { reply: answerHere(db, String(body.message ?? "")) };
+  // So are the suggested ones, which never leave the phone.
+  if (!getApiKey() || body.here) return answerHere(db, String(body.message ?? ""));
   const summary = visibleItems(db)
     .filter((i) => !i.is_resolved)
     .slice(0, 100)
@@ -130,7 +131,10 @@ route("POST", "/api/assistant/chat", async ({ db, body }) => {
     endpoint: "assistant.chat",
     system: `You are LifeSync, a personal life admin assistant. Today is ${dateKey()}. Answer only from the user's open items below, briefly and specifically. If the answer is not there, say so. Never invent items or amounts.\n\n${JSON.stringify(summary)}`,
   });
-  return { reply };
+  // The saved things the answer names, so they can be opened and checked.
+  const named = (text: string | null) => Boolean(text && text.length > 2 && reply.toLowerCase().includes(text.toLowerCase()));
+  const open = visibleItems(db).filter((i) => !i.is_resolved);
+  return { reply, sources: open.filter((i) => named(i.title) || named(i.entity_name)).slice(0, 5).map((i) => sourceOf(db, i)) };
 });
 
 // Sample data, so someone new can look around.

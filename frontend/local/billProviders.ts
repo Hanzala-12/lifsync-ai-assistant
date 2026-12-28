@@ -17,12 +17,14 @@ export type Bill = {
   history: BillMonth[];
 };
 export type BillMonth = { month: string; units: number; amount: number; paid: number };
-export type BillResult = { bill: Bill } | { error: "No bill found" | "Provider unavailable" };
+/** `page` is the company's own bill page, so the original can be kept. */
+export type BillResult = { bill: Bill; page?: { html: string; url: string } } | { error: "No bill found" | "Provider unavailable" };
 
 const DISCOS = ["IESCO", "LESCO", "FESCO", "GEPCO", "MEPCO", "PESCO", "HESCO", "SEPCO", "QESCO", "TESCO"];
 
 const PAGES: Record<string, string> = {
   SNGPL: "https://www.sngpl.com.pk/login.jsp?mdids=85",
+  KE: "https://ke.com.pk/bills-e-payments/",
   SSGC: "https://viewbill.ssgc.com.pk/web/",
   STORMFIBER: "https://my.stormfiber.com/",
   NAYATEL: "https://billing.nayatel.com/",
@@ -176,7 +178,7 @@ function hiddenFields(root: ParentNode): Record<string, string> {
 export const isDisco = (provider: string) => DISCOS.includes(provider);
 export const isPtcl = (provider: string) => provider.startsWith("PTCL");
 /** Companies whose own website shows the bill after the person types a picture code. */
-export const needsCode = (provider: string) => isDisco(provider) || isPtcl(provider);
+export const needsCode = (provider: string) => isDisco(provider) || isPtcl(provider) || provider === "SNGPL";
 
 export type CodeSession = { provider: string; url: string; get: boolean; fields: Record<string, string>; referenceName: string; codeName: string; suffix: { name: string; U: string; R: string } | null; phoneName?: string };
 export type CodeChallenge = { session: CodeSession; image: string };
@@ -229,8 +231,9 @@ const searchPage = (provider: string) => `https://bill.pitc.com.pk/${provider.to
 
 /** Opens the company's search page and returns the picture for the person to read. */
 export async function startCodeCheck(provider: string): Promise<CodeChallenge | null> {
-  const page = await fetchPage(isPtcl(provider) ? PAGES[provider] : searchPage(provider));
+  const page = await fetchPage(isDisco(provider) ? searchPage(provider) : PAGES[provider]);
   if (page.status >= 400) return null;
+  if (provider === "SNGPL") return sngplChallengeFrom(page.text, page.url);
   if (isPtcl(provider)) return ptclChallengeFrom(provider, page.text, page.url);
   return challengeFrom(provider, page.text, page.url);
 }
@@ -246,7 +249,7 @@ export async function submitCode(session: CodeSession, reference: string, code: 
     const response = await (session.get ? fetchPage(`${session.url.split("?")[0]}?${new URLSearchParams(form)}`) : fetchPage(session.url, form));
     if (response.status >= 400) return { error: "Provider unavailable" };
     const bill = parsePitcBill(response.text, digits.length === 13 ? `0${digits}` : digits);
-    if ("bill" in bill) return bill;
+    if ("bill" in bill) return { ...bill, page: { html: response.text, url: response.url } };
     const lowered = pageText(response.text).toLowerCase();
     if (NO_BILL.some((token) => lowered.includes(token))) return { error: "No bill found" };
     // Back on the search form: the digits were not accepted.
@@ -324,7 +327,7 @@ export async function submitPtclCode(session: CodeSession, phone: string, accoun
     const response = await fetchPage(session.url, form);
     if (response.status >= 400) return { error: "Provider unavailable" };
     const bill = parsePtclBill(response.text, accountId);
-    if ("bill" in bill) return bill;
+    if ("bill" in bill) return { ...bill, page: { html: response.text, url: response.url } };
     const lowered = pageText(response.text).toLowerCase();
     if (NO_BILL.some((token) => lowered.includes(token))) return { error: "No bill found" };
     const next = await ptclChallengeFrom(session.provider, response.text, response.url);
@@ -333,6 +336,84 @@ export async function submitPtclCode(session: CodeSession, phone: string, accoun
   } catch {
     return { error: "Provider unavailable" };
   }
+}
+
+/*
+ * SNGPL: the "Consumer Bill" form takes the consumer number and a picture code, and answers with the bill page,
+ * or with one short sentence when the code or the number is wrong.
+ */
+async function sngplChallengeFrom(html: string, pageUrl: string): Promise<CodeChallenge | null> {
+  const document = parseHtml(html);
+  const box = document.querySelector<HTMLInputElement>('input[name="consumer"]');
+  const form = box?.closest("form") ?? null;
+  const picture = [...document.querySelectorAll("img")].find((i) => /captcha-image/i.test(i.getAttribute("src") ?? ""));
+  const source = new URL(picture?.getAttribute("src") ?? "captcha-image.jpg", pageUrl);
+  const action = new URL("viewbill", pageUrl);
+  if (action.protocol !== "https:" || (source.protocol !== "data:" && source.host !== action.host)) return null;
+  // The picture must come from the same visit, and not from a cache.
+  if (source.protocol !== "data:") source.searchParams.set("t", String(Date.now()));
+  const code = form ? [...form.querySelectorAll<HTMLInputElement>("input")].find((i) => /captcha/i.test(`${i.name} ${i.id}`)) : null;
+  const fields = { ...hiddenFields(form ?? document), proc: "viewbill", contype: "NewCon", mdids: "85" };
+  return {
+    image: source.protocol === "data:" ? source.href : await fetchImage(source.href),
+    session: { provider: "SNGPL", url: action.href, get: false, fields, referenceName: "consumer", codeName: code?.name || "txtCaptcha", suffix: null },
+  };
+}
+
+/** The figures on a gas bill: from the payment slip's row, else from the labels on the bill. */
+export function parseSngplBill(html: string, consumer: string): BillResult {
+  const text = pageText(html);
+  if (!text.replace(/[^0-9 ]/g, "").includes(consumer)) return { error: "Provider unavailable" };
+  const find = (pattern: string) => new RegExp(pattern, "i").exec(text);
+  const month = "((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[ -]\\d{4})";
+  const date = "(\\d{1,2}[-/]\\d{1,2}[-/]\\d{4})";
+  const money = "(\\d[\\d,]*(?:\\.\\d{1,2})?)";
+  const row = find(`${consumer}\\s+${month}\\s+${money}\\s+${date}\\s+${money}`);
+  const label = (words: string, value: string) => find(`${words}[^0-9]{0,60}?${value}`)?.[1];
+  const payable = parseAmount(row?.[2] ?? label("Payable\\s+within\\s+Due\\s+Date", money) ?? label("Total\\s+Amount\\s+Due", money));
+  const due = parseDate(row?.[3] ?? label("Due\\s+Date", date));
+  const late = parseAmount(row?.[4] ?? label("(?:Payable|Amount)\\s+After\\s+Due\\s+Date", money));
+  if (payable == null || !due) return { error: "Provider unavailable" };
+  return {
+    bill: {
+      ...monthOf(row?.[1] ?? label("Billing\\s+Month", month) ?? find(month)?.[1] ?? null, due),
+      due_date: due,
+      issue_date: parseDate(label("Issue\\s+Date", date)),
+      payable_amount: payable,
+      after_due_amount: late != null && late >= payable ? late : null,
+      // Gas is counted in hundreds of cubic metres, not in units like electricity.
+      units_consumed: null, customer_name: null, late_until: null, after_late_amount: null, history: [],
+    },
+  };
+}
+
+export async function submitSngplCode(session: CodeSession, consumer: string, code: string): Promise<CodeResult | { error: "Unreadable" }> {
+  try {
+    const response = await fetchPage(session.url, { ...session.fields, [session.referenceName]: consumer, [session.codeName]: code.trim() }, PAGES.SNGPL);
+    if (response.status >= 400) return { error: "Provider unavailable" };
+    const said = pageText(response.text).toLowerCase();
+    if (said.length < 400) {
+      if (/captcha/.test(said)) return { error: "Wrong code", next: await startCodeCheck("SNGPL").catch(() => null) };
+      if (/not available|incorrect consumer|not found|invalid consumer/.test(said)) return { error: "No bill found" };
+    }
+    const bill = parseSngplBill(response.text, consumer);
+    return "bill" in bill ? { ...bill, page: { html: response.text, url: response.url } } : { error: "Unreadable" };
+  } catch {
+    return { error: "Provider unavailable" };
+  }
+}
+
+/** Figures from any company's bill page, to fill the form with. The person checks them before saving. */
+export function guessBill(html: string): { amount: number | null; after_due_amount: number | null; due_date: string | null; month: string | null } {
+  const text = pageText(html);
+  const find = (pattern: string) => new RegExp(pattern, "i").exec(text)?.[1];
+  const money = "(\\d[\\d,]*(?:\\.\\d{1,2})?)(?![\\d/-])";
+  const date = "(\\d{1,2}[-/ ](?:\\d{1,2}|[A-Za-z]{3,9})[-/ ,]+\\d{2,4}|\\d{4}-\\d{2}-\\d{2})";
+  const amount = parseAmount(find(`(?:Payable|Amount)\\s+(?:within|by|before)\\s+Due\\s+Date[^0-9]{0,60}?${money}`) ?? find(`(?:Total\\s+)?(?:Amount\\s+(?:Due|Payable)|Payable\\s+Amount|Net\\s+Payable|Current\\s+Bill)(?!\\s+after)[^0-9]{0,60}?${money}`));
+  const due = parseDate(find(`Due\\s+Date[^0-9]{0,60}?${date}`));
+  const late = parseAmount(find(`(?:Payable|Amount)\\s+After\\s+Due\\s+Date[^0-9]{0,60}?${money}`));
+  const month = find("((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[ -]\\d{4})");
+  return { amount, due_date: due, after_due_amount: late != null && amount != null && late >= amount ? late : null, month: month || due ? monthOf(month ?? null, due).billing_month_key : null };
 }
 
 /** Whether the app can fetch this company's bill itself. */
