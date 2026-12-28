@@ -44,7 +44,7 @@ try {
     await page.getByRole("button", { name: "Meter", exact: true }).click();
     await page.getByRole("button", { name: "Enter the reading on your last bill" }).click();
     const reading = page.getByRole("dialog").last();
-    await reading.getByLabel("Meter reading now (units)").fill("5000");
+    await reading.getByLabel("Meter reading").fill("5000");
     await reading.getByRole("button", { name: "Save reading" }).click();
     await see("Now read your meter");
     console.log("ok  meter guard works in the installed app");
