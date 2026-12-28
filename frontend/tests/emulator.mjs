@@ -41,6 +41,7 @@ try {
     await page.keyboard.press("Escape");
 
     await go("/dashboard");
+    await page.getByRole("button", { name: "Meter", exact: true }).click();
     await page.getByRole("button", { name: "Enter the reading on your last bill" }).click();
     const reading = page.getByRole("dialog").last();
     await reading.getByLabel("Meter number").fill("5000");

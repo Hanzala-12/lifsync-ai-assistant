@@ -6,7 +6,7 @@ const URDU: Record<string, string> = {
   "Add this bill": "یہ بل شامل کریں", "What you pay": "آپ کو کتنا دینا ہے", "If you pay today": "اگر آج ادا کریں",
   "Send to family": "گھر والوں کو بھیجیں", "Open official website": "سرکاری ویب سائٹ کھولیں", "Remove this bill": "یہ بل ہٹائیں",
   "To pay in the next 30 days": "اگلے 30 دن میں دینا ہے", "Nothing due": "کچھ واجب الادا نہیں", Late: "تاخیر", "This week": "اس ہفتے", Later: "بعد میں",
-  "Take a photo": "تصویر لیں", "Pay bills": "بل ادا کریں", "Scan a bill": "بل اسکین کریں", "200-unit check": "200 یونٹ کی جانچ", "Reading on your last bill": "پچھلے بل کی میٹر ریڈنگ",
+  "Take a photo": "تصویر لیں", "Ask about your home…": "اپنے گھر کے بارے میں پوچھیں…", Meter: "میٹر", Medicines: "دوائیں", Fuel: "پیٹرول", Documents: "کاغذات", Spending: "خرچہ", Vault: "تجوری", Ask: "پوچھیں", "Pay bills": "بل ادا کریں", "Scan a bill": "بل اسکین کریں", "200-unit check": "200 یونٹ کی جانچ", "Reading on your last bill": "پچھلے بل کی میٹر ریڈنگ",
   "Meter reading today": "آج کی میٹر ریڈنگ", "Save a copy of your data": "اپنے ڈیٹا کی کاپی محفوظ کریں",
   "Save backup": "بیک اپ محفوظ کریں", "Restore backup": "بیک اپ واپس لائیں", Language: "زبان",
 };

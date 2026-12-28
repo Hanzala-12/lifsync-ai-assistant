@@ -59,6 +59,7 @@ import {
 /** One icon family for the whole app (Phosphor), under the names the screens use. */
 export type LucideIcon = Icon;
 export const ArrowLeft = ArrowLeftIcon;
+export const CaretRight = CaretRightIcon;
 export const Bell = BellIcon;
 export const CalendarDays = CalendarBlankIcon;
 export const Calculator = CalculatorIcon;

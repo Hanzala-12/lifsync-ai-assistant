@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { App as NativeApp } from "@capacitor/app";
 import { Capacitor, SystemBars, SystemBarsStyle } from "@capacitor/core";
-import { Camera, CircleCheckBig, Ellipsis, FileUp, Fuel, House, MessageCircle, Pill, Plus, ReceiptText, TextCursorInput, Zap } from "./ui/icons";
+import { Camera, CircleCheckBig, FileUp, Fuel, House, MessageCircle, Pill, Plus, ReceiptText, TextCursorInput, Zap, Sparkles } from "./ui/icons";
 import { syncLocalReminders } from "@/lib/localReminders";
 import { PinScreen } from "./ui/Pin";
 import { lockEnabled, lockOffered, lockVaultNow, setLockEnabled } from "./ui/security";
@@ -17,7 +17,6 @@ import { Home } from "./screens/Home";
 import { Bills } from "./screens/Bills";
 import { BillDetail } from "./screens/BillDetail";
 import { Tasks } from "./screens/Tasks";
-import { More } from "./screens/More";
 import { FileView, Files } from "./screens/Files";
 import { Add } from "./screens/Add";
 import { Vehicles } from "./screens/Vehicles";
@@ -33,7 +32,7 @@ const tabs = [
   { to: "/bills", label: "Bills", icon: ReceiptText },
   null,
   { to: "/tasks", label: "Tasks", icon: CircleCheckBig },
-  { to: "/more", label: "More", icon: Ellipsis },
+  { to: "/chat", label: "Ask", icon: Sparkles },
 ];
 
 /** Android's back button: close the sheet, else go back, else leave the app. */
@@ -155,7 +154,8 @@ export default function App() {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [pathname]);
-  const isTab = tabs.some((t) => t?.to === pathname);
+  // The chat has its own bar at the bottom, so it takes the whole screen.
+  const isTab = pathname !== "/chat" && tabs.some((t) => t?.to === pathname);
   const go = (path: string) => { setAdding(null); navigate(path); };
 
   return (
@@ -166,7 +166,6 @@ export default function App() {
           <Route path="/bills" element={<Bills />} />
           <Route path="/bills/:id" element={<BillDetail />} />
           <Route path="/tasks" element={<Tasks />} />
-          <Route path="/more" element={<More />} />
           <Route path="/files" element={<Files />} />
           <Route path="/files/:id" element={<FileView />} />
           <Route path="/add/:mode" element={<Add />} />
@@ -186,7 +185,7 @@ export default function App() {
           <div className="mx-auto grid h-[68px] max-w-xl grid-cols-5 rounded-full border border-line bg-surface px-2">
             {tabs.map((t) =>
               t ? (
-                <NavLink key={t.to} to={t.to} replace onClick={tap} className="flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold">
+                <NavLink key={t.to} to={t.to} replace={t.to !== "/chat"} onClick={tap} className="flex flex-col items-center justify-center gap-0.5 text-xs font-bold">
                   {({ isActive }) => (
                     <>
                       <t.icon aria-hidden weight={isActive ? "fill" : "regular"} className={`size-6 ${isActive ? "text-brand" : "text-dim"}`} />

@@ -67,6 +67,7 @@ with sync_playwright() as p:
     today = page.evaluate("() => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()] }")
     ten_days_ago = (date(*today) - timedelta(days=10)).isoformat()
     page.goto(BASE + "/dashboard")
+    page.get_by_role("button", name="Meter", exact=True).click()
     page.get_by_role("button", name="Enter the reading on your last bill").click()
     dialog().get_by_label("Meter number").fill("5000")
     dialog().get_by_label("Day it was taken").fill(ten_days_ago)
@@ -82,12 +83,26 @@ with sync_playwright() as p:
     see("The meter cannot go down")
     page.keyboard.press("Escape")
     reading("5040")
-    see("160 units left")
+    see("40 of 200 used")
     reading("5087")
     see("Heading for 261 units")
     reading("5230")
     see("30 over 200")
     print("ok  meter guard")
+
+    # The home screen leads to every part of the house.
+    page.goto(BASE + "/dashboard")
+    see("30 units over 200")
+    for tile, path in [("Bills", "/bills"), ("Medicines", "/medicines"), ("Fuel", "/vehicles"), ("Documents", "/files"), ("Spending", "/spending")]:
+        page.goto(BASE + "/dashboard")
+        page.get_by_role("button", name=tile, exact=True).click()
+        page.wait_for_url("**" + path)
+    page.goto(BASE + "/dashboard")
+    page.get_by_role("link", name="Ask", exact=True).click()
+    see("Turn on the assistant")
+    print("ok  home leads everywhere")
+    page.goto(BASE + "/dashboard")
+    page.get_by_role("button", name="Meter", exact=True).click()
 
     # A photo can only be read in the Android app or with a key.
     page.get_by_role("button", name="Add today's reading").click()

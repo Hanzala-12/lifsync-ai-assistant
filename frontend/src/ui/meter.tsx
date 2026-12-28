@@ -16,10 +16,11 @@ function Ring({ used, level }: { used: number; level?: string }) {
   const round = 2 * Math.PI * r;
   const colour = level === "over" ? "var(--bad)" : level === "risk" ? "var(--warn)" : "var(--brand)";
   const left = LIMIT - used;
+  const share = left < 0 ? 1 : left / LIMIT;
   return (
     <svg role="img" aria-label={`${used} units used`} viewBox="0 0 132 132" className="size-32 shrink-0">
       <circle cx="66" cy="66" r={r} fill="none" stroke="var(--fill)" strokeWidth="12" />
-      {used > 0 ? <circle cx="66" cy="66" r={r} fill="none" stroke={colour} strokeWidth="12" strokeLinecap="round" strokeDasharray={`${round * Math.min(1, used / LIMIT)} ${round}`} transform="rotate(-90 66 66)" /> : null}
+      {share > 0 ? <circle cx="66" cy="66" r={r} fill="none" stroke={colour} strokeWidth="12" strokeLinecap="round" strokeDasharray={`${round * share} ${round}`} transform="rotate(-90 66 66)" /> : null}
       <text x="66" y="68" textAnchor="middle" fontSize="34" fontWeight="800" fill="var(--ink)">{Math.abs(left)}</text>
       <text x="66" y="88" textAnchor="middle" fontSize="12" fontWeight="600" fill="var(--dim)">{left < 0 ? "units over" : "units left"}</text>
     </svg>
@@ -96,7 +97,7 @@ export function MeterPanel({ account, history = false }: { account: UtilityAccou
       headline = `${-live.left} over 200`;
       detail = "This month is past the limit.";
     } else {
-      headline = live.level === "risk" ? `Heading for ${live.projected} units` : `${live.left} units left`;
+      headline = live.level === "risk" ? `Heading for ${live.projected} units` : `${live.used} of ${LIMIT} used`;
       detail = live.daysLeft === 0 ? `Your reading day is due. ${live.left} units left.` : `Use ${live.perDay} a day or less for ${live.daysLeft} more days.${live.rate != null ? ` You are using ${Math.round(live.rate * 10) / 10}.` : ""}`;
     }
   }

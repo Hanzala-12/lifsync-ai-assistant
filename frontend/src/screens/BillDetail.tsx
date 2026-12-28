@@ -47,7 +47,7 @@ export function BillDetail() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const { data } = useData(() => listUtilityAccounts(1, 100), "", "bills");
-  const [sheet, setSheet] = useState<"edit" | "remove" | "bill" | "pay" | null>(null);
+  const [sheet, setSheet] = useState<"edit" | "remove" | "bill" | "pay" | null>(params.get("pay") ? "pay" : null);
   const [checking, setChecking] = useState(false);
   const account = data?.items.find((a) => a.id === id);
   const bill = account?.latest_bill;

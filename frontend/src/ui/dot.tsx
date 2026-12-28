@@ -5,7 +5,7 @@ import type { Tone } from "./data";
 const colours = new Map<I.LucideIcon, string>([
   [I.Zap, "#ffe27a"], [I.Pill, "#ffc0cc"], [I.Television, "#d5c6ff"], [I.Heartbeat, "#b8ecc6"], [I.Fuel, "#c3e0ff"], [I.Car, "#c3e0ff"],
   [I.Flame, "#ffc9a3"], [I.Drop, "#aee6f2"], [I.Wifi, "#c9d2ff"], [I.CircleCheckBig, "#b8ecc6"], [I.CircleAlert, "#ffc9a3"], [I.Trash2, "#ffb3ab"],
-  [I.Camera, "#c3e0ff"], [I.FileText, "#d5c6ff"], [I.FileUp, "#d5c6ff"], [I.MessageCircle, "#b8ecc6"], [I.Lock, "#ffe27a"], [I.Bell, "#ffc0cc"],
+  [I.ReceiptText, "#ffe9b8"], [I.ChartColumn, "#c9d2ff"], [I.Camera, "#c3e0ff"], [I.FileText, "#d5c6ff"], [I.FileUp, "#d5c6ff"], [I.MessageCircle, "#b8ecc6"], [I.Lock, "#ffe27a"], [I.Bell, "#ffc0cc"],
 ]);
 
 export function Dot({ icon: Icon, tone }: { icon: I.LucideIcon; tone?: Tone }) {

@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { SendHorizontal } from "../ui/icons";
 import { apiRequest } from "@/lib/api";
 import { message as errorText } from "../ui/data";
-import { Empty, Screen } from "../ui/kit";
+import { Button, Empty, Screen } from "../ui/kit";
+import { getApiKey } from "@/local/ai";
+import { useNavigate } from "react-router-dom";
 
 type Message = { role: "user" | "assistant"; content: string; failed?: boolean };
 // Kept while the app is open, so leaving the screen does not lose the chat.
@@ -10,6 +12,7 @@ let history: Message[] = [];
 const suggestions = ["What should I pay first?", "Is anything late?", "What is due this week?"];
 
 export function Chat() {
+  const navigate = useNavigate();
   const [messages, setMessages] = useState(history);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -37,7 +40,11 @@ export function Chat() {
 
   return (
     <Screen title="Ask LifeSync" back>
-      {!messages.length ? (
+      {!getApiKey() ? (
+        <Empty title="Turn on the assistant" hint="It answers with Google's free AI. Add your free key once, and it stays on this phone.">
+          <Button onClick={() => navigate("/settings")}>Add my free key</Button>
+        </Empty>
+      ) : !messages.length ? (
         <Empty title="Ask about your bills" hint="Answers come from your own open tasks.">
           {suggestions.map((s) => <button key={s} type="button" onClick={() => void send(s)} className="card min-h-14 px-4 text-left text-[15px] font-bold active:bg-fill">{s}</button>)}
         </Empty>
@@ -50,10 +57,10 @@ export function Chat() {
           <div ref={end} />
         </div>
       )}
-      <form className="fixed inset-x-0 bottom-0 mx-auto flex max-w-xl gap-2 bg-bg px-3 pt-2" style={{ paddingBottom: "calc(var(--safe-b) + 8px)" }} onSubmit={(e) => { e.preventDefault(); void send(input); }}>
+      {getApiKey() ? <form className="fixed inset-x-0 bottom-0 mx-auto flex max-w-xl gap-2 bg-bg px-3 pt-2" style={{ paddingBottom: "calc(var(--safe-b) + 8px)" }} onSubmit={(e) => { e.preventDefault(); void send(input); }}>
         <input aria-label="Message" placeholder="Message" value={input} onChange={(e) => setInput(e.target.value)} className="min-h-12 min-w-0 flex-1 rounded-md border-0 bg-fill px-4 text-base" />
         <button type="submit" aria-label="Send" disabled={!input.trim() || busy} className="grid size-12 place-items-center rounded-md bg-brand text-on-brand"><SendHorizontal className="size-5" /></button>
-      </form>
+      </form> : null}
     </Screen>
   );
 }

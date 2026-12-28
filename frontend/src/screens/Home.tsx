@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bell, CalendarDays, Camera, Check, CircleAlert, Lock, Scan, Search, Sparkles, Wallet, Zap } from "../ui/icons";
+import { Bell, CalendarDays, Camera, CaretRight, ChartColumn, Check, CircleAlert, CircleCheckBig, FileText, Fuel, Lock, Pill, ReceiptText, Search, Settings, Sparkles, Zap, type LucideIcon } from "../ui/icons";
 import { getDashboardUpcoming, getDemoStatus, listItems, listNotifications, markItemDone, markUtilityBillPaid, seedDemoData, clearDemoData, DashboardUpcomingItem } from "@/lib/services";
-import { daysFromNow, dueTone, run, rupees, shortDate, useData, when } from "../ui/data";
+import { daysFromNow, dueTone, run, rupees, shortDate, tap, useData, when } from "../ui/data";
 import { Dot, iconFor } from "../ui/dot";
 import { listUtilityAccounts } from "@/lib/services";
 import { accountName, billIsOld } from "../ui/bill";
@@ -10,7 +10,8 @@ import { canReadWebsites } from "@/local/http";
 import { backupDue } from "@/lib/backupDue";
 import { t } from "@/lib/i18n";
 import { AddAccount } from "../ui/forms";
-import { MeterPanel } from "../ui/meter";
+import { meterStatus } from "@/lib/meter";
+import { dateKey } from "@/local/db";
 import { vault } from "../ui/vaultToken";
 import { Button, Empty, Group, IconButton, Loading, Row, Screen, Sheet } from "../ui/kit";
 
@@ -41,15 +42,27 @@ export function Home() {
   const accounts = useData(() => listUtilityAccounts(1, 100), "", "bills");
   const [adding, setAdding] = useState(false);
   const [open, setOpen] = useState<DashboardUpcomingItem | null>(null);
-  const meters = (accounts.data?.items ?? []).filter((a) => a.category === "Electricity");
-  const [meterId, setMeterId] = useState("");
-  const meter = meters.find((a) => a.id === meterId) ?? meters[0];
+  const meter = (accounts.data?.items ?? []).find((a) => a.category === "Electricity");
+  const status = meter?.cycle ? meterStatus(meter.cycle, dateKey()) : null;
+  const units = status && !status.stale ? status : null;
+  const openVault = () => { vault.viewing = true; navigate("/files"); };
+  const tiles: Array<[string, LucideIcon, () => void]> = [
+    ["Bills", ReceiptText, () => navigate("/bills")],
+    ["Meter", Zap, () => (meter ? navigate(`/bills/${meter.id}`) : setAdding(true))],
+    ["Medicines", Pill, () => navigate("/medicines")],
+    ["Fuel", Fuel, () => navigate("/vehicles")],
+    ["Documents", FileText, () => navigate("/files")],
+    ["Tasks", CircleCheckBig, () => navigate("/tasks")],
+    ["Spending", ChartColumn, () => navigate("/spending")],
+    ["Vault", Lock, openVault],
+  ];
   const stale = canReadWebsites() ? (accounts.data?.items ?? []).filter(billIsOld) : [];
 
   const items = upcoming.data?.items ?? [];
   // "To pay" is what is late or due in the next 30 days.
   const payable = items.filter((i) => i.amount_pkr && (!i.due_date || daysFromNow(i.due_date) <= 30));
   const total = payable.reduce((sum, i) => sum + (i.amount_pkr ?? 0), 0);
+  const firstBill = payable.find((i) => i.kind === "bill");
   const groups: Array<[string, DashboardUpcomingItem[]]> = [
     ["Late", items.filter((i) => i.status === "overdue")],
     ["This week", items.filter((i) => i.status === "due_soon")],
@@ -63,9 +76,9 @@ export function Home() {
       title="LifeSync"
       action={
         <>
-          <IconButton icon={Lock} label="Vault" onClick={() => { vault.viewing = true; navigate("/files"); }} />
           <IconButton icon={Search} label="Search" onClick={() => navigate("/search")} />
           <IconButton icon={Bell} label="Notifications" badge={alerts.data?.unread_count} onClick={() => navigate("/alerts")} />
+          <IconButton icon={Settings} label="Settings" onClick={() => navigate("/settings")} />
         </>
       }
     >
@@ -76,33 +89,44 @@ export function Home() {
           {demo.data?.active ? (
             <p className="flex items-center justify-between gap-3 px-1 text-sm text-dim">Sample data<button type="button" className="min-h-10 px-2 font-semibold text-brand" onClick={() => void run(clearDemoData, "Sample data removed.")}>Remove</button></p>
           ) : null}
+          <button type="button" onClick={() => { tap(); navigate("/chat"); }} className="card mt-2 flex min-h-14 w-full items-center gap-3 px-4 text-left active:bg-fill">
+            <Sparkles aria-hidden weight="fill" className="size-5 shrink-0 text-brand" />
+            <span className="min-w-0 flex-1 truncate text-[15px] text-dim">{t("Ask about your home…")}</span>
+            <CaretRight aria-hidden className="size-4 text-dim" />
+          </button>
+
           {items.length ? (
-            <section className="pt-3">
+            <section className="mt-5">
               <p className="text-sm font-medium text-dim">{t("To pay in the next 30 days")}</p>
-              <p className="mt-1 text-[52px] font-extrabold leading-none tracking-[-0.04em]">
-                <span className="mr-1.5 text-2xl tracking-normal text-dim">Rs</span>{total.toLocaleString("en-PK")}
-              </p>
+              <div className="mt-1 flex items-end justify-between gap-3">
+                <p className="text-[44px] font-extrabold leading-none tracking-[-0.04em]">
+                  <span className="mr-1.5 text-xl tracking-normal text-dim">Rs</span>{total.toLocaleString("en-PK")}
+                </p>
+                {firstBill ? <button type="button" onClick={() => { tap(); navigate(`${firstBill.path}?pay=1`); }} className="min-h-12 shrink-0 rounded-full bg-brand px-6 text-[15px] font-extrabold text-on-brand active:scale-95">{t("Pay")}</button> : null}
+              </div>
               <p className="mt-2 text-sm text-dim">
                 {payable.length ? `${payable.length} payment${payable.length > 1 ? "s" : ""}${payable[0].due_date ? `, first ${when(payable[0].due_date).toLowerCase()}` : ""}` : "Nothing to pay right now."}
               </p>
-              <div className="mt-4 grid grid-cols-2 gap-2.5">
-                <Button onClick={() => navigate("/bills")}><Wallet weight="bold" className="size-5" /> {t("Pay bills")}</Button>
-                <Button kind="soft" onClick={() => navigate("/add/photo")}><Scan weight="bold" className="size-5" /> {t("Scan a bill")}</Button>
-              </div>
             </section>
           ) : null}
 
-          {meters.length > 1 ? (
-            <div className="scrollbar-none -mx-4 mt-4 flex gap-2 overflow-x-auto px-4">
-              {meters.map((a) => <button key={a.id} type="button" aria-pressed={a.id === meter?.id} onClick={() => setMeterId(a.id)} className={`min-h-11 shrink-0 rounded-full px-4 text-sm font-bold ${a.id === meter?.id ? "bg-ink text-bg" : "bg-surface text-dim"}`}>{accountName(a)}</button>)}
-            </div>
-          ) : null}
-          {meter ? <MeterPanel key={meter.id} account={meter} /> : accounts.data ? (
-            <section className="card mt-4 p-5">
-              <p className="text-[22px] font-extrabold leading-tight">Stay under 200 units</p>
-              <p className="mt-1.5 text-sm leading-snug text-dim">Add your electricity meter. LifeSync counts the units and warns you before the rate goes up.</p>
-              <div className="mt-4"><Button kind="soft" onClick={() => setAdding(true)}><Zap weight="fill" className="size-5" /> Add my meter</Button></div>
-            </section>
+          <nav aria-label="Your home" className="mt-6 grid grid-cols-4 gap-y-4">
+            {tiles.map(([label, icon, open]) => (
+              <button key={label} type="button" onClick={() => { tap(); open(); }} className="flex min-h-20 flex-col items-center gap-2 rounded-2xl text-xs font-bold active:bg-fill">
+                <Dot icon={icon} />
+                {t(label)}
+              </button>
+            ))}
+          </nav>
+
+          {meter && units ? (
+            <button type="button" onClick={() => navigate(`/bills/${meter.id}`)} className="card mt-5 flex w-full items-center gap-3 px-4 py-3 text-left active:bg-fill">
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-bold">{units.left < 0 ? `${-units.left} units over 200` : `${units.left} of 200 units left`}</span>
+                <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-fill"><span className={`block h-full rounded-full ${units.level === "over" ? "bg-bad" : units.level === "risk" ? "bg-warn" : "bg-brand"}`} style={{ width: `${Math.min(100, (units.used / 200) * 100)}%` }} /></span>
+              </span>
+              <CaretRight aria-hidden className="size-4 shrink-0 text-dim" />
+            </button>
           ) : null}
 
           {stale.length ? (
