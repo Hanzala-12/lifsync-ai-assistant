@@ -152,7 +152,7 @@ Add one and you'll be reminded before it runs out.|دوا شامل کریں، خ
 I bought a new pack|میں نے نیا پیک خریدا
 Stop reminders|یاد دہانی بند کریں
 Start reminders again|یاد دہانی دوبارہ شروع کریں
-Bought|خریداری
+Bought|خرید لی
 New pack|نیا پیک
 Bought on|خریدنے کی تاریخ
 Tablets|گولیاں
@@ -505,6 +505,90 @@ Is my data sent anywhere?|کیا میرا ڈیٹا کہیں بھیجا جاتا 
 No. It stays on this phone. Only text and photos you ask the AI to read are sent to Google.|نہیں۔ یہ اسی فون پر رہتا ہے۔ صرف وہ چیزیں گوگل کو جاتی ہیں جو آپ اے آئی سے پڑھواتے ہیں۔
 `);
 
+// The meter, the Next list, paper bills and examples
+add(`
+Next|اب کیا کرنا ہے
+Hide|چھپائیں
+New bill arrived? Start a new month|نیا بل آ گیا؟ نیا مہینہ شروع کریں
+This month|اس مہینے
+Medicine|دوا
+Task|کام
+Photo of a paper|کاغذ کی تصویر
+Nothing is due. You are up to date.|کچھ واجب الادا نہیں۔ سب کام مکمل ہیں۔
+Type the letters from their picture|ان کی تصویر کے حروف لکھیں
+Taken.|کھا لی۔
+of 200|200 میں سے
+units|یونٹ
+No reading yet|ابھی کوئی ریڈنگ نہیں
+Open meter|میٹر کھولیں
+Electricity units|بجلی کے یونٹ
+Add your meter|اپنا میٹر شامل کریں
+Add reading|ریڈنگ لکھیں
+No meter yet|ابھی میٹر شامل نہیں
+Add your electricity meter to see your units and bills here.|یہاں یونٹ اور بل دیکھنے کے لیے اپنا بجلی کا میٹر شامل کریں۔
+Start counting|گنتی شروع کریں
+Enter the reading on your last bill. Units are counted from there.|پچھلے بل کی ریڈنگ لکھیں۔ یونٹ وہیں سے گنے جائیں گے۔
+New month|نیا مہینہ
+The last count is finished. Enter the reading on your newest bill.|پچھلی گنتی مکمل ہو گئی۔ نئے بل کی ریڈنگ لکھیں۔
+Month finished|مہینہ مکمل
+Your 30 days are over. When the new bill comes, enter its reading.|آپ کے 30 دن پورے ہو گئے۔ نیا بل آئے تو اس کی ریڈنگ لکھیں۔
+Over the limit|حد سے زیادہ
+Close to the limit|حد کے قریب
+Under the limit|حد کے اندر
+Old reading|پرانی ریڈنگ
+Too early to say|ابھی کہنا جلدی ہے
+Add a reading tomorrow to see where this month is heading.|کل ایک ریڈنگ اور لکھیں تاکہ مہینے کا اندازہ ہو سکے۔
+At this pace you may already be over 200. Read your meter to check.|اس رفتار سے شاید 200 پار ہو چکے ہوں۔ میٹر دیکھ کر تصدیق کریں۔
+You have used all 200 units.|آپ پورے 200 یونٹ استعمال کر چکے ہیں۔
+Overdue|تاریخ گزر چکی
+Due soon|جلد ادا کریں
+Not paid yet|ابھی ادا نہیں ہوا
+Units|یونٹ
+After due date|آخری تاریخ کے بعد
+No bills yet|ابھی کوئی بل نہیں
+Type the number from any old bill once. The amount and due date then stay here.|کسی پرانے بل کا نمبر ایک بار لکھیں۔ رقم اور آخری تاریخ یہیں رہیں گی۔
+Example|نمونہ
+No tasks|کوئی کام نہیں
+What you finish moves here.|مکمل کام یہاں آ جاتے ہیں۔
+You are reminded to take it, and to buy it before it runs out.|کھانے کی اور ختم ہونے سے پہلے خریدنے کی یاد دہانی ملے گی۔
+Bills, fuel and medicines you add are totalled here each month.|آپ کے بل، پیٹرول اور دواؤں کا ہر مہینے کا کل خرچ یہاں آئے گا۔
+Go to bills|بل دیکھیں
+See your tasks|اپنے کام دیکھیں
+Keep ID cards and certificates here. They are never sent to the AI.|شناختی کارڈ اور سرٹیفکیٹ یہاں رکھیں۔ یہ اے آئی کو کبھی نہیں بھیجے جاتے۔
+Keep bills, letters and warranties here.|بل، خط اور وارنٹی یہاں رکھیں۔
+Type at least two letters, in English or Urdu.|کم از کم دو حروف لکھیں، انگریزی یا اردو میں۔
+Doctor's appointment|ڈاکٹر سے ملاقات
+Water bill|پانی کا بل
+Is this Rs 650 or Rs 850?|یہ 650 روپے ہیں یا 850؟
+Blood pressure tablet|بلڈ پریشر کی گولی
+Vitamin D|وٹامن ڈی
+Ammi|امی
+Abbu|ابو
+This month|اس مہینے
+Fridge warranty|فریج کی وارنٹی
+Ends in March|مارچ میں ختم
+School letter|اسکول کا خط
+CNIC copy|شناختی کارڈ کی کاپی
+Degree|ڈگری
+Bill due soon|بل کی تاریخ قریب ہے
+Finds your electricity bills|آپ کے بجلی کے بل ملتے ہیں
+Finds the medicine|دوا ملتی ہے
+New|نیا
+Type a question|سوال لکھیں
+Is anything late?|کیا کوئی چیز لیٹ ہے؟
+How much did I spend on fuel this month?|اس مہینے پیٹرول پر کتنا خرچ ہوا؟
+What are my reference numbers?|میرے ریفرنس نمبر کیا ہیں؟
+From what you saved|آپ کی محفوظ معلومات سے
+Answers come from what you saved in the app.|جواب ایپ میں محفوظ معلومات سے آتے ہیں۔
+Add a bill, medicine or task first. Then ask about it here.|پہلے بل، دوا یا کام شامل کریں، پھر یہاں پوچھیں۔
+AI|اے آئی
+Optional. It reads photos of papers and answers any question.|اختیاری۔ یہ کاغذ کی تصویر پڑھتی ہے اور ہر سوال کا جواب دیتی ہے۔
+Your data is saved on this phone. If you use the AI, the photo or text you give it goes to Google. A question you type also sends your open tasks and bills, so it can answer.|آپ کا ڈیٹا اسی فون پر محفوظ ہے۔ اگر آپ اے آئی استعمال کریں تو دی گئی تصویر یا متن گوگل کو جاتا ہے۔ سوال لکھنے پر آپ کے باقی کام اور بل بھی بھیجے جاتے ہیں تاکہ جواب مل سکے۔
+The key is not included in backups.|کلید بیک اپ میں شامل نہیں ہوتی۔
+Your data is saved on this phone. If you use the AI, the photo or text you give it goes to Google. A question you type also sends your open tasks and bills, so it can answer. The key is not included in backups.|آپ کا ڈیٹا اسی فون پر محفوظ ہے۔ اگر آپ اے آئی استعمال کریں تو دی گئی تصویر یا متن گوگل کو جاتا ہے۔ سوال لکھنے پر آپ کے باقی کام اور بل بھی بھیجے جاتے ہیں تاکہ جواب مل سکے۔ کلید بیک اپ میں شامل نہیں ہوتی۔
+This is a sample bill. To get real ones, add your own meter from the Bills tab.|یہ نمونے کا بل ہے۔ اصل بل کے لیے بل والے صفحے سے اپنا میٹر شامل کریں۔
+`);
+
 const MONTHS: Record<string, string> = { Jan: "جنوری", Feb: "فروری", Mar: "مارچ", Apr: "اپریل", May: "مئی", Jun: "جون", Jul: "جولائی", Aug: "اگست", Sep: "ستمبر", Sept: "ستمبر", Oct: "اکتوبر", Nov: "نومبر", Dec: "دسمبر", January: "جنوری", February: "فروری", March: "مارچ", April: "اپریل", June: "جون", July: "جولائی", August: "اگست", September: "ستمبر", October: "اکتوبر", November: "نومبر", December: "دسمبر" };
 const month = "(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec)";
 
@@ -520,6 +604,25 @@ const PATTERNS: Array<[RegExp, string]> = [
   [/^(\d+) days? late$/, "$1 دن لیٹ"],
   [/^(\d+) days left$/, "$1 دن باقی"],
   [/^(\d+) units$/, "$1 یونٹ"],
+  [/^(\w+): (\d+) units, (Rs [\d,]+)$/, "{1}: $2 یونٹ، $3"],
+  [/^Due (today|tomorrow)$/, "{1} آخری تاریخ"],
+  [/^Due in (\d+) days$/, "$1 دن میں آخری تاریخ"],
+  [/^Due (\d.+)$/, "آخری تاریخ {1}"],
+  [/^Since (\d.+)$/, "{1} سے باقی"],
+  [/^Today, (\d.+)$/, "آج {1}"],
+  [/^Buy (today|tomorrow|in \d+ days|\d+ days? late|\d+ \w+)$/, "{1} خریدیں"],
+  [/^Buy (.+)$/, "$1 خریدیں"],
+  [/^See all (\d+)$/, "تمام $1 دیکھیں"],
+  [/^(Rs [\d,]+) to pay in 30 days$/, "30 دن میں $1 دینے ہیں"],
+  [/^You are (\d+) units over 200 this month\.$/, "اس مہینے آپ 200 سے $1 یونٹ اوپر ہیں۔"],
+  [/^Last read (\d+) days ago\. Read your meter again to see where you are\.$/, "آخری ریڈنگ $1 دن پرانی ہے۔ دوبارہ میٹر دیکھ کر لکھیں۔"],
+  [/^At this pace you will cross 200 around (.+)\.$/, "اس رفتار سے {1} کے قریب 200 پار ہو جائیں گے۔"],
+  [/^At this pace you will finish at about (\d+) units\.$/, "اس رفتار سے مہینہ تقریباً $1 یونٹ پر ختم ہو گا۔"],
+  [/^Only (\d+) units left for (\d+) days?\.$/, "$2 دن کے لیے صرف $1 یونٹ باقی ہیں۔"],
+  [/^(\d+) of 200 units$/, "200 میں سے $1 یونٹ"],
+  [/^(\d+) over$/, "$1 زیادہ"],
+  [/^(\d+) of the last (\d+) bills went over 200$/, "پچھلے $2 میں سے $1 بل 200 سے اوپر گئے"],
+  [/^(Paid|Taken|Done|Bought): (.+)$/, "{1}: {2}"],
   [/^(\d+) of 200 units left$/, "200 میں سے $1 یونٹ باقی"],
   [/^(\d+) of 200 used$/, "200 میں سے $1 استعمال"],
   [/^(\d+) units over 200$/, "200 سے $1 یونٹ زیادہ"],

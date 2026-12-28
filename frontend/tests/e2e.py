@@ -44,8 +44,40 @@ with sync_playwright() as p:
     see("Rs 3,210")
     print("ok  PTCL fetch")
 
+    # An SNGPL gas bill: a wrong code, then the bill, then the original and its PDF.
+    page.goto(BASE + "/bills")
+    page.get_by_role("button", name="Add a bill").first.click()
+    dialog().get_by_label("Type", exact=True).select_option("Gas")
+    dialog().get_by_label("Company", exact=True).select_option("SNGPL")
+    dialog().get_by_label("Consumer number (Account ID)").fill("11111111111")
+    dialog().locator("button[type=submit]").click()
+    see("asks you to type the letters")
+    dialog().get_by_label("Letters in the picture").fill("zzzz")
+    dialog().get_by_role("button", name="Get bill").click()
+    see("That did not match")
+    dialog().get_by_label("Letters in the picture").fill("aB12cD")
+    dialog().get_by_role("button", name="Get bill").click()
+    see("Your new bill is here")
+    see("Rs 980")
+    see("11 Jan")
+    page.get_by_role("button", name="See original bill").click()
+    page.frame_locator("iframe").get_by_text("TEST PERSON").wait_for()
+    page.wait_for_timeout(500)
+    assert not page.evaluate("window.__ran"), "a script from the bill page ran"
+    assert not [u for u in page.evaluate("window.__ptcl.map((c) => c.url)") if "elsewhere" in u], "asked another website"
+    if os.environ.get("PICTURES"):
+        page.screenshot(path=os.environ["PICTURES"] + "/original.png")
+    with page.expect_download() as download:
+        page.get_by_role("button", name="Save PDF").click()
+    pdf = Path(download.value.path()).read_bytes()
+    assert pdf.startswith(b"%PDF") and len(pdf) > 20_000, len(pdf)
+    if os.environ.get("PICTURES"):
+        Path(os.environ["PICTURES"] + "/original.pdf").write_bytes(pdf)
+    page.keyboard.press("Escape")
+    print("ok  SNGPL fetch, original bill and PDF")
+
     # Paying opens a choice of apps and moves no money by itself.
-    page.get_by_role("button", name="Pay", exact=True).click()
+    page.get_by_role("button", name="Pay", exact=True).first.click()
     see("Open Easypaisa")
     see("Open JazzCash")
     page.keyboard.press("Escape")
@@ -67,7 +99,7 @@ with sync_playwright() as p:
     today = page.evaluate("() => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()] }")
     ten_days_ago = (date(*today) - timedelta(days=10)).isoformat()
     page.goto(BASE + "/dashboard")
-    page.get_by_role("button", name="Meter", exact=True).click()
+    page.get_by_role("button", name="Open meter").click()
     page.get_by_role("button", name="Enter the reading on your last bill").click()
     dialog().get_by_label("Meter reading").fill("5000")
     dialog().get_by_label("Day it was taken").fill(ten_days_ago)
@@ -75,7 +107,7 @@ with sync_playwright() as p:
     see("Now read your meter")
 
     def reading(value):
-        page.get_by_role("button", name="Add today's reading").click()
+        page.get_by_role("button", name="Add reading").click()
         dialog().get_by_label("Meter reading").fill(value)
         dialog().get_by_role("button", name="Save reading").click()
 
@@ -83,17 +115,44 @@ with sync_playwright() as p:
     see("The meter cannot go down")
     page.keyboard.press("Escape")
     reading("5040")
-    see("40 of 200 used")
+    see("At this pace")
     reading("5087")
-    see("Heading for 261 units")
+    see("At this pace you will cross 200 around")
     reading("5230")
-    see("30 over 200")
+    see("You are 30 units over 200 this month.")
     print("ok  meter guard")
+
+    # Every state of the meter, with the sums done by hand.
+    says = page.evaluate("""async () => {
+      const { meterSays, meterStatus } = await import('/lib/meter.ts');
+      const c = (...readings) => ({ start: 1000, start_date: '2026-12-01', readings: readings.map(([date, value]) => ({ date, value })) });
+      const s = (cycle, today, has = true) => { const r = meterSays(cycle, has, today, (d) => d); return `${r.state}|${r.text}`; };
+      return [
+        s(null, '2026-12-10', false), s(null, '2026-12-10'), s(c(), '2026-12-10'),
+        s(c(['2026-12-02', 1008]), '2026-12-02'),
+        s(c(['2026-12-11', 1050]), '2026-12-11'),   // 5 a day: 50 + 5 x 20 = 150
+        s(c(['2026-12-11', 1100]), '2026-12-11'),   // 10 a day: 200 is reached 10 days later
+        s(c(['2026-12-28', 1185]), '2026-12-28'),   // 6.85 a day for 3 more days: 206
+        s(c(['2026-12-11', 1050]), '2026-12-17'),
+        s(c(['2026-12-11', 1100]), '2026-12-24'),   // by now probably past 200
+        s(c(['2026-12-20', 1230]), '2026-12-21'),
+        s(c(['2026-12-30', 1150]), '2026-12-31'),
+        s(c(['2026-12-30', 1150]), '2027-01-10'),
+        s(c(['2026-12-30', 1190]), '2026-12-30'),
+      ];
+    }""")
+    expected = [
+        ("none", ""), ("start", "Enter the reading on your last bill"), ("first", "Counting from 1000"), ("few", ""), ("ok", "about 150 units"), ("close", "around 2026-12-21"),
+        ("close", "around 2026-12-31"), ("old", "6 days ago"), ("close", "may already be over 200"), ("over", "30 units over"), ("ended", "30 days are over"), ("start", "newest bill"), ("close", "Only 10 units left for 1 day."),
+    ]
+    for got, (state, words) in zip(says, expected, strict=True):
+        assert got.startswith(state + "|") and words in got, (got, state, words)
+    print("ok  meter states")
 
     # The home screen leads to every part of the house.
     page.goto(BASE + "/dashboard")
-    see("30 units over 200")
-    for tile, path in [("Bills", "/bills"), ("Medicines", "/medicines"), ("Fuel", "/vehicles"), ("Documents", "/files"), ("Spending", "/spending")]:
+    see("You are 30 units over 200 this month.")
+    for tile, path in [("Medicines", "/medicines"), ("Fuel", "/vehicles"), ("Documents", "/files"), ("Spending", "/spending"), ("Vault", "/files")]:
         page.goto(BASE + "/dashboard")
         page.get_by_role("button", name=tile, exact=True).click()
         page.wait_for_url("**" + path)
@@ -102,10 +161,10 @@ with sync_playwright() as p:
     see("Ask about your home")
     print("ok  home leads everywhere")
     page.goto(BASE + "/dashboard")
-    page.get_by_role("button", name="Meter", exact=True).click()
+    page.get_by_role("button", name="Open meter").click()
 
     # A photo can only be read in the Android app or with a key.
-    page.get_by_role("button", name="Add today's reading").click()
+    page.get_by_role("button", name="Add reading").click()
     see("The Android app can read the number from a photo.")
     page.keyboard.press("Escape")
 
@@ -157,9 +216,30 @@ with sync_playwright() as p:
     page.get_by_text("Panadol").first.wait_for()
     print("ok  tasks, medicines, papers, search, assistant")
 
+    # The Next list: late first, one tap to finish, and Undo.
+    page.goto(BASE + "/tasks")
+    page.get_by_role("button", name="Add a task").first.click()
+    dialog().get_by_label("What do you need to do?").fill("Late thing")
+    dialog().get_by_label("Date").fill((date(*today) - timedelta(days=2)).isoformat())
+    dialog().locator("button[type=submit]").click()
+    see("Late thing")
+    page.goto(BASE + "/dashboard")
+    first = page.locator("main li").first
+    first.get_by_text("Late thing").wait_for()
+    first.get_by_text("2 days late").wait_for()
+    assert page.locator("main li").count() <= 5
+    page.get_by_role("button", name="Done: Late thing").click()
+    page.get_by_role("button", name="Undo").first.click()
+    page.get_by_role("button", name="Done: Late thing").wait_for()
+    page.goto(BASE + "/chat")
+    page.get_by_role("button", name="Is anything late?").click()
+    page.get_by_role("button", name="Late thing").wait_for()
+    print("ok  next list and answer sources")
+
     # Paying can be taken back.
     page.goto(BASE + "/bills")
-    page.get_by_text("PTCL").first.click()
+    page.locator("article button").filter(has_text="PTCL").first.click()
+    page.get_by_role("button", name="Copy reference number").wait_for()
     page.get_by_role("button", name="Mark as paid").click()
     page.get_by_role("button", name="Not paid yet? Undo").click()
     page.get_by_role("button", name="Mark as paid").wait_for()
@@ -190,7 +270,7 @@ with sync_playwright() as p:
         page.get_by_role("button", name="Save backup").click()
     backup = Path(download.value.path()).read_bytes()
     page.goto(BASE + "/dashboard")
-    see("To pay in the next 30 days")
+    see("to pay in 30 days")
     assert page.get_by_text("Save a copy of your data").count() == 0
     print("ok  backup reminder")
 
