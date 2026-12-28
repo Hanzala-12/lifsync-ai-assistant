@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { Bell, CheckCheck } from "lucide-react";
+import { Bell, CheckCheck } from "../ui/icons";
 import { listNotifications, markNotificationRead, markNotificationsReadAll, AppNotification } from "@/lib/services";
 import { run, shortDate, useData } from "../ui/data";
 import { Empty, Group, IconButton, Loading, Row, Screen } from "../ui/kit";

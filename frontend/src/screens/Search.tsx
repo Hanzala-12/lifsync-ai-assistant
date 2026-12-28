@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { FileText, CircleCheckBig, Search as SearchIcon, Zap } from "lucide-react";
+import { FileText, CircleCheckBig, Search as SearchIcon, Zap } from "../ui/icons";
 import { globalSearch, SearchResult } from "@/lib/services";
 import { dueTone, rupees, when } from "../ui/data";
 import { Empty, Group, Row, Screen } from "../ui/kit";

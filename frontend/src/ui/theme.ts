@@ -1,12 +1,12 @@
 export const accents = [
-  ["yellow", "Yellow", "#ffd21f"],
-  ["blue", "Blue", "#a9d3ff"],
-  ["coral", "Coral", "#ffb4a0"],
-  ["graphite", "Grey", "#d9d9d2"],
+  ["lime", "Lime", "#c6f24e"],
+  ["yellow", "Yellow", "#ffd93d"],
+  ["blue", "Blue", "#8cc8ff"],
+  ["coral", "Coral", "#ff9c82"],
 ] as const;
 export type Accent = (typeof accents)[number][0];
 
-export const getAccent = (): Accent => (localStorage.getItem("lifesync_accent") as Accent | null) ?? "yellow";
+export const getAccent = (): Accent => (localStorage.getItem("lifesync_accent") as Accent | null) ?? "lime";
 
 export function applyAccent(): void {
   document.documentElement.dataset.accent = getAccent();

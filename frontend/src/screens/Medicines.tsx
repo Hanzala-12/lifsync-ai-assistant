@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { PackagePlus, Pause, Pencil, Pill, Play, Plus, Trash2 } from "lucide-react";
+import { PackagePlus, Pause, Pencil, Pill, Play, Plus, Trash2 } from "../ui/icons";
 import { deleteMedication, getFills, getMedications, logFill, Medication, updateMedication } from "@/api/medication";
 import { run, rupees, shortDate, today, useData, when } from "../ui/data";
 import { Button, Confirm, Empty, Form, Group, IconButton, Loading, Row, Screen, Sheet } from "../ui/kit";

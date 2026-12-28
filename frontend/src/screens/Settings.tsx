@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useEffect } from "react";
-import { Bell, Check, Download, ExternalLink, Fingerprint, KeyRound, Lock, RectangleEllipsis, Upload } from "lucide-react";
+import { Bell, Check, Download, ExternalLink, Fingerprint, KeyRound, Lock, RectangleEllipsis, Upload } from "../ui/icons";
 import { PinScreen } from "../ui/Pin";
 import { canUseFingerprint, declineFingerprint, disableFingerprint, fingerprintOn, forgetLock, hasPin, lockEnabled, setLockEnabled } from "../ui/security";
 import { accents, getAccent, setAccent } from "../ui/theme";

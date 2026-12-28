@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Download, FileText, Image, Lock, LockOpen, MessageCircle, Plus, ReceiptText, Trash2 } from "lucide-react";
+import { Download, FileText, Image, Lock, LockOpen, MessageCircle, Plus, ReceiptText, Trash2 } from "../ui/icons";
 import { toast } from "sonner";
 import { deleteDocument, DocumentItem, getDocument, listDocuments, restoreDocument, toggleDocumentVault } from "@/lib/services";
 import { apiRequest } from "@/lib/api";

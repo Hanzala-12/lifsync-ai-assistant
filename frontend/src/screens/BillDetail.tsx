@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { Check, Copy, Download, ExternalLink, FileDown, Pencil, RefreshCw, Share2, Trash2, Plus, Wallet } from "lucide-react";
+import { Check, Copy, Download, ExternalLink, FileDown, Pencil, RefreshCw, Share2, Trash2, Plus, Wallet } from "../ui/icons";
 import { toast } from "sonner";
 import { deleteUtilityAccount, downloadUtilityBillPdf, fetchUtilityNow, listUtilityAccounts, markUtilityBillPaid, updateUtilityAccount, UtilityBill } from "@/lib/services";
 import { saveFile, shareText } from "@/lib/saveFile";
@@ -122,7 +122,7 @@ export function BillDetail() {
       {bill ? <PayBy bill={bill} /> : null}
       {bill && account.history && usageNote(account.history, bill.billing_month_key) ? <p className="mt-5 px-1 text-[15px] font-semibold">{usageNote(account.history, bill.billing_month_key)}</p> : null}
       {account.history?.length ? <UsageChart history={account.history} /> : null}
-      {account.category === "Electricity" ? <div className="mt-5"><MeterPanel account={account} /></div> : null}
+      {account.category === "Electricity" ? <div className="mt-5"><MeterPanel account={account} history /></div> : null}
 
       <Group>
         {account.can_fetch && canGet ? <Row icon={Plus} title="Enter a bill yourself" detail="If their website is not working" onClick={() => setSheet("bill")} /> : null}

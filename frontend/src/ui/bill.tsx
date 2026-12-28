@@ -1,6 +1,6 @@
 /** Shared pieces for showing bills. */
 import { useEffect, useRef, useState } from "react";
-import { Camera, RefreshCw } from "lucide-react";
+import { Camera, RefreshCw } from "./icons";
 import { toast } from "sonner";
 import { addUtilityBill, fetchUtilityNow, readUtilityBill, UtilityAccount } from "@/lib/services";
 import { message, run, rupees, tap, today } from "./data";

@@ -120,6 +120,7 @@ function seedExtras(db: Database) {
   const account = {
     ...base, id: uid(), category: "Electricity", provider_id: "IESCO", reference_number: "01234567890123", nickname: "Home meter", property_label: null,
     consumer_name: null, budget_limit: null, split_count: 1, suffix: "U", last_checked_at: now,
+    cycle: { start: 5000, start_date: addDays(dateKey(), -21), readings: [{ date: addDays(dateKey(), -1), value: 5128 }] },
     history: months.map((month, i) => ({ month, units: units[i], amount: units[i] * 42, paid: units[i] * 42 })),
   };
   db.accounts.push(account);

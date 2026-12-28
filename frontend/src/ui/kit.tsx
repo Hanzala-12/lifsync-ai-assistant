@@ -1,10 +1,10 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, ChevronRight, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ChevronRight, type LucideIcon } from "./icons";
 import { tap, type Tone } from "./data";
+import { Dot } from "./dot";
 
-const tones: Record<Tone, string> = { brand: "text-brand", bad: "text-bad", warn: "text-warn", plain: "text-dim" };
 const valueTones: Record<Tone, string> = { brand: "text-brand", bad: "text-bad", warn: "text-warn", plain: "text-dim" };
 
 /** Open sheets, newest last, so Android's back button closes them first. */
@@ -65,7 +65,7 @@ export function Group({ title, aside, children }: { title?: string; aside?: Reac
           {aside ? <span className="text-sm font-medium text-dim">{aside}</span> : null}
         </div>
       ) : null}
-      <div className="-mx-4 divide-y divide-line border-y border-line">{children}</div>
+      <div className="card divide-y divide-line overflow-hidden">{children}</div>
     </section>
   );
 }
@@ -86,7 +86,7 @@ type RowProps = {
 export function Row({ icon: Icon, tone = "plain", lead, title, detail, value, note, noteTone = "plain", chevron, onClick }: RowProps) {
   const body = (
     <>
-      {Icon ? <Icon aria-hidden className={`size-[22px] shrink-0 ${tones[tone]}`} strokeWidth={1.9} /> : null}
+      {Icon ? <Dot icon={Icon} tone={tone} /> : null}
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 break-words text-base font-semibold leading-snug">{title}</span>
         {detail ? <span className="line-clamp-2 break-words text-sm text-dim">{detail}</span> : null}
@@ -115,7 +115,7 @@ export function Row({ icon: Icon, tone = "plain", lead, title, detail, value, no
 export function Empty({ title, hint, children }: { icon?: LucideIcon; title: string; hint: string; children?: ReactNode }) {
   return (
     <div className="py-10">
-      <p className="wide text-[24px] font-extrabold leading-tight">{title}</p>
+      <p className="text-[24px] font-extrabold leading-tight tracking-tight">{title}</p>
       <p className="mt-1.5 max-w-80 text-base leading-snug text-dim">{hint}</p>
       {children ? <div className="mt-5 flex w-full flex-col gap-2">{children}</div> : null}
     </div>
@@ -133,7 +133,7 @@ export function Loading() {
 export function Button({ children, onClick, kind = "main", type = "button", disabled }: { children: ReactNode; onClick?: () => void; kind?: "main" | "soft" | "danger"; type?: "button" | "submit"; disabled?: boolean }) {
   const style = { main: "bg-brand text-on-brand", soft: "bg-fill text-ink", danger: "bg-bad-tint text-bad" }[kind];
   return (
-    <button type={type} disabled={disabled} onClick={onClick} className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-5 text-base font-bold transition-transform active:scale-[0.98] active:brightness-90 ${style}`}>
+    <button type={type} disabled={disabled} onClick={onClick} className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl px-5 text-base font-extrabold transition-transform active:scale-[0.98] active:brightness-90 ${style}`}>
       {children}
     </button>
   );
@@ -141,9 +141,9 @@ export function Button({ children, onClick, kind = "main", type = "button", disa
 
 export function Segments<T extends string>({ value, options, onChange }: { value: T; options: Array<[T, string]>; onChange: (v: T) => void }) {
   return (
-    <div className="-mx-4 flex border-b border-line px-4">
+    <div className="mt-1 flex rounded-full bg-fill p-1">
       {options.map(([key, label]) => (
-        <button key={key} type="button" aria-pressed={value === key} onClick={() => { tap(); onChange(key); }} className={`-mb-px min-h-12 flex-1 border-b-[3px] text-[15px] font-bold ${value === key ? "border-ink text-ink" : "border-transparent text-dim"}`}>
+        <button key={key} type="button" aria-pressed={value === key} onClick={() => { tap(); onChange(key); }} className={`min-h-11 flex-1 rounded-full text-sm font-bold ${value === key ? "bg-ink text-bg" : "text-dim"}`}>
           {label}
         </button>
       ))}

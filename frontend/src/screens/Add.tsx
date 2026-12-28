@@ -1,7 +1,7 @@
 /** Turning a photo, PDF, message or chat export into tasks. */
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Camera, FileUp, KeyRound, Lock, MessageCircle } from "lucide-react";
+import { Camera, FileUp, KeyRound, Lock, MessageCircle } from "../ui/icons";
 import { toast } from "sonner";
 import { DocumentProcessingResult, streamTextDocument, streamUploadDocument, streamWhatsAppUpload, ExtractionProgressEvent } from "@/lib/services";
 import { emitChange } from "../ui/events";

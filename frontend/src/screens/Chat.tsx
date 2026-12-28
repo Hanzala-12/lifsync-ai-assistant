@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { SendHorizontal } from "lucide-react";
+import { SendHorizontal } from "../ui/icons";
 import { apiRequest } from "@/lib/api";
 import { message as errorText } from "../ui/data";
 import { Empty, Screen } from "../ui/kit";
@@ -39,7 +39,7 @@ export function Chat() {
     <Screen title="Ask LifeSync" back>
       {!messages.length ? (
         <Empty title="Ask about your bills" hint="Answers come from your own open tasks.">
-          {suggestions.map((s) => <button key={s} type="button" onClick={() => void send(s)} className="min-h-12 border-b border-line text-left text-base font-semibold">{s}</button>)}
+          {suggestions.map((s) => <button key={s} type="button" onClick={() => void send(s)} className="card min-h-14 px-4 text-left text-[15px] font-bold active:bg-fill">{s}</button>)}
         </Empty>
       ) : (
         <div className="space-y-2 py-2">

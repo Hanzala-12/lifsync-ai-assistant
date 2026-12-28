@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, Delete, Fingerprint, Lock } from "lucide-react";
+import { Check, Delete, Fingerprint, Lock } from "./icons";
 import { toast } from "sonner";
 import { message, tap } from "./data";
 import { canUseFingerprint, changePin, createPin, declineFingerprint, disableFingerprint, fingerprintDeclined, enableFingerprint, eraseEverything, eraseVault, fingerprintOn, hasPin, lockEnabled, unlockWithFingerprint, unlockWithPin } from "./security";
@@ -150,7 +150,7 @@ export function PinScreen({ title, onDone, onClose, start = "auto", gate, enroll
 
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label={heading} className={`fixed inset-0 flex flex-col items-center overflow-y-auto bg-bg px-8 ${gate ? "z-[80]" : "dim-in z-[60]"}`} style={{ paddingTop: "calc(var(--safe-t) + 32px)", paddingBottom: "calc(var(--safe-b) + 16px)" }}>
-      <span aria-hidden className="mt-4 shrink-0 text-brand">{offer ? <Fingerprint className="size-12" strokeWidth={1.5} /> : <Lock className="size-10" strokeWidth={1.6} />}</span>
+      <span aria-hidden className="mt-4 shrink-0 text-brand">{offer ? <Fingerprint className="size-12" /> : <Lock className="size-10" />}</span>
       <h2 className="mt-4 text-center text-[22px] font-bold">{heading}</h2>
       <p role="status" className={`mt-1 min-h-5 text-center text-sm ${error ? "text-bad" : "text-dim"}`}>{busy ? "Checking…" : hint}</p>
       {offer ? (

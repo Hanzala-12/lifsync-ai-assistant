@@ -1,6 +1,7 @@
+import { Dot } from "../ui/dot";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ChartColumn, Fuel, Pill, ReceiptText, Zap } from "lucide-react";
+import { ChartColumn, Fuel, Pill, ReceiptText, Zap } from "../ui/icons";
 import { apiRequest } from "@/lib/api";
 import type { Spend } from "@/local/insights";
 import { rupees, tap, useData } from "../ui/data";
@@ -54,7 +55,7 @@ export function Spending() {
               return [
                 <button key={kind} type="button" onClick={() => { tap(); navigate(rows[0].path); }} className="block w-full px-4 py-3 text-left active:bg-fill">
                   <span className="flex items-center gap-3">
-                    <Icon aria-hidden className="size-5 shrink-0 text-dim" />
+                    <Dot icon={Icon} />
                     <span className="min-w-0 flex-1 font-semibold">{title}</span>
                     <span className="font-bold">{rupees(total)}</span>
                   </span>

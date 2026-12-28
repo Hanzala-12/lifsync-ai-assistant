@@ -1,8 +1,8 @@
 @import "tailwindcss";
-@import "@fontsource-variable/archivo/wdth.css";
+@import "@fontsource-variable/manrope";
 
 @theme inline {
-  --font-sans: "Archivo Variable", system-ui, Roboto, "Segoe UI", sans-serif;
+  --font-sans: "Manrope Variable", system-ui, Roboto, "Segoe UI", sans-serif;
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-fill: var(--fill);
@@ -10,8 +10,6 @@
   --color-dim: var(--dim);
   --color-line: var(--line);
   --color-brand: var(--brand);
-  --color-panel: var(--panel);
-  --color-on-panel: var(--on-panel);
   --color-on-brand: var(--on-brand);
   --color-tint: var(--tint);
   --color-bad: var(--bad);
@@ -19,35 +17,26 @@
   --color-warn: var(--warn);
   --color-warn-tint: var(--warn-tint);
   --color-raised: var(--raised);
-  --radius-xl: 6px;
-  --radius-2xl: 8px;
-  --radius-3xl: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 18px;
+  --radius-3xl: 22px;
 }
 
-/* Black ink on paper, and one colour: the label on the meter. */
+/* Near black, quiet slabs, one bright colour for the thing to press. */
 :root {
-  color-scheme: light dark;
-  --bg: #ffffff; --surface: #ffffff; --fill: #f0f0ec; --ink: #121210; --dim: #5b5b55; --line: #dcdcd4;
-  --brand: #121210; --on-brand: #ffffff; --tint: #fff3b8; --panel: #ffd21f; --on-panel: #121210;
-  --bad: #a3140c; --bad-tint: #fbe7e4; --warn: #7a4a00; --warn-tint: #ffefc7; --raised: #ffffff;
+  color-scheme: dark;
+  --bg: #0b0b10; --surface: #16151d; --fill: #1f1e28; --ink: #f5f4f7; --dim: #9a98a7; --line: #25242f;
+  --brand: #c6f24e; --on-brand: #10130a; --tint: #222b11;
+  --bad: #ff8a80; --bad-tint: #3a1c1f; --warn: #ffc85c; --warn-tint: #352912; --raised: #2e2d3a;
   --safe-t: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
   --safe-b: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
 }
-:root[data-accent="blue"] { --panel: #a9d3ff; }
-:root[data-accent="coral"] { --panel: #ffb4a0; }
-:root[data-accent="graphite"] { --panel: #d9d9d2; }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #10100e; --surface: #1a1a17; --fill: #262622; --ink: #f3f3ec; --dim: #a8a89e; --line: #30302b;
-    --brand: #f3f3ec; --on-brand: #121210; --tint: #3a3310;
-    --bad: #ff9d94; --bad-tint: #3b1c1a; --warn: #f3c46d; --warn-tint: #372a10; --raised: #45453e;
-  }
-}
+:root[data-accent="yellow"] { --brand: #ffd93d; --on-brand: #171200; }
+:root[data-accent="blue"] { --brand: #8cc8ff; --on-brand: #061420; }
+:root[data-accent="coral"] { --brand: #ff9c82; --on-brand: #1f0a05; }
 
-.wide { font-stretch: 112%; letter-spacing: -0.01em; }
-.register { font-variant-numeric: tabular-nums; }
-.drum { font-stretch: 70%; background: linear-gradient(#050505, #34342f 28%, #3d3d37 50%, #34342f 72%, #050505); }
-h1, h2 { font-stretch: 112%; }
+body { font-variant-numeric: tabular-nums; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 22px; }
 
 html, body, #root { height: 100%; }
 body {

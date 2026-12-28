@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Check, CircleCheck, ListTodo } from "lucide-react";
+import { Check, CircleCheck, ListTodo } from "../ui/icons";
 import { toast } from "sonner";
 import { confirmItem, deleteItem, Item, listItems, markItemDone, restoreItem, updateItem } from "@/lib/services";
 import { dueTone, run, rupees, shortDate, useData, when } from "../ui/data";

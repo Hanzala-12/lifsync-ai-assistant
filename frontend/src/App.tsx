@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { App as NativeApp } from "@capacitor/app";
 import { Capacitor, SystemBars, SystemBarsStyle } from "@capacitor/core";
-import { Camera, CircleCheckBig, Ellipsis, FileUp, Fuel, House, MessageCircle, Pill, Plus, ReceiptText, TextCursorInput, Zap } from "lucide-react";
+import { Camera, CircleCheckBig, Ellipsis, FileUp, Fuel, House, MessageCircle, Pill, Plus, ReceiptText, TextCursorInput, Zap } from "./ui/icons";
 import { syncLocalReminders } from "@/lib/localReminders";
 import { PinScreen } from "./ui/Pin";
 import { lockEnabled, lockOffered, lockVaultNow, setLockEnabled } from "./ui/security";
@@ -54,13 +54,8 @@ function useBackButton() {
 
 function useSystemLook() {
   useEffect(() => {
-    if (Capacitor.isNativePlatform()) {
-      const dark = window.matchMedia("(prefers-color-scheme: dark)");
-      const apply = () => void SystemBars.setStyle({ style: dark.matches ? SystemBarsStyle.Dark : SystemBarsStyle.Light }).catch(() => {});
-      apply();
-      dark.addEventListener("change", apply);
-      return () => dark.removeEventListener("change", apply);
-    }
+    // The app is always dark, so the clock and battery stay light.
+    if (Capacitor.isNativePlatform()) void SystemBars.setStyle({ style: SystemBarsStyle.Dark }).catch(() => {});
   }, []);
   useEffect(() => {
     // Re-schedule phone reminders when the app is opened or put away.
@@ -187,21 +182,21 @@ export default function App() {
       </main>
 
       {isTab ? (
-        <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface" style={{ paddingBottom: "var(--safe-b)" }}>
-          <div className="mx-auto grid h-16 max-w-xl grid-cols-5">
+        <nav className="fixed inset-x-0 bottom-0 z-30 bg-gradient-to-t from-bg via-bg/90 to-transparent px-4 pt-3" style={{ paddingBottom: "calc(var(--safe-b) + 10px)" }}>
+          <div className="mx-auto grid h-[68px] max-w-xl grid-cols-5 rounded-full border border-line bg-surface px-2">
             {tabs.map((t) =>
               t ? (
-                <NavLink key={t.to} to={t.to} replace onClick={tap} className="flex flex-col items-center justify-center gap-1 text-xs font-semibold">
+                <NavLink key={t.to} to={t.to} replace onClick={tap} className="flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold">
                   {({ isActive }) => (
                     <>
-                      <t.icon aria-hidden className={`size-6 ${isActive ? "text-brand" : "text-dim"}`} strokeWidth={isActive ? 2.3 : 1.8} />
+                      <t.icon aria-hidden weight={isActive ? "fill" : "regular"} className={`size-6 ${isActive ? "text-brand" : "text-dim"}`} />
                       <span className={isActive ? "text-ink" : "text-dim"}>{tr(t.label)}</span>
                     </>
                   )}
                 </NavLink>
               ) : (
-                <button key="add" type="button" aria-label="Add" onClick={() => { tap(); setAdding("menu"); }} className="m-auto grid h-11 w-14 place-items-center rounded-xl bg-brand text-on-brand transition-transform active:scale-95">
-                  <Plus className="size-6" strokeWidth={2.4} />
+                <button key="add" type="button" aria-label="Add" onClick={() => { tap(); setAdding("menu"); }} className="m-auto grid size-[52px] place-items-center rounded-full bg-ink text-bg transition-transform active:scale-95">
+                  <Plus weight="bold" className="size-6" />
                 </button>
               ),
             )}

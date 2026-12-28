@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { ChartColumn, FileText, Fuel, MessageCircle, Pill, Search, Settings } from "lucide-react";
+import { ChartColumn, FileText, Fuel, MessageCircle, Pill, Search, Settings } from "../ui/icons";
 import { Group, Row, Screen } from "../ui/kit";
 
 export function More() {

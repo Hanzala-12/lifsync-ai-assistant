@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Calculator, Car, Fuel, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Calculator, Car, Fuel, Plus, RefreshCw, Trash2 } from "../ui/icons";
 import { toast } from "sonner";
 import { deleteFuelLog, deleteVehicle, FuelLog, getFuelLogs, getFuelPricesCurrent, getFuelSummary, getVehicles, restoreFuelLog, runFuelPricesFetch } from "@/api/fuel";
 import { canReadWebsites } from "@/local/http";

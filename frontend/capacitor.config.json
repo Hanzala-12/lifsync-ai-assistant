@@ -1,5 +1,6 @@
 {
   "appId": "com.hanzala.lifesync",
   "appName": "LifeSync",
-  "webDir": "dist"
+  "webDir": "dist",
+  "backgroundColor": "#0b0b10"
 }

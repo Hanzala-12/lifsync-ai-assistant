@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Check, ChevronRight, Plus, Zap } from "lucide-react";
+import { Check, ChevronRight, Plus, Zap } from "../ui/icons";
 import { listUtilityAccounts, markUtilityBillPaid, UtilityAccount } from "@/lib/services";
 import { dueTone, run, rupees, shortDate, tap, useData, when } from "../ui/data";
 import { Button, Empty, IconButton, Loading, Screen } from "../ui/kit";
@@ -32,13 +32,12 @@ export function Bills() {
           <Button onClick={() => setAdding(true)}><Plus className="size-5" /> {t("Add a bill")}</Button>
         </Empty>
       ) : (
-        <ul className="-mx-4 divide-y-8 divide-fill">
+        <ul className="space-y-3 pt-1">
           {accounts.map((a) => {
             const [label, tone] = status(a);
             const bill = a.latest_bill;
             return (
-              <li key={a.id}>
-                <div>
+              <li key={a.id} className="card overflow-hidden">
                 <button type="button" onClick={() => { tap(); navigate(`/bills/${a.id}`); }} className="w-full p-4 text-left active:bg-fill">
                   <span className="flex items-center gap-2">
                     <span className="min-w-0 flex-1">
@@ -66,7 +65,6 @@ export function Bills() {
                 {bill && bill.bill_status !== "paid" ? (
                   <button type="button" onClick={() => void run(() => markUtilityBillPaid(bill.id), "Marked as paid.")} className="flex min-h-12 w-full items-center justify-center gap-2 border-t border-line text-[15px] font-bold text-brand active:bg-fill"><Check className="size-5" /> {t("Mark as paid")}</button>
                 ) : null}
-                </div>
               </li>
             );
           })}

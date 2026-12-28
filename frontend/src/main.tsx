@@ -12,7 +12,7 @@ void clearShared();
 createRoot(document.getElementById("root")!).render(
   <BrowserRouter basename={import.meta.env.BASE_URL}>
     <App />
-    <Toaster position="bottom-center" theme="system" duration={2500} offset={{ bottom: "calc(var(--safe-b) + 76px)" }} mobileOffset={{ bottom: "calc(var(--safe-b) + 76px)" }} />
+    <Toaster position="bottom-center" theme="dark" duration={2500} offset={{ bottom: "calc(var(--safe-b) + 76px)" }} mobileOffset={{ bottom: "calc(var(--safe-b) + 76px)" }} />
   </BrowserRouter>,
 );
 
