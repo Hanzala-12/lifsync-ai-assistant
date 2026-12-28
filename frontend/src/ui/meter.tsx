@@ -1,8 +1,8 @@
-import { useRef, useState } from "react";
-import { Camera } from "./icons";
+import { useRef, useState, type ReactNode } from "react";
+import { Camera, CircleAlert, CircleCheck, Clock } from "./icons";
 import { toast } from "sonner";
 import { addMeterReading, startMeterCycle, UtilityAccount } from "@/lib/services";
-import { LIMIT, meterStatus } from "@/lib/meter";
+import { LIMIT, meterSays, meterStatus } from "@/lib/meter";
 import { canReadPhotos, readPhoto } from "@/lib/readPhoto";
 import { dateKey } from "@/local/db";
 import { t } from "@/lib/i18n";
@@ -10,20 +10,69 @@ import { message, run, shortDate } from "./data";
 import { Button, Field, Sheet } from "./kit";
 import { accountName } from "./bill";
 
-/** How much of the 200 is used, with what is left in the middle. */
-function Ring({ used, level }: { used: number; level?: string }) {
-  const r = 54;
-  const round = 2 * Math.PI * r;
-  const colour = level === "over" ? "var(--bad)" : level === "risk" ? "var(--warn)" : "var(--brand)";
-  const left = LIMIT - used;
-  const share = left < 0 ? 1 : left / LIMIT;
+const cells = (value: number | null) => (value == null ? ["", "", ""] : String(value).padStart(3, "0").split(""));
+
+/** The reading in counter windows, as on the meter by the door, and a 0 to 200 scale under it. */
+export function MeterFace({ used, projected, level }: { used: number | null; projected?: number | null; level?: "over" | "risk" | "ok" }) {
+  const digits = cells(used);
+  const lead = used == null ? 0 : digits.length - String(used).length;
+  const end = Math.max(LIMIT * 1.15, (projected ?? 0) * 1.05, (used ?? 0) * 1.05);
+  const at = (n: number) => `${(n / end) * 100}%`;
+  const fill = level === "over" ? "bg-bad" : level === "risk" ? "bg-warn" : "bg-ink";
   return (
-    <svg role="img" aria-label={`${used} units used`} viewBox="0 0 132 132" className="size-32 shrink-0">
-      <circle cx="66" cy="66" r={r} fill="none" stroke="var(--fill)" strokeWidth="12" />
-      {share > 0 ? <circle cx="66" cy="66" r={r} fill="none" stroke={colour} strokeWidth="12" strokeLinecap="round" strokeDasharray={`${round * share} ${round}`} transform="rotate(-90 66 66)" /> : null}
-      <text x="66" y="68" textAnchor="middle" fontSize="34" fontWeight="800" fill="var(--ink)">{Math.abs(left)}</text>
-      <text x="66" y="88" textAnchor="middle" fontSize="12" fontWeight="600" fill="var(--dim)">{left < 0 ? "units over" : "units left"}</text>
-    </svg>
+    <div role="img" aria-label={used == null ? "No reading yet" : `${used} of ${LIMIT} units`}>
+      <div aria-hidden className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span dir="ltr" className="flex gap-1 rounded-control bg-well p-1.5">
+          {digits.map((d, i) => (
+            <span key={digits.length - i} className={`grid h-[1.5em] w-[1em] place-items-center overflow-hidden rounded-paper bg-fill text-counter font-extrabold ${level === "over" ? "text-bad" : i < lead ? "text-edge" : "text-ink"}`}>
+              <span key={d} className="roll">{d || "–"}</span>
+            </span>
+          ))}
+        </span>
+        <span className="font-extrabold leading-tight"><span className="block text-title">of {LIMIT}</span><span className="block text-dim">units</span></span>
+      </div>
+      <div aria-hidden dir="ltr" className="relative mt-4 h-3 rounded-paper bg-fill">
+        {projected != null && used != null && projected > used ? <span className="absolute inset-y-0 border-y border-e border-dashed border-dim" style={{ left: at(used), width: at(projected - used) }} /> : null}
+        {used ? <span className={`absolute inset-y-0 left-0 rounded-paper ${fill}`} style={{ width: at(used) }} /> : null}
+        <span className="absolute -inset-y-1.5 w-0.5 bg-ink" style={{ left: at(LIMIT) }} />
+      </div>
+      <div aria-hidden dir="ltr" className="relative mt-2.5 h-5 text-xs font-semibold text-dim">
+        <span className="absolute left-0">0</span>
+        <span className="absolute -translate-x-1/2" style={{ left: at(100) }}>100</span>
+        <span className="absolute -translate-x-1/2 font-extrabold text-ink" style={{ left: at(LIMIT) }}>200</span>
+      </div>
+    </div>
+  );
+}
+
+const stateIcon = { over: CircleAlert, close: CircleAlert, old: Clock, ended: Clock, first: Clock, few: Clock, start: Clock, none: Clock, ok: CircleCheck };
+
+/** The electricity month: the reading, where it is heading, and the one thing to do. */
+export function MeterHero({ account, onAdd, onOpen, primary = false, children }: { account?: UtilityAccount; onAdd?: () => void; onOpen?: () => void; primary?: boolean; children?: ReactNode }) {
+  const [sheet, setSheet] = useState<"start" | "read" | null>(null);
+  const status = account?.cycle ? meterStatus(account.cycle, dateKey()) : null;
+  const live = status && !status.stale ? status : null;
+  const says = meterSays(account?.cycle, Boolean(account), dateKey(), shortDate);
+  const Icon = stateIcon[says.state];
+  const tone = says.state === "over" ? "text-bad" : says.state === "close" ? "text-warn" : "text-ink";
+  const known = live?.last ? live : null;
+  const act = () => (says.action === "add" ? onAdd?.() : setSheet(says.action));
+  const face = <MeterFace used={known ? known.used : null} projected={says.state === "ok" || says.state === "close" ? known?.projected : null} level={known?.level} />;
+  return (
+    <section aria-label="Electricity units" className="mt-2 rounded-panel bg-surface p-4">
+      <p className="flex items-baseline justify-between gap-3 pb-2.5 text-sm font-semibold text-dim">
+        <span className="min-w-0 truncate">{account ? accountName(account) : "Electricity"}</span>
+        {live && !live.ended ? <span className="shrink-0">{live.daysLeft} days left</span> : null}
+      </p>
+      {onOpen ? <button type="button" aria-label="Open meter" onClick={onOpen} className="block w-full text-start">{face}</button> : face}
+      <p role="status" className="mt-3 leading-snug">
+        <span className={`flex items-center gap-1.5 font-extrabold ${tone}`}><Icon aria-hidden weight="fill" className="size-5 shrink-0" /><span>{says.title}</span></span>
+        <span className="mt-0.5 block">{says.text}</span>
+      </p>
+      <div className="mt-3"><Button kind={says.needed && primary ? "main" : "soft"} onClick={act}>{{ add: "Add your meter", start: "Enter the reading on your last bill", read: "Add reading" }[says.action]}</Button></div>
+      {children}
+      {sheet && account ? <MeterSheet account={account} start={sheet === "start"} onClose={() => setSheet(null)} /> : null}
+    </section>
   );
 }
 
@@ -32,7 +81,7 @@ function FromPhoto({ kind, floor, onRead }: { kind: "meter" | "bill"; floor?: nu
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [found, setFound] = useState<string[]>([]);
-  if (!canReadPhotos()) return <p className="rounded-xl bg-fill p-3 text-sm text-dim">The Android app can read the number from a photo.</p>;
+  if (!canReadPhotos()) return <p className="rounded-control bg-fill p-3 text-sm text-dim">The Android app can read the number from a photo.</p>;
   async function read(file: File) {
     setBusy(true);
     try {
@@ -52,7 +101,7 @@ function FromPhoto({ kind, floor, onRead }: { kind: "meter" | "bill"; floor?: nu
       {found.length ? (
         <div>
           <p className="pb-1 text-sm text-dim">Check it against the meter before saving.</p>
-          {found.length > 1 ? <div className="flex flex-wrap gap-2">{found.map((n) => <button key={n} type="button" onClick={() => onRead(n)} className="min-h-11 rounded-md bg-fill px-4 font-bold">{n}</button>)}</div> : null}
+          {found.length > 1 ? <div className="flex flex-wrap gap-2">{found.map((n) => <button key={n} type="button" onClick={() => onRead(n)} className="min-h-12 rounded-control bg-fill px-4 font-bold">{n}</button>)}</div> : null}
         </div>
       ) : null}
     </>
@@ -81,55 +130,25 @@ function MeterSheet({ account, start, onClose }: { account: UtilityAccount; star
   );
 }
 
-export function MeterPanel({ account, history = false }: { account: UtilityAccount; history?: boolean }) {
-  const [sheet, setSheet] = useState<"start" | "read" | null>(null);
-  const status = account.cycle ? meterStatus(account.cycle, dateKey()) : null;
-  const live = status && !status.stale ? status : null;
+/** The meter on a bill's own page, with the last months under it. */
+export function MeterPanel({ account }: { account: UtilityAccount }) {
+  const [starting, setStarting] = useState(false);
   const months = (account.history ?? []).slice(-6);
-
-  let headline = "Stay at 200 units or less";
-  let detail = "If you use more than 200 units in any month, your rate goes up for six months.";
-  if (live && !live.last) {
-    headline = "Now read your meter";
-    detail = `Counting from ${account.cycle!.start} on ${shortDate(account.cycle!.start_date)}.`;
-  } else if (live) {
-    if (live.level === "over") {
-      headline = `${-live.left} over 200`;
-      detail = "This month is past the limit.";
-    } else {
-      headline = live.level === "risk" ? `Heading for ${live.projected} units` : `${live.used} of ${LIMIT} used`;
-      detail = live.daysLeft === 0 ? `Your reading day is due. ${live.left} units left.` : `Use ${live.perDay} a day or less for ${live.daysLeft} more days.${live.rate != null ? ` You are using ${Math.round(live.rate * 10) / 10}.` : ""}`;
-    }
-  }
-
+  const over = months.filter((m) => m.units > LIMIT).length;
   return (
-    <section aria-label={`${accountName(account)} meter`} className="card mt-4 p-4">
-      <p className="flex items-baseline justify-between gap-3 text-sm font-semibold text-dim">
-        <span className="truncate">{accountName(account)}</span>
-        <span className="shrink-0">{live?.last ? `Read ${shortDate(live.last.date)}` : t("200-unit check")}</span>
-      </p>
-      <div className="mt-3 flex items-center gap-4">
-        {live ? <Ring used={live.used} level={live.level} /> : null}
-        <div className="min-w-0">
-          <p role="status" className="text-xl font-extrabold leading-tight">{headline}</p>
-          <p className="mt-1.5 text-[0.875rem] leading-snug text-dim">{detail}</p>
-        </div>
-      </div>
-      <div className="mt-3"><Button kind="soft" onClick={() => setSheet(live ? "read" : "start")}>{live ? <><Camera weight="fill" className="size-5" /> Add today's reading</> : "Enter the reading on your last bill"}</Button></div>
-      {live ? <button type="button" onClick={() => setSheet("start")} className="min-h-11 w-full text-[0.875rem] font-semibold text-dim underline">New bill arrived? Start a new month</button> : null}
-      {history && months.length ? (
+    <MeterHero account={account}>
+      {account.cycle ? <button type="button" onClick={() => setStarting(true)} className="mt-1 min-h-12 w-full text-sm font-semibold text-dim underline">New bill arrived? Start a new month</button> : null}
+      {months.length ? (
         <div className="mt-3 border-t border-line pt-3">
-          <p className="text-[0.875rem] font-semibold text-dim">{months.some((m) => m.units > LIMIT) ? `${months.filter((m) => m.units > LIMIT).length} of the last ${months.length} bills went over 200` : months.length === 1 ? "Last bill was not over 200" : `Last ${months.length} bills: none over 200`}</p>
-          <ul className="mt-2 grid grid-cols-6 gap-1.5">
+          <p className="text-sm font-semibold text-dim">{over ? `${over} of the last ${months.length} bills went over 200` : months.length === 1 ? "Last bill was not over 200" : `Last ${months.length} bills: none over 200`}</p>
+          <ul className="mt-2 grid grid-cols-3 gap-x-4 gap-y-1 text-sm min-[400px]:grid-cols-6">
             {months.map((m) => (
-              <li key={m.month} className={`rounded-lg py-1.5 text-center text-sm font-extrabold ${m.units > LIMIT ? "bg-bad-tint text-bad" : "bg-fill"}`}>
-                {m.units}<span className="block text-[0.75rem] font-medium text-dim">{new Date(`${m.month}-15`).toLocaleDateString("en-GB", { month: "short" })}</span>
-              </li>
+              <li key={m.month}><span className="block text-dim">{new Date(`${m.month}-15`).toLocaleDateString("en-GB", { month: "short" })}</span><span className={`font-extrabold ${m.units > LIMIT ? "text-bad" : ""}`}>{m.units}{m.units > LIMIT ? " over" : ""}</span></li>
             ))}
           </ul>
         </div>
       ) : null}
-      {sheet ? <MeterSheet account={account} start={sheet === "start"} onClose={() => setSheet(null)} /> : null}
-    </section>
+      {starting ? <MeterSheet account={account} start onClose={() => setStarting(false)} /> : null}
+    </MeterHero>
   );
 }

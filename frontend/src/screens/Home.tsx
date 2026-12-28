@@ -1,78 +1,76 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bell, Camera, CaretRight, ChartColumn, Check, CircleAlert, CircleCheckBig, FileText, Fuel, Lock, Pill, ReceiptText, Search, Settings, Sparkles, Zap, type LucideIcon } from "../ui/icons";
-import { getDashboardUpcoming, getDemoStatus, listItems, listNotifications, markItemDone, seedDemoData, clearDemoData, DashboardUpcomingItem } from "@/lib/services";
-import { daysFromNow, dueTone, run, rupees, shortDate, tap, useData, when } from "../ui/data";
-import { Dot, iconFor } from "../ui/dot";
-import { listUtilityAccounts } from "@/lib/services";
+import { Bell, ChartColumn, Check, CircleAlert, FileText, Fuel, Lock, Pill, ReceiptText, Search, Settings, type LucideIcon } from "../ui/icons";
+import { clearDemoData, getDashboardUpcoming, getDemoStatus, listItems, listNotifications, listUtilityAccounts, seedDemoData } from "@/lib/services";
+import { daysFromNow, run, rupees, tap, useData } from "../ui/data";
+import { Dot } from "../ui/dot";
 import { accountName, billIsOld } from "../ui/bill";
 import { canReadWebsites } from "@/local/http";
 import { backupDue } from "@/lib/backupDue";
-import { t } from "@/lib/i18n";
-import { AddAccount } from "../ui/forms";
-import { markPaid } from "../ui/paid";
-import { DosesToday, useMedicines } from "../ui/meds";
-import { meterStatus } from "@/lib/meter";
+import { AddAccount, AddMedicine, AddTask } from "../ui/forms";
+import { useMedicines } from "../ui/meds";
+import { MeterHero } from "../ui/meter";
+import { NextList, useNext } from "../ui/next";
+import { meterSays, meterStatus } from "@/lib/meter";
 import { dateKey } from "@/local/db";
 import { vault } from "../ui/vaultToken";
-import { Button, Group, IconButton, Loading, Row, Screen, Sheet } from "../ui/kit";
+import { Button, Group, IconButton, Loading, Row, Screen, Segments } from "../ui/kit";
 
-/** One thing that is due: its picture, its name, the amount and the day. */
-function Due({ item, onClick }: { item: DashboardUpcomingItem; onClick: () => void }) {
-  const tone = item.status === "overdue" ? "bad" : dueTone(item.due_date) === "warn" ? "warn" : undefined;
-  return (
-    <button type="button" onClick={onClick} className="flex min-h-[72px] w-full items-center gap-3.5 border-b border-line py-3 text-left last:border-0 active:bg-fill">
-      <Dot icon={iconFor(item.kind, `${item.title} ${item.subtitle ?? ""}`)} />
-      <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 break-words text-[1rem] font-bold leading-snug">{item.title}</span>
-        <span className={`mt-0.5 block text-[0.875rem] ${tone === "bad" ? "text-bad" : tone === "warn" ? "text-warn" : "text-dim"}`}>{when(item.due_date)}</span>
-      </span>
-      <span className="max-w-[40%] shrink-0 break-words text-right">
-        {item.amount_pkr ? <span className="block text-[1rem] font-extrabold">{rupees(item.amount_pkr)}</span> : null}
-        {item.due_date ? <span className="block text-[0.875rem] text-dim">{shortDate(item.due_date)}</span> : null}
-      </span>
-    </button>
-  );
-}
+const SHOWN = 5;
+const SETUP = "lifesync_setup";
 
 export function Home() {
   const navigate = useNavigate();
   const upcoming = useData(getDashboardUpcoming, "", "upcoming");
   const alerts = useData(() => listNotifications(1, 1), "", "unread");
   const review = useData(() => listItems({ requires_confirmation: true, limit: 1 }), "", "to-check");
-  const demo = useData(getDemoStatus);
+  const anyTask = useData(() => listItems({ limit: 50 }), "", "any-task");
+  const demo = useData(getDemoStatus, "", "demo");
   const accounts = useData(() => listUtilityAccounts(1, 100), "", "bills");
-  const [adding, setAdding] = useState(false);
   const medicines = useMedicines();
-  const [open, setOpen] = useState<DashboardUpcomingItem | null>(null);
-  const meter = (accounts.data?.items ?? []).find((a) => a.category === "Electricity");
-  const status = meter?.cycle ? meterStatus(meter.cycle, dateKey()) : null;
-  const units = status && !status.stale ? status : null;
-  const openVault = () => { vault.viewing = true; navigate("/files"); };
-  const tiles: Array<[string, LucideIcon, () => void]> = [
-    ["Bills", ReceiptText, () => navigate("/bills")],
-    ["Meter", Zap, () => (meter ? navigate(`/bills/${meter.id}`) : setAdding(true))],
-    ["Medicines", Pill, () => navigate("/medicines")],
-    ["Fuel", Fuel, () => navigate("/vehicles")],
-    ["Documents", FileText, () => navigate("/files")],
-    ["Tasks", CircleCheckBig, () => navigate("/tasks")],
-    ["Spending", ChartColumn, () => navigate("/spending")],
-    ["Vault", Lock, openVault],
-  ];
-  const stale = canReadWebsites() ? (accounts.data?.items ?? []).filter(billIsOld) : [];
+  const [adding, setAdding] = useState<"meter" | "medicine" | "task" | null>(null);
+  const [picked, setPicked] = useState("");
+  const [setup, setSetup] = useState(() => localStorage.getItem(SETUP));
 
   const items = upcoming.data?.items ?? [];
-  // "To pay" is what is late or due in the next 30 days.
+  const things = useNext(items, medicines);
+  const saved = accounts.data?.items ?? [];
+  const meters = saved.filter((a) => a.category === "Electricity");
+  // With several meters, the one closest to its limit comes first.
+  const used = (a: (typeof meters)[number]) => { const s = a.cycle ? meterStatus(a.cycle, dateKey()) : null; return s && !s.stale ? Math.max(s.used, s.projected ?? 0) : -1; };
+  const meter = meters.find((a) => a.id === picked) ?? [...meters].sort((a, b) => used(b) - used(a))[0];
+  const says = meterSays(meter?.cycle, Boolean(meter), dateKey(), (d) => d);
+
   const payable = items.filter((i) => i.kind !== "medication" && i.amount_pkr && (!i.due_date || daysFromNow(i.due_date) <= 30));
   const total = payable.reduce((sum, i) => sum + (i.amount_pkr ?? 0), 0);
-  const firstBill = payable.find((i) => i.kind === "bill");
-  const groups: Array<[string, DashboardUpcomingItem[]]> = [
-    ["Late", items.filter((i) => i.status === "overdue")],
-    ["This week", items.filter((i) => i.status === "due_soon")],
-    ["Later", items.filter((i) => i.status === "upcoming")],
+  const urgent = things[0]?.tone === "bad" || things[0]?.tone === "warn";
+  // One lime button at a time: a reading that is needed, unless something is late or due now.
+  const readFirst = says.needed && !urgent;
+
+  const ready = Boolean(upcoming.data && accounts.data && anyTask.data);
+  const steps: Array<[string, boolean, () => void]> = [
+    ["Add your electricity meter", meters.length > 0, () => setAdding("meter")],
+    ["Add a medicine", medicines.length > 0, () => setAdding("medicine")],
+    ["Write a task", (anyTask.data?.items ?? []).some((i) => i.item_type !== "bill"), () => setAdding("task")],
   ];
+  const left = steps.filter(([, done]) => !done).length;
+  const nothing = ready && left === steps.length;
+  useEffect(() => {
+    if (nothing && !localStorage.getItem(SETUP)) { localStorage.setItem(SETUP, "open"); setSetup("open"); }
+    else if (setup === "open" && ready && !left) { localStorage.setItem(SETUP, "done"); setSetup("done"); }
+  }, [nothing, ready, left, setup]);
+  const showSetup = ready && setup === "open" && left > 0 && !demo.data?.active;
+
   const toCheck = review.data?.total ?? 0;
-  const needsBackup = backupDue(!demo.data?.active && Boolean(items.length || accounts.data?.items.length));
+  const newer = canReadWebsites() ? saved.filter(billIsOld) : [];
+  const needsBackup = backupDue(!demo.data?.active && Boolean(items.length || saved.length));
+  const places: Array<[string, LucideIcon, () => void]> = [
+    ["Medicines", Pill, () => navigate("/medicines")],
+    ["Fuel", Fuel, () => navigate("/vehicles")],
+    ["Documents", FileText, () => { vault.viewing = false; navigate("/files"); }],
+    ["Spending", ChartColumn, () => navigate("/spending")],
+    ["Vault", Lock, () => { vault.viewing = true; navigate("/files"); }],
+  ];
 
   return (
     <Screen
@@ -85,120 +83,61 @@ export function Home() {
         </>
       }
     >
-      {!upcoming.data ? (
+      {!ready ? (
         <Loading />
       ) : (
         <>
           {demo.data?.active ? (
-            <p className="flex items-center justify-between gap-3 px-1 text-sm text-dim">Sample data<button type="button" className="min-h-10 px-2 font-semibold text-brand" onClick={() => void run(clearDemoData, "Sample data removed.")}>Remove</button></p>
+            <p className="flex items-center justify-between gap-3 text-sm text-dim">Sample data<button type="button" className="min-h-12 min-w-12 px-2 font-bold text-ink underline" onClick={() => void run(clearDemoData, "Sample data removed.")}>Remove</button></p>
           ) : null}
-          <button type="button" onClick={() => { tap(); navigate("/chat"); }} className="card mt-2 flex min-h-14 w-full items-center gap-3 px-4 text-left active:bg-fill">
-            <Sparkles aria-hidden weight="fill" className="size-5 shrink-0 text-brand" />
-            <span className="min-w-0 flex-1 truncate text-[1rem] text-dim">{t("Ask about your home…")}</span>
-            <CaretRight aria-hidden className="size-4 text-dim" />
-          </button>
 
-          {items.length ? (
-            <section className="mt-5">
-              <p className="text-sm font-medium text-dim">{t("To pay in the next 30 days")}</p>
-              <div className="mt-1 flex items-end justify-between gap-3">
-                <p className="text-[2.75rem] font-extrabold leading-none tracking-[-0.04em]">
-                  <span className="mr-1.5 text-xl tracking-normal text-dim">Rs</span>{total.toLocaleString("en-PK")}
-                </p>
-                {firstBill ? <button type="button" onClick={() => { tap(); navigate(`${firstBill.path}?pay=1`); }} className="min-h-12 shrink-0 rounded-full bg-brand px-6 text-[1rem] font-extrabold text-on-brand active:scale-95">{t("Pay")}</button> : null}
+          {meters.length > 1 && meters.length < 4 ? <Segments value={meter!.id} options={meters.map((a) => [a.id, accountName(a)])} onChange={setPicked} /> : null}
+          <MeterHero key={meter?.id} account={meter} primary={readFirst} onAdd={() => setAdding("meter")} onOpen={meter ? () => navigate(`/bills/${meter.id}`) : undefined} />
+
+          {showSetup ? (
+            <Group title="Set up your home" aside={<button type="button" className="-my-3 min-h-12 px-2 font-semibold underline" onClick={() => { localStorage.setItem(SETUP, "done"); setSetup("done"); }}>Hide</button>}>
+              {steps.map(([title, done, start]) => (
+                <Row key={title} title={title} note={done ? "Done" : undefined} chevron={!done} onClick={done ? undefined : start} lead={<span aria-hidden className={`me-2 ms-4 grid size-7 shrink-0 place-items-center rounded-full border-2 ${done ? "border-brand bg-brand text-on-brand" : "border-edge"}`}>{done ? <Check weight="bold" className="size-4" /> : null}</span>} />
+              ))}
+            </Group>
+          ) : null}
+          {nothing ? <div className="mt-4"><Button kind="soft" onClick={() => void run(seedDemoData, "Sample data added.")}>Try sample data</Button></div> : null}
+
+          {things.length ? (
+            <section className="mt-7">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 pb-2">
+                <h2 className="text-title font-extrabold">Next</h2>
+                {total ? <span className="text-sm text-dim">{rupees(total)} to pay in 30 days</span> : null}
               </div>
-              <p className="mt-2 text-sm text-dim">
-                {payable.length ? `${payable.length} payment${payable.length > 1 ? "s" : ""}${payable[0].due_date ? `, first ${when(payable[0].due_date).toLowerCase()}` : ""}` : "Nothing to pay right now."}
-              </p>
+              <NextList things={things.slice(0, SHOWN)} lead={!readFirst} />
+              {things.length > SHOWN ? <button type="button" className="min-h-12 w-full text-start font-bold underline" onClick={() => { tap(); navigate("/tasks"); }}>See all {things.length}</button> : null}
+            </section>
+          ) : !nothing ? (
+            <section className="mt-7">
+              <h2 className="text-title font-extrabold">Next</h2>
+              <p className="mt-1 text-dim">Nothing is due. You are up to date.</p>
             </section>
           ) : null}
 
-          <nav aria-label="Your home" className="mt-6 grid grid-cols-4 gap-y-4">
-            {tiles.map(([label, icon, open]) => (
-              <button key={label} type="button" onClick={() => { tap(); open(); }} className="flex min-h-20 flex-col items-center gap-2 rounded-2xl text-xs font-bold active:bg-fill">
-                <Dot icon={icon} />
-                {t(label)}
-              </button>
+          {newer.length || toCheck || needsBackup ? (
+            <Group>
+              {newer.map((a) => <Row key={a.id} icon={ReceiptText} title={`Get the new ${accountName(a)} bill`} detail={a.provider_id.startsWith("PTCL") ? "Type the letters from their picture" : "Takes one 4-digit code"} chevron onClick={() => navigate(`/bills/${a.id}?get=1`)} />)}
+              {toCheck ? <Row icon={CircleAlert} title={`Check ${toCheck} thing${toCheck > 1 ? "s" : ""} the AI found`} detail="Confirm before it reminds you" chevron onClick={() => navigate("/tasks?tab=check")} /> : null}
+              {needsBackup ? <Row icon={CircleAlert} title="Save a copy of your data" detail="Send it to Drive or WhatsApp, in case this phone is lost" chevron onClick={() => navigate("/settings")} /> : null}
+            </Group>
+          ) : null}
+
+          <nav aria-label="Your home" className="places mt-7 grid gap-y-2">
+            {places.map(([label, icon, open]) => (
+              <button key={label} type="button" onClick={() => { tap(); open(); }} className="flex min-h-20 flex-col items-center justify-center gap-1.5 rounded-control text-xs font-bold active:bg-fill"><Dot icon={icon} />{label}</button>
             ))}
           </nav>
-
-          {meter && units ? (
-            <button type="button" onClick={() => navigate(`/bills/${meter.id}`)} className="card mt-5 flex w-full items-center gap-3 px-4 py-3 text-left active:bg-fill">
-              <span className="min-w-0 flex-1">
-                <span className="block text-[1rem] font-bold">{units.left < 0 ? `${-units.left} units over 200` : `${units.left} of 200 units left`}</span>
-                <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-fill"><span className={`block h-full rounded-full ${units.level === "over" ? "bg-bad" : units.level === "risk" ? "bg-warn" : "bg-brand"}`} style={{ width: `${Math.min(100, (units.used / 200) * 100)}%` }} /></span>
-              </span>
-              <CaretRight aria-hidden className="size-4 shrink-0 text-dim" />
-            </button>
-          ) : null}
-
-          {stale.length ? (
-            <Group>
-              {stale.map((a) => <Row key={a.id} icon={Zap} tone="brand" title={`Get the new ${accountName(a)} bill`} detail="Takes one 4-digit code" chevron onClick={() => navigate(`/bills/${a.id}?get=1`)} />)}
-            </Group>
-          ) : null}
-
-          {needsBackup ? (
-            <Group>
-              <Row icon={CircleAlert} tone="warn" title={t("Save a copy of your data")} detail="Send it to Drive or WhatsApp, in case this phone is lost" chevron onClick={() => navigate("/settings")} />
-            </Group>
-          ) : null}
-
-          {toCheck ? (
-            <Group>
-              <Row icon={CircleAlert} tone="warn" title={`Check ${toCheck} thing${toCheck > 1 ? "s" : ""} the AI found`} detail="Confirm before it reminds you" chevron onClick={() => navigate("/tasks?tab=check")} />
-            </Group>
-          ) : null}
-
-          <DosesToday medicines={medicines} />
-
-          {groups.map(([title, rows]) =>
-            rows.length ? (
-              <section key={title} className="mt-6">
-                <div className="flex items-baseline justify-between gap-3">
-                  <h2 className="text-base font-extrabold">{t(title)}</h2>
-                  <span className="text-[0.875rem] font-semibold text-dim">{rupees(rows.reduce((sum, i) => sum + (i.kind === "medication" ? 0 : i.amount_pkr ?? 0), 0) || null)}</span>
-                </div>
-                {rows.map((i) => <Due key={`${i.kind}-${i.id}`} item={i} onClick={() => setOpen(i)} />)}
-              </section>
-            ) : null,
-          )}
-
-          {!items.length && !medicines.length ? (
-            <>
-              <Group title="Set up your home">
-                <Row icon={Zap} title="Add your electricity meter" detail="Bills and the 200-unit warning" chevron onClick={() => setAdding(true)} />
-                <Row icon={Pill} title="Add a medicine" detail="Reminders to take it and to buy it" chevron onClick={() => navigate("/medicines")} />
-                <Row icon={CircleCheckBig} title="Write a task" detail="School fee, birthday, anything" chevron onClick={() => navigate("/tasks")} />
-                <Row icon={Camera} title={t("Take a photo")} detail="Of a bill or paper" chevron onClick={() => navigate("/add/photo")} />
-              </Group>
-              <div className="mt-4"><Button kind="soft" onClick={() => void run(seedDemoData, "Sample data added.")}><Sparkles className="size-5" /> Try sample data</Button></div>
-            </>
-          ) : null}
-
         </>
       )}
 
-      {adding ? <AddAccount onClose={() => setAdding(false)} onAdded={(path) => navigate(path)} /> : null}
-
-      {open ? (
-        <Sheet title={open.title} onClose={() => setOpen(null)}>
-          <p className="pb-4 text-dim">
-            {[open.subtitle, rupees(open.amount_pkr), open.due_date ? `due ${shortDate(open.due_date)}` : null].filter(Boolean).join(", ")}
-          </p>
-          <div className="space-y-2">
-            {open.kind === "bill" ? (
-              <Button onClick={() => void markPaid(open.id).then(() => setOpen(null))}><Check className="size-5" /> {t("Mark as paid")}</Button>
-            ) : null}
-            {open.kind === "task" ? (
-              <Button onClick={() => void run(() => markItemDone(open.id), "Done.").then(() => setOpen(null))}><Check className="size-5" /> Mark as done</Button>
-            ) : null}
-            <Button kind="soft" onClick={() => { setOpen(null); navigate(open.path); }}>
-              {open.path.startsWith("/files/") ? "Open the file" : "Show details"}
-            </Button>
-          </div>
-        </Sheet>
-      ) : null}
+      {adding === "meter" ? <AddAccount onClose={() => setAdding(null)} onAdded={(path) => navigate(path)} /> : null}
+      {adding === "medicine" ? <AddMedicine onClose={() => setAdding(null)} /> : null}
+      {adding === "task" ? <AddTask onClose={() => setAdding(null)} /> : null}
     </Screen>
   );
 }

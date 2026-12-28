@@ -35,8 +35,7 @@ export function DosesToday({ medicines }: { medicines: Medication[] }) {
           detail={[m.person, m.dosage].filter(Boolean).join(", ")}
           value={clock(time)}
           note={done ? "Taken" : undefined}
-          noteTone="brand"
-        />
+                  />
       ))}
     </Group>
   );
