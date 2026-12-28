@@ -1,0 +1,14 @@
+name: diag
+on: { push: { branches: [diag-sngpl] } }
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+          B=https://www.sngpl.com.pk
+          curl -sS -m 40 -A "$UA" -c jar -o page.html -w "page %{http_code} %{time_total}s %{size_download}B\n" "$B/login.jsp?mdids=85"
+          echo ---- FORMS; grep -niE "<form|</form|<input|captcha|viewbill" page.html | cut -c1-300
+          echo ---- SCRIPTS; grep -noiE "<script[^>]*src=[^>]*>" page.html
+          echo ---- INLINE; awk 'tolower($0)~/<script/{p=1} p{b=b"\n"$0} tolower($0)~/<\/script>/{if(tolower(b)~/captcha|viewbill|consumer/)print b; p=0; b=""}' page.html | head -150
+          curl -sS -m 40 -A "$UA" -b jar -o c.jpg -w "picture %{http_code} %{time_total}s %{content_type}\n" "$B/captcha-image.jpg"
