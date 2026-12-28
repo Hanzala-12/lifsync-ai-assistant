@@ -3,7 +3,7 @@ import { Camera } from "lucide-react";
 import { toast } from "sonner";
 import { addMeterReading, startMeterCycle, UtilityAccount } from "@/lib/services";
 import { LIMIT, meterStatus } from "@/lib/meter";
-import { generate, getApiKey } from "@/local/ai";
+import { canReadPhotos, readPhoto } from "@/lib/readPhoto";
 import { dateKey } from "@/local/db";
 import { t } from "@/lib/i18n";
 import { message, run, shortDate } from "./data";
@@ -20,26 +20,19 @@ function Register({ value }: { value: number }) {
   );
 }
 
-const toBase64 = (file: File) =>
-  new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
-
-/** Reads the number off a photo of the meter. The person still checks it before it is saved. */
-function FromPhoto({ onRead }: { onRead: (digits: string) => void }) {
+/** Takes a picture and offers the numbers found in it. */
+function FromPhoto({ kind, floor, onRead }: { kind: "meter" | "bill"; floor?: number; onRead: (value: string, date?: string) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  if (!getApiKey()) return null;
+  const [found, setFound] = useState<string[]>([]);
+  if (!canReadPhotos()) return <p className="rounded-xl bg-fill p-3 text-sm text-dim">The Android app can read the number from a photo.</p>;
   async function read(file: File) {
     setBusy(true);
     try {
-      const answer = await generate([{ inlineData: { mimeType: file.type || "image/jpeg", data: await toBase64(file) } }, { text: "This is an electricity meter. Reply with only the whole kWh reading as digits, without decimals. If you cannot read it, reply NO." }], { endpoint: "meter.photo" });
-      const digits = /^\D*(\d{1,7})(\.\d+)?\D*$/.exec(answer.trim())?.[1];
-      if (digits) onRead(digits);
-      else toast.error("Could not read the meter. Type the number.");
+      const { numbers, date } = await readPhoto(file, kind, floor);
+      setFound(numbers);
+      if (numbers.length) onRead(numbers[0], date);
+      else toast.error("No number found. Take it closer, or type it.");
     } catch (error) {
       toast.error(message(error));
     }
@@ -47,8 +40,14 @@ function FromPhoto({ onRead }: { onRead: (digits: string) => void }) {
   }
   return (
     <>
-      <Button kind="soft" disabled={busy} onClick={() => input.current?.click()}><Camera className="size-5" /> {busy ? "Reading…" : "Read it from a photo"}</Button>
+      <Button kind="soft" disabled={busy} onClick={() => input.current?.click()}><Camera className="size-5" /> {busy ? "Reading…" : kind === "meter" ? "Take a photo of the meter" : "Take a photo of the bill"}</Button>
       <input ref={input} type="file" accept="image/*" capture="environment" hidden aria-label="Meter photo" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void read(file); }} />
+      {found.length ? (
+        <div>
+          <p className="pb-1 text-sm text-dim">Check it against the meter before saving.</p>
+          {found.length > 1 ? <div className="flex flex-wrap gap-2">{found.map((n) => <button key={n} type="button" onClick={() => onRead(n)} className="min-h-11 rounded-md bg-fill px-4 font-bold">{n}</button>)}</div> : null}
+        </div>
+      ) : null}
     </>
   );
 }
@@ -67,7 +66,8 @@ function MeterSheet({ account, start, onClose }: { account: UtilityAccount; star
       >
         {start ? <p className="text-sm text-dim">Your bill prints a present reading and the day it was taken. LifeSync counts from there.</p> : null}
         <Field spec={{ name: "value", label: "Meter number", numeric: true }} value={value} onChange={setValue} />
-        {start ? <Field spec={{ name: "date", label: "Day it was taken", type: "date" }} value={date} onChange={setDate} /> : <FromPhoto onRead={setValue} />}
+        {start ? <Field spec={{ name: "date", label: "Day it was taken", type: "date" }} value={date} onChange={setDate} /> : null}
+        <FromPhoto kind={start ? "bill" : "meter"} floor={start ? undefined : (account.cycle?.readings.at(-1)?.value ?? account.cycle?.start)} onRead={(n, when) => { setValue(n); if (when) setDate(when); }} />
         <div className="pt-2"><Button type="submit">Save reading</Button></div>
       </form>
     </Sheet>

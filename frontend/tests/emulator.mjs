@@ -47,6 +47,26 @@ try {
     await reading.getByRole("button", { name: "Save reading" }).click();
     await see("Now read your meter");
     console.log("ok  meter guard works in the installed app");
+    // The phone's own text reader, on a picture with a number on it.
+    const read = await page.evaluate(async () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 900;
+      canvas.height = 300;
+      const paint = canvas.getContext("2d");
+      paint.fillStyle = "white";
+      paint.fillRect(0, 0, 900, 300);
+      paint.fillStyle = "black";
+      paint.font = "bold 150px sans-serif";
+      paint.fillText("05142 kWh", 40, 200);
+      const found = await window.Capacitor.Plugins.Ocr.process({ image: canvas.toDataURL("image/png") });
+      return found.results.map((r) => r.text).join(" ");
+    });
+    if (!read.includes("5142")) throw new Error(`The phone read "${read}" instead of 05142`);
+    console.log("ok  the phone reads a printed number from a picture without any key");
+    await page.waitForTimeout(2000);
+    const pending = await page.evaluate(async () => (await window.Capacitor.Plugins.LocalNotifications.getPending()).notifications.length);
+    if (!pending) throw new Error("No reminder was handed to Android");
+    console.log(`ok  ${pending} reminders are waiting in Android`);
     await shot("home");
 
     await go("/bills");
@@ -57,8 +77,6 @@ try {
     await page.waitForTimeout(5000);
     sh("input keyevent KEYCODE_HOME");
     await new Promise((done) => setTimeout(done, 5000));
-    const alarms = sh("dumpsys alarm").split("\n").filter((line) => line.includes(ID)).length;
-    console.log(alarms ? `ok  reminders are scheduled with Android (${alarms} lines)` : "note no reminder alarm seen");
   }
 } catch (error) {
   await shot("failure");

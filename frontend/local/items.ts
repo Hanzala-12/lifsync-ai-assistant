@@ -211,7 +211,7 @@ export function deliverDueReminders(db: Database): boolean {
     const latest = db.fills.filter((f) => f.medication_id === medication.id).sort((a, b) => b.fill_date.localeCompare(a.fill_date))[0];
     if (!medication.is_active || !latest || latest.reminder_sent || latest.next_refill_date > addDays(today, 3)) continue;
     latest.reminder_sent = true;
-    notify(db, "medication_refill", "Medicine refill due", `${medication.name} needs a refill by ${latest.next_refill_date}.`);
+    notify(db, "medication_refill", "Medicine refill due", `${medication.name} needs a refill by ${new Date(`${latest.next_refill_date}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}.`);
     changed = true;
   }
   return changed;

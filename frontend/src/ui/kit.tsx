@@ -112,13 +112,12 @@ export function Row({ icon: Icon, tone = "plain", lead, title, detail, value, no
   );
 }
 
-export function Empty({ icon: Icon, title, hint, children }: { icon: LucideIcon; title: string; hint: string; children?: ReactNode }) {
+export function Empty({ title, hint, children }: { icon?: LucideIcon; title: string; hint: string; children?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center px-8 py-14 text-center">
-      <Icon aria-hidden className="size-10 text-dim" strokeWidth={1.5} />
-      <p className="mt-4 text-xl font-bold tracking-tight">{title}</p>
-      <p className="mt-1.5 max-w-72 text-[15px] leading-snug text-dim">{hint}</p>
-      {children ? <div className="mt-5 flex w-full max-w-60 flex-col gap-2">{children}</div> : null}
+    <div className="py-10">
+      <p className="wide text-[24px] font-extrabold leading-tight">{title}</p>
+      <p className="mt-1.5 max-w-80 text-base leading-snug text-dim">{hint}</p>
+      {children ? <div className="mt-5 flex w-full flex-col gap-2">{children}</div> : null}
     </div>
   );
 }
@@ -142,9 +141,9 @@ export function Button({ children, onClick, kind = "main", type = "button", disa
 
 export function Segments<T extends string>({ value, options, onChange }: { value: T; options: Array<[T, string]>; onChange: (v: T) => void }) {
   return (
-    <div className="mt-1 flex rounded-full bg-fill p-1">
+    <div className="-mx-4 flex border-b border-line px-4">
       {options.map(([key, label]) => (
-        <button key={key} type="button" aria-pressed={value === key} onClick={() => { tap(); onChange(key); }} className={`min-h-10 flex-1 rounded-full text-sm font-semibold ${value === key ? "bg-raised text-ink shadow-sm" : "text-dim"}`}>
+        <button key={key} type="button" aria-pressed={value === key} onClick={() => { tap(); onChange(key); }} className={`-mb-px min-h-12 flex-1 border-b-[3px] text-[15px] font-bold ${value === key ? "border-ink text-ink" : "border-transparent text-dim"}`}>
           {label}
         </button>
       ))}

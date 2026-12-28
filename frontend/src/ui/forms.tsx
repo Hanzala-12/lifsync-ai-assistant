@@ -1,3 +1,4 @@
+import { searchModels } from "@/lib/vehicleList";
 import { readFamilyMessage } from "@/lib/family";
 import { canReadWebsites } from "@/local/http";
 import { toast } from "sonner";
@@ -61,18 +62,42 @@ export function AddAccount({ onClose, onAdded }: Props & { onAdded?: (path: stri
 }
 
 export function AddVehicle({ onClose, onAdded }: Props & { onAdded?: () => void }) {
+  const [query, setQuery] = useState("");
+  const [picked, setPicked] = useState<{ name: string; fuel: string } | null>(null);
+  if (picked) {
+    return (
+      <Form
+        title={picked.name}
+        submit="Add vehicle"
+        onClose={onClose}
+        fields={[
+          { name: "fuel_type", label: "Fuel", value: picked.fuel, options: [["petrol", "Petrol"], ["diesel", "Diesel"], ["cng", "CNG"], ["electric", "Electric"]] },
+          { name: "license_plate", label: "Number plate", optional: true },
+        ]}
+        onSubmit={(v) => run(async () => { await createVehicle({ name: picked.name, fuel_type: v.fuel_type as "petrol", license_plate: v.license_plate || null }); onAdded?.(); }, "Vehicle added.")}
+      />
+    );
+  }
+  const typed = query.trim();
   return (
-    <Form
-      title="Add a vehicle"
-      submit="Add vehicle"
-      onClose={onClose}
-      fields={[
-        { name: "name", label: "Name", placeholder: "Honda CD 70" },
-        { name: "fuel_type", label: "Fuel", options: [["petrol", "Petrol"], ["diesel", "Diesel"], ["cng", "CNG"], ["electric", "Electric"]] },
-        { name: "license_plate", label: "Number plate", optional: true },
-      ]}
-      onSubmit={(v) => run(async () => { await createVehicle({ name: v.name, fuel_type: v.fuel_type as "petrol", license_plate: v.license_plate || null }); onAdded?.(); }, "Vehicle added.")}
-    />
+    <Sheet title="Add a vehicle" onClose={onClose}>
+      <Field spec={{ name: "search", label: "Search car or bike", placeholder: "Alto, CD 70, Civic…" }} value={query} onChange={setQuery} />
+      <ul className="mt-2 h-[50dvh] divide-y divide-line overflow-y-auto">
+        {searchModels(typed, 100).map((m) => (
+          <li key={m.name}>
+            <button type="button" onClick={() => setPicked(m)} className="flex min-h-12 w-full items-center justify-between gap-3 text-left active:bg-fill">
+              <span className="font-semibold">{m.name}</span>
+              <span className="text-sm text-dim">{m.kind}</span>
+            </button>
+          </li>
+        ))}
+        {typed ? (
+          <li>
+            <button type="button" onClick={() => setPicked({ name: typed, fuel: "petrol" })} className="min-h-12 w-full text-left font-semibold underline">Use “{typed}”</button>
+          </li>
+        ) : null}
+      </ul>
+    </Sheet>
   );
 }
 

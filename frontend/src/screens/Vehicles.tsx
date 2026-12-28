@@ -52,11 +52,11 @@ export function Vehicles() {
           {list.length > 1 ? (
             <div className="scrollbar-none flex gap-2 overflow-x-auto py-1">
               {list.map((v) => (
-                <button key={v.id} type="button" aria-pressed={v.id === id} onClick={() => setSelected(v.id)} className={`min-h-10 shrink-0 rounded-full px-4 text-sm font-semibold ${v.id === id ? "bg-tint text-brand" : "bg-surface text-dim"}`}>{v.name}</button>
+                <button key={v.id} type="button" aria-pressed={v.id === id} onClick={() => setSelected(v.id)} className={`min-h-11 shrink-0 border-b-[3px] px-1 text-[15px] font-bold ${v.id === id ? "border-ink" : "border-transparent text-dim"}`}>{v.name}</button>
               ))}
             </div>
           ) : null}
-          <div className="mt-2 rounded-3xl bg-surface p-5">
+          <div className="mt-2 border-b border-line pb-4">
             <p className="text-sm font-medium text-dim">{current.name}, this month</p>
             <p className="mt-1 text-4xl font-bold">{rupees(summary.data?.total_spend_this_month ?? 0)}</p>
             <p className="mt-1 text-sm text-dim">{summary.data?.total_litres_this_month ?? 0} litres</p>
@@ -77,16 +77,16 @@ export function Vehicles() {
         {price ? (
           <>
             {([["Petrol", price.petrol_price], ["Diesel", price.diesel_hsd_price], ["Light diesel", price.diesel_lsd_price], ["Kerosene", price.kerosene_price]] as const).map(([name, value]) =>
-              value ? <Row key={name} title={name} value={`Rs ${value.toFixed(2)}`} /> : null,
+              value ? <Row key={name} title={name} value={`Rs ${Number.isInteger(value) ? value : value.toFixed(2)}`} /> : null,
             )}
-            <p className="px-3 py-2 text-[13px] text-dim">From {price.source_name}, from {shortDate(price.revision_date)}</p>
+            <p className="px-3 py-2 text-[13px] text-dim">{price.source_name} prices since {shortDate(price.revision_date)} {price.revision_date.slice(0, 4)}</p>
           </>
         ) : null}
         <Row icon={RefreshCw} title={fetching ? "Getting prices…" : "Get today's prices"} detail={canReadWebsites() ? undefined : "Works in the Android app"} onClick={() => void updatePrices()} />
         <Row icon={Calculator} title="Estimate monthly cost" onClick={() => setSheet("estimate")} />
       </Group>
 
-      {current ? <div className="mt-4"><Button kind="danger" onClick={() => setSheet("remove")}><Trash2 className="size-5" /> Remove {current.name}</Button></div> : null}
+      {current ? <Group><Row icon={Trash2} tone="bad" title={`Remove ${current.name}`} onClick={() => setSheet("remove")} /></Group> : null}
 
       {sheet === "vehicle" ? <AddVehicle onClose={() => setSheet(null)} /> : null}
       {sheet === "fuel" ? <AddFuel vehicleId={id} onClose={() => setSheet(null)} /> : null}

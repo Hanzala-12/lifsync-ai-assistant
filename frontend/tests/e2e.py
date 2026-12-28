@@ -89,6 +89,27 @@ with sync_playwright() as p:
     see("30 over 200")
     print("ok  meter guard")
 
+    # A photo can only be read in the Android app or with a key.
+    page.get_by_role("button", name="Add today's reading").click()
+    see("The Android app can read the number from a photo.")
+    page.keyboard.press("Escape")
+
+    # Vehicles are picked from a searchable list.
+    page.goto(BASE + "/vehicles")
+    page.get_by_role("button", name="Add a vehicle").first.click()
+    dialog().get_by_label("Search car or bike").fill("alto")
+    dialog().get_by_role("button", name="Suzuki Alto").click()
+    dialog().get_by_role("button", name="Add vehicle").click()
+    see("Suzuki Alto, this month")
+    print("ok  vehicle search")
+
+    # PSO's page dates old tables too; the newest date is the one in force.
+    newest = page.evaluate("async () => (await import('/local/fuelPrices.ts')).latestEffective('Effective From: December 26, 2026 Petrol 305 Effective From 2022-08-16')")
+    assert newest == "2026-12-26", newest
+    found = page.evaluate("async () => (await import('/lib/readPhoto.ts')).likelyReadings(['kWh 0 5 1 4 2', '2019', '220V'], 5100)")
+    assert found[0] == "5142", found
+    print("ok  price date and reading choice")
+
     # Urdu.
     page.goto(BASE + "/settings")
     page.get_by_role("button", name="اردو").click()

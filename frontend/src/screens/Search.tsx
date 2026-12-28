@@ -20,7 +20,7 @@ export function Search() {
 
   return (
     <Screen title="Search" back>
-      <div className="pt-1"><input autoFocus aria-label="Search" type="search" placeholder="Bills, files, companies" value={query} onChange={(e) => setParams(e.target.value ? { q: e.target.value } : {}, { replace: true })} className="min-h-12 w-full rounded-full border-0 bg-surface px-4 text-base" /></div>
+      <div className="pt-1"><input autoFocus aria-label="Search" type="search" placeholder="Bills, files, companies" value={query} onChange={(e) => setParams(e.target.value ? { q: e.target.value } : {}, { replace: true })} className="min-h-12 w-full rounded-md border-0 bg-fill px-4 text-base" /></div>
       {!result ? (
         <Empty icon={SearchIcon} title="Search everything" hint="Type at least two letters." />
       ) : nothing ? (

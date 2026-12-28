@@ -1,3 +1,4 @@
+import { DATA_UPDATED_EVENT } from "@/lib/api";
 import { t as tr } from "@/lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
@@ -66,7 +67,14 @@ function useSystemLook() {
     const sync = () => void syncLocalReminders().catch(console.error);
     sync();
     document.addEventListener("visibilitychange", sync);
-    return () => document.removeEventListener("visibilitychange", sync);
+    // And after any change, while the app is still awake to finish the job.
+    let timer = 0;
+    const changed = () => { clearTimeout(timer); timer = window.setTimeout(sync, 800); };
+    window.addEventListener(DATA_UPDATED_EVENT, changed);
+    return () => {
+      document.removeEventListener("visibilitychange", sync);
+      window.removeEventListener(DATA_UPDATED_EVENT, changed);
+    };
   }, []);
 }
 

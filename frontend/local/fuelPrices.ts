@@ -13,6 +13,12 @@ const price = (raw: string | undefined | null) => {
   return value >= 20 && value <= 1200 ? value : undefined;
 };
 
+/** The page dates each fuel table, some as "December 26, 2026" and old ones as "2022-08-16". The newest is the one in force. */
+export function latestEffective(text: string): string | undefined {
+  const dates = [...text.matchAll(/Effective From:?\s*(\d{4}-\d{2}-\d{2}|[A-Za-z]{3,9}\.? \d{1,2},? \d{4})/gi)].map((m) => (/^\d/.test(m[1]) ? m[1] : dateKey(new Date(m[1].replace(".", "")))));
+  return dates.filter((d) => /^\d{4}-/.test(d)).sort().at(-1);
+}
+
 export function parsePso(html: string): Omit<Found, "source_name" | "source_url"> {
   const document = parseHtml(html);
   const names: Array<[string, string[]]> = [
@@ -27,8 +33,7 @@ export function parsePso(html: string): Omit<Found, "source_name" | "source_url"
     const field = names.find(([, keys]) => keys.some((k) => name?.includes(k)))?.[0];
     if (field && price(value)) prices[field] = price(value);
   });
-  const effective = [...pageText(html).matchAll(/Effective From:\s*(\d{4}-\d{2}-\d{2})/gi)].map((m) => m[1]).sort();
-  return { prices, revision_date: effective.at(-1) ?? dateKey() };
+  return { prices, revision_date: latestEffective(pageText(html)) ?? dateKey() };
 }
 
 export function parsePricesFromText(text: string): Omit<Found, "source_name" | "source_url"> {
@@ -71,12 +76,6 @@ async function scrape(): Promise<{ found: Found | null; steps: Row[] }> {
   return { found: null, steps };
 }
 
-const nextRevision = () => {
-  // Pakistan revises notified fuel prices on the 1st and 16th.
-  const today = new Date();
-  return dateKey(today.getDate() < 16 ? new Date(today.getFullYear(), today.getMonth(), 16) : new Date(today.getFullYear(), today.getMonth() + 1, 1));
-};
-
 const current = (db: Database) => db.fuelHistory.at(-1);
 
 function record(db: Database, found: Found): Row {
@@ -99,7 +98,7 @@ function record(db: Database, found: Found): Row {
 route("GET", "/api/fuel/prices/current", ({ db }) => {
   const row = current(db);
   if (!row) fail(404, "No fuel prices saved yet.");
-  return { ...row, next_revision_date: nextRevision() };
+  return row;
 });
 route("GET", "/api/fuel/prices/history", ({ db, query }) => {
   const page = paginate([...db.fuelHistory].reverse(), query, 10);
@@ -115,7 +114,7 @@ route("POST", "/api/fuel/prices/fetch", async ({ db }) => {
   log.id = uid();
   db.fuelFetches = [...db.fuelFetches, log].slice(-30);
   const empty = Object.fromEntries(FIELDS.flatMap((f) => [[`${f}_price`, null], [`${f}_change`, null]]));
-  return { ...empty, source_name: null, source_url: null, revision_date: null, ...(row ?? {}), status: log.status, message, log_id: log.id, warning: null, steps, current: row ? { ...row, next_revision_date: nextRevision() } : null };
+  return { ...empty, source_name: null, source_url: null, revision_date: null, ...(row ?? {}), status: log.status, message, log_id: log.id, warning: null, steps, current: row };
 });
 
 export const staleFuelPrices = (db: Database) => !current(db) || current(db)!.fetched_at.slice(0, 10) < addDays(dateKey(), -1);
