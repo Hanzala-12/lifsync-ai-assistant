@@ -20,7 +20,7 @@ adb uninstall $ID
 echo "== test APK: use the app"
 adb install apk/lifesync-debug.apk
 adb shell pm grant $ID android.permission.POST_NOTIFICATIONS || true
-node frontend/tests/emulator.mjs
+node frontend/tests/emulator.mjs || { adb logcat -d | grep -iE -A20 "FATAL EXCEPTION|render process|lowmemorykiller|am_crash|has died" | head -80; exit 1; }
 
 echo "== Android's own backup brings the data back after a reinstall"
 adb shell bmgr enable true
