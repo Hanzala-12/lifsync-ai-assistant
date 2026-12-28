@@ -48,7 +48,7 @@ export function MeterFace({ used, projected, level }: { used: number | null; pro
 const stateIcon = { over: CircleAlert, close: CircleAlert, old: Clock, ended: Clock, first: Clock, few: Clock, start: Clock, none: Clock, ok: CircleCheck };
 
 /** The electricity month: the reading, where it is heading, and the one thing to do. */
-export function MeterHero({ account, onAdd, onOpen, primary = false, children }: { account?: UtilityAccount; onAdd?: () => void; onOpen?: () => void; primary?: boolean; children?: ReactNode }) {
+export function MeterHero({ account, onAdd, onOpen, primary = false, compact, children }: { account?: UtilityAccount; onAdd?: () => void; onOpen?: () => void; primary?: boolean; compact?: boolean; children?: ReactNode }) {
   const [sheet, setSheet] = useState<"start" | "read" | null>(null);
   const status = account?.cycle ? meterStatus(account.cycle, dateKey()) : null;
   const live = status && !status.stale ? status : null;
@@ -59,7 +59,7 @@ export function MeterHero({ account, onAdd, onOpen, primary = false, children }:
   const act = () => (says.action === "add" ? onAdd?.() : setSheet(says.action));
   const face = <MeterFace used={known ? known.used : null} projected={says.state === "ok" || says.state === "close" ? known?.projected : null} level={known?.level} />;
   return (
-    <section aria-label="Electricity units" className="mt-2 rounded-panel bg-surface p-4">
+    <section aria-label="Electricity units" className="mt-2 rounded-panel border border-line bg-surface p-4">
       <p className="flex items-baseline justify-between gap-3 pb-2.5 text-sm font-semibold text-dim">
         <span className="min-w-0 truncate">{account ? accountName(account) : "Electricity"}</span>
         {live && !live.ended ? <span className="shrink-0">{live.daysLeft} days left</span> : null}
@@ -69,7 +69,7 @@ export function MeterHero({ account, onAdd, onOpen, primary = false, children }:
         <span className={`flex items-center gap-1.5 font-extrabold ${tone}`}><Icon aria-hidden weight="fill" className="size-5 shrink-0" /><span>{says.title}</span></span>
         <span className="mt-0.5 block">{says.text}</span>
       </p>
-      <div className="mt-3"><Button kind={says.needed && primary ? "main" : "soft"} onClick={act}>{{ add: "Add your meter", start: "Enter the reading on your last bill", read: "Add reading" }[says.action]}</Button></div>
+      {compact && !says.needed ? null : <div className="mt-3"><Button kind={says.needed && primary ? "main" : "soft"} onClick={act}>{{ add: "Add your meter", start: "Enter the reading on your last bill", read: "Add reading" }[says.action]}</Button></div>}
       {children}
       {sheet && account ? <MeterSheet account={account} start={sheet === "start"} onClose={() => setSheet(null)} /> : null}
     </section>

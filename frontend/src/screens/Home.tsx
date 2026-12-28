@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bell, ChartColumn, Check, CircleAlert, FileText, Fuel, Lock, Pill, ReceiptText, Search, Settings, type LucideIcon } from "../ui/icons";
+import { Bell, ChartColumn, Check, ChevronRight, CircleAlert, CircleCheckBig, FileText, Fuel, Lock, MessageCircle, Pill, ReceiptText, Search, Settings, Zap, type LucideIcon } from "../ui/icons";
 import { clearDemoData, getDashboardUpcoming, getDemoStatus, listItems, listNotifications, listUtilityAccounts, seedDemoData } from "@/lib/services";
-import { daysFromNow, run, rupees, tap, useData } from "../ui/data";
+import { daysFromNow, run, tap, useData, when } from "../ui/data";
 import { Dot } from "../ui/dot";
 import { accountName, billIsOld } from "../ui/bill";
 import { canReadWebsites } from "@/local/http";
@@ -43,9 +43,10 @@ export function Home() {
 
   const payable = items.filter((i) => i.kind !== "medication" && i.amount_pkr && (!i.due_date || daysFromNow(i.due_date) <= 30));
   const total = payable.reduce((sum, i) => sum + (i.amount_pkr ?? 0), 0);
-  const urgent = things[0]?.tone === "bad" || things[0]?.tone === "warn";
-  // One lime button at a time: a reading that is needed, unless something is late or due now.
-  const readFirst = says.needed && !urgent;
+  const late = payable.some((i) => i.status === "overdue");
+  const firstBill = payable.find((i) => i.kind === "bill");
+  // One lime button at a time: paying, else a reading that is needed, else the first thing in the list.
+  const readFirst = says.needed && !firstBill;
 
   const ready = Boolean(upcoming.data && accounts.data && anyTask.data);
   const steps: Array<[string, boolean, () => void]> = [
@@ -65,9 +66,12 @@ export function Home() {
   const newer = canReadWebsites() ? saved.filter(billIsOld) : [];
   const needsBackup = backupDue(!demo.data?.active && Boolean(items.length || saved.length));
   const places: Array<[string, LucideIcon, () => void]> = [
+    ["Bills", ReceiptText, () => navigate("/bills")],
+    ["Meter", Zap, () => (meter ? navigate(`/bills/${meter.id}`) : setAdding("meter"))],
     ["Medicines", Pill, () => navigate("/medicines")],
     ["Fuel", Fuel, () => navigate("/vehicles")],
     ["Documents", FileText, () => { vault.viewing = false; navigate("/files"); }],
+    ["Tasks", CircleCheckBig, () => navigate("/tasks")],
     ["Spending", ChartColumn, () => navigate("/spending")],
     ["Vault", Lock, () => { vault.viewing = true; navigate("/files"); }],
   ];
@@ -91,8 +95,35 @@ export function Home() {
             <p className="flex items-center justify-between gap-3 text-sm text-dim">Sample data<button type="button" className="min-h-12 min-w-12 px-2 font-bold text-ink underline" onClick={() => void run(clearDemoData, "Sample data removed.")}>Remove</button></p>
           ) : null}
 
-          {meters.length > 1 && meters.length < 4 ? <Segments value={meter!.id} options={meters.map((a) => [a.id, accountName(a)])} onChange={setPicked} /> : null}
-          <MeterHero key={meter?.id} account={meter} primary={readFirst} onAdd={() => setAdding("meter")} onOpen={meter ? () => navigate(`/bills/${meter.id}`) : undefined} />
+          <button type="button" onClick={() => { tap(); navigate("/chat"); }} className="mt-2 flex min-h-14 w-full items-center gap-3 rounded-panel border border-line bg-surface px-4 text-start active:bg-fill">
+            <MessageCircle aria-hidden weight="fill" className="size-5 shrink-0 text-dim" />
+            <span className="min-w-0 flex-1 text-dim">Ask about your home…</span>
+            <ChevronRight aria-hidden className="flip-rtl size-4 shrink-0 text-dim" />
+          </button>
+
+          {items.length ? (
+            <section className="mt-5">
+              <p className="text-sm font-medium text-dim">To pay in the next 30 days</p>
+              <div className="mt-1 flex flex-wrap items-end justify-between gap-3">
+                <p dir="ltr" className="text-figure font-extrabold tracking-tight"><span className="me-1.5 text-title tracking-normal text-dim">Rs</span>{total.toLocaleString("en-PK")}</p>
+                {firstBill ? <button type="button" onClick={() => { tap(); navigate(`${firstBill.path}?pay=1`); }} className="min-h-12 shrink-0 rounded-full bg-brand px-6 font-extrabold text-on-brand transition-transform active:scale-95">Pay</button> : null}
+              </div>
+              <p className={`mt-2 flex items-center gap-1.5 text-sm ${late ? "font-bold text-bad" : "text-dim"}`}>{late ? <CircleAlert aria-hidden weight="fill" className="size-4 shrink-0" /> : null}<span>{payable.length ? `${payable.length} payment${payable.length > 1 ? "s" : ""}${payable[0].due_date ? `, first ${when(payable[0].due_date).toLowerCase()}` : ""}` : "Nothing to pay right now."}</span></p>
+            </section>
+          ) : null}
+
+          <nav aria-label="Your home" className="mt-5 grid grid-cols-4 gap-y-3">
+            {places.map(([label, icon, open]) => (
+              <button key={label} type="button" onClick={() => { tap(); open(); }} className="flex min-h-20 flex-col items-center justify-center gap-1.5 rounded-control text-xs font-bold active:bg-fill"><Dot icon={icon} />{label}</button>
+            ))}
+          </nav>
+
+          {meter ? (
+            <section className="mt-6">
+              {meters.length > 1 && meters.length < 4 ? <Segments value={meter.id} options={meters.map((a) => [a.id, accountName(a)])} onChange={setPicked} /> : null}
+              <MeterHero compact key={meter.id} account={meter} primary={readFirst} onOpen={() => navigate(`/bills/${meter.id}`)} />
+            </section>
+          ) : null}
 
           {showSetup ? (
             <Group title="Set up your home" aside={<button type="button" className="-my-3 min-h-12 px-2 font-semibold underline" onClick={() => { localStorage.setItem(SETUP, "done"); setSetup("done"); }}>Hide</button>}>
@@ -107,9 +138,8 @@ export function Home() {
             <section className="mt-7">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 pb-2">
                 <h2 className="text-title font-extrabold">Next</h2>
-                {total ? <span className="text-sm text-dim">{rupees(total)} to pay in 30 days</span> : null}
               </div>
-              <NextList things={things.slice(0, SHOWN)} lead={!readFirst} />
+              <NextList things={things.slice(0, SHOWN)} lead={!readFirst && !firstBill} />
               {things.length > SHOWN ? <button type="button" className="min-h-12 w-full text-start font-bold underline" onClick={() => { tap(); navigate("/tasks"); }}>See all {things.length}</button> : null}
             </section>
           ) : !nothing ? (
@@ -127,11 +157,6 @@ export function Home() {
             </Group>
           ) : null}
 
-          <nav aria-label="Your home" className="places mt-7 grid gap-y-2">
-            {places.map(([label, icon, open]) => (
-              <button key={label} type="button" onClick={() => { tap(); open(); }} className="flex min-h-20 flex-col items-center justify-center gap-1.5 rounded-control text-xs font-bold active:bg-fill"><Dot icon={icon} />{label}</button>
-            ))}
-          </nav>
         </>
       )}
 

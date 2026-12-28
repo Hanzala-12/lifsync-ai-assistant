@@ -1,19 +1,36 @@
 import * as I from "./icons";
 import type { Tone } from "./data";
 
-/** Calm category colours, so that red and amber stand out. */
+/** Each kind of thing keeps its own colour everywhere. The colours are in theme.css. */
 const colours = new Map<I.LucideIcon, string>([
-  [I.Zap, "blue"], [I.ReceiptText, "blue"], [I.Flame, "blue"], [I.Drop, "blue"], [I.Wifi, "blue"],
-  [I.Pill, "mauve"], [I.Heartbeat, "mauve"],
-  [I.Fuel, "teal"], [I.Car, "teal"], [I.CircleCheckBig, "teal"], [I.ListTodo, "teal"],
-  [I.FileText, "violet"], [I.FileUp, "violet"], [I.Image, "violet"], [I.Camera, "violet"], [I.Television, "violet"],
+  [I.Zap, "yellow"],
+  [I.Pill, "pink"],
+  [I.Television, "violet"],
+  [I.Heartbeat, "green"],
+  [I.Fuel, "blue"],
+  [I.Car, "blue"],
+  [I.Flame, "orange"],
+  [I.Drop, "aqua"],
+  [I.Wifi, "indigo"],
+  [I.CircleCheckBig, "green"],
+  [I.CircleAlert, "orange"],
+  [I.Trash2, "red"],
+  [I.ReceiptText, "cream"],
+  [I.ChartColumn, "indigo"],
+  [I.Camera, "blue"],
+  [I.FileText, "violet"],
+  [I.FileUp, "violet"],
+  [I.MessageCircle, "green"],
+  [I.Lock, "yellow"],
+  [I.Bell, "pink"],
+  [I.ListTodo, "green"],
 ]);
 
 export function Dot({ icon: Icon, tone }: { icon: I.LucideIcon; tone?: Tone }) {
-  const color = tone === "bad" || tone === "warn" ? `var(--${tone})` : `var(--cat-${colours.get(Icon) ?? "grey"})`;
+  const colour = tone === "bad" ? "red" : tone === "warn" ? "orange" : (colours.get(Icon) ?? "grey");
   return (
-    <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-fill" style={{ color }}>
-      <Icon weight="fill" className="size-6" />
+    <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full text-on-icon" style={{ background: `var(--icon-${colour})` }}>
+      <Icon weight="fill" className="size-[22px]" />
     </span>
   );
 }

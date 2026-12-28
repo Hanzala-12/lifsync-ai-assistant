@@ -51,9 +51,6 @@ select { appearance: none; padding-right: 40px; background-image: url("data:imag
 [dir="rtl"] :is(.leading-tight, .leading-snug, .text-title) { line-height: 1.7; }
 [dir="rtl"] select { padding-right: 12px; padding-left: 40px; background-position: left 12px center; }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
-/* The small row of places on Home: five across, three across when the text is bigger. */
-.places { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-inline: -8px; }
-[data-size="115"] .places, [data-size="130"] .places { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 /* The question box sits on the bottom bar, or on the keyboard while typing. */
 .ask-bar { bottom: var(--bar); }
 .typing .ask-bar { bottom: 0; }

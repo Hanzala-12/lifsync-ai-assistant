@@ -17,11 +17,30 @@ type PaperProps = {
   paidOn?: string;
   /** Just marked as paid on this screen, so the stamp lands. */
   landing?: boolean;
+  months?: Array<{ month: string; units: number }>;
   onOpen?: () => void;
   children?: ReactNode;
 };
 
-export function Paper({ company, name, reference, month, amount, lines, status, tone = "plain", paidOn, landing, onOpen, children }: PaperProps) {
+/** Units month by month, with this bill's month lit. */
+function Months({ months }: { months: Array<{ month: string; units: number }> }) {
+  const top = Math.max(...months.map((m) => m.units), 1);
+  const [before, now] = months.slice(-2);
+  const change = now.units - before.units;
+  return (
+    <span className="mt-4 block border-t border-edge pt-3">
+      <span aria-hidden dir="ltr" className="flex h-12 items-end gap-1">
+        {months.map((m, i) => <span key={m.month} className={`min-w-0 flex-1 rounded-t-paper ${i === months.length - 1 ? "bg-brand" : "bg-ink/25"}`} style={{ height: `${Math.max(6, (m.units / top) * 100)}%` }} />)}
+      </span>
+      <span className="mt-1.5 flex flex-wrap justify-between gap-x-3 text-sm">
+        <span className="text-dim">Units, last {months.length} months</span>
+        <span className="font-bold">{change === 0 ? `Same as ${monthName(before.month)}` : `${Math.abs(change)} ${change > 0 ? "more" : "fewer"} than ${monthName(before.month)}`}</span>
+      </span>
+    </span>
+  );
+}
+
+export function Paper({ company, name, reference, month, amount, lines, status, tone = "plain", paidOn, landing, months, onOpen, children }: PaperProps) {
   const paid = paidOn !== undefined;
   const body = (
     <>
@@ -47,6 +66,7 @@ export function Paper({ company, name, reference, month, amount, lines, status, 
           {lines.map(([label, value]) => <span key={label} className="flex justify-between gap-3 py-0.5 text-sm"><span className="text-dim">{label}</span><span className="text-end font-bold">{value}</span></span>)}
         </span>
       ) : null}
+      {months && months.length > 1 ? <Months months={months} /> : null}
     </>
   );
   return (
@@ -87,6 +107,7 @@ export function BillPaper({ account, full, landing, onOpen, children }: { accoun
       tone={bill && !paid ? dueTone(bill.due_date) : "plain"}
       paidOn={paid ? (bill.paid_at ? shortDate(bill.paid_at) : "") : undefined}
       landing={landing}
+      months={full ? undefined : account.history?.slice(-12)}
       onOpen={onOpen}
     >
       {children}

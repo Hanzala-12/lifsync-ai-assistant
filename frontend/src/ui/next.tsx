@@ -109,7 +109,7 @@ export function NextList({ things, lead }: { things: NextThing[]; lead: boolean 
   const [open, setOpen] = useState<DashboardUpcomingItem | null>(null);
   return (
     <>
-      <ul className="-mx-4 divide-y divide-line border-y border-line">
+      <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
         {things.map((thing, i) => <NextRow key={thing.key} thing={thing} main={lead && i === 0} onOpen={thing.item ? () => setOpen(thing.item!) : undefined} />)}
       </ul>
       {open ? <NextSheet item={open} onClose={() => setOpen(null)} /> : null}

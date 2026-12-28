@@ -69,14 +69,14 @@ export const Note = ({ children, alert }: { children: ReactNode; alert?: boolean
 
 export function Group({ title, aside, plain, children }: { plain?: boolean; title?: string; aside?: ReactNode; children: ReactNode }) {
   return (
-    <section className="mt-7">
+    <section className="mt-6">
       {title ? (
         <div className="flex items-baseline justify-between gap-3 pb-2">
           <h2 className="text-base font-bold">{title}</h2>
           {aside ? <span className="text-sm font-medium text-dim">{aside}</span> : null}
         </div>
       ) : null}
-      <div className={plain ? "" : "-mx-4 divide-y divide-line border-y border-line"}>{children}</div>
+      <div className={plain ? "" : "divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface"}>{children}</div>
     </section>
   );
 }

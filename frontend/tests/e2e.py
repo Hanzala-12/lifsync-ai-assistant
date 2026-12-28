@@ -152,7 +152,7 @@ with sync_playwright() as p:
     # The home screen leads to every part of the house.
     page.goto(BASE + "/dashboard")
     see("You are 30 units over 200 this month.")
-    for tile, path in [("Medicines", "/medicines"), ("Fuel", "/vehicles"), ("Documents", "/files"), ("Spending", "/spending"), ("Vault", "/files")]:
+    for tile, path in [("Bills", "/bills"), ("Tasks", "/tasks"), ("Medicines", "/medicines"), ("Fuel", "/vehicles"), ("Documents", "/files"), ("Spending", "/spending"), ("Vault", "/files")]:
         page.goto(BASE + "/dashboard")
         page.get_by_role("button", name=tile, exact=True).click()
         page.wait_for_url("**" + path)
@@ -270,7 +270,7 @@ with sync_playwright() as p:
         page.get_by_role("button", name="Save backup").click()
     backup = Path(download.value.path()).read_bytes()
     page.goto(BASE + "/dashboard")
-    see("to pay in 30 days")
+    see("To pay in the next 30 days")
     assert page.get_by_text("Save a copy of your data").count() == 0
     print("ok  backup reminder")
 

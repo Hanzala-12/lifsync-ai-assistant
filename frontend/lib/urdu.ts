@@ -507,6 +507,7 @@ No. It stays on this phone. Only text and photos you ask the AI to read are sent
 
 // The meter, the Next list, paper bills and examples
 add(`
+Electricity, gas, internet, water|بجلی، گیس، انٹرنیٹ، پانی
 See original bill|اصل بل دیکھیں
 Original bill|اصل بل
 As the company shows it. You can download it.|جیسا کمپنی دکھاتی ہے۔ آپ اسے محفوظ کر سکتے ہیں۔
@@ -640,6 +641,8 @@ const PATTERNS: Array<[RegExp, string]> = [
   [/^At this pace you will cross 200 around (.+)\.$/, "اس رفتار سے {1} کے قریب 200 پار ہو جائیں گے۔"],
   [/^At this pace you will finish at about (\d+) units\.$/, "اس رفتار سے مہینہ تقریباً $1 یونٹ پر ختم ہو گا۔"],
   [/^Only (\d+) units left for (\d+) days?\.$/, "$2 دن کے لیے صرف $1 یونٹ باقی ہیں۔"],
+  [/^(\d+) (more|fewer) than (\w+)$/, "{3} سے $1 {2}"],
+  [/^Same as (\w+)$/, "{1} کے برابر"],
   [/^(\d+) of 200 units\. Open meter$/, "200 میں سے $1 یونٹ۔ میٹر کھولیں"],
   [/^(\d+) of 200 units$/, "200 میں سے $1 یونٹ"],
   [/^(\d+) over$/, "$1 زیادہ"],
