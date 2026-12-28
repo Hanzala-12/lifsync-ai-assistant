@@ -134,7 +134,11 @@ export function GetBill({ account, onClose, onBill }: { account: UtilityAccount;
         ) : null}
         {error ? <Note alert>{error}</Note> : null}
         {picture ? (
-          <Button type="submit" disabled={busy || !ready}>{busy ? "Getting your bill…" : "Get bill"}</Button>
+          <>
+            <Button type="submit" disabled={busy || !ready}>{busy ? "Getting your bill…" : "Get bill"}</Button>
+            {/* A way out when the company keeps refusing: their own page, inside the app. */}
+            {error && !busy && account.official_url ? <Button kind="soft" onClick={() => { onClose(); openOfficial(account, onBill); }}>Open official website</Button> : null}
+          </>
         ) : !busy ? (
           <>
             <Button onClick={() => void ask()}>Try again</Button>

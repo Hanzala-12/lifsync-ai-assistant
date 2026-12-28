@@ -27,7 +27,8 @@ export async function fetchPage(url: string, form?: Record<string, string>, from
   const response = await CapacitorHttp.request({
     url,
     method: form ? "POST" : "GET",
-    headers: form ? { ...HEADERS, "Content-Type": "application/x-www-form-urlencoded", ...(from ? { Referer: from } : {}) } : HEADERS,
+    // `from` is for a form that the page sends with its own script: say so the way a browser does.
+    headers: form ? { ...HEADERS, "Content-Type": "application/x-www-form-urlencoded", ...(from ? { Referer: from, Origin: new URL(from).origin, "X-Requested-With": "XMLHttpRequest", Accept: "*/*" } : {}) } : HEADERS,
     data: form ? new URLSearchParams(form).toString() : undefined,
     responseType: "text",
     connectTimeout: 20_000,

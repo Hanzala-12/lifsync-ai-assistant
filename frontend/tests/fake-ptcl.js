@@ -26,7 +26,7 @@ function sngpl(url, form, svg) {
   if (url.includes('captcha-image')) return { status: 200, text: svg };
   if (/\.(png|jpg|css)/.test(url)) return { status: 200, text: url.includes('.css') ? '.box { border: 2px solid #0a7; background: url(images/paper.png) }' : svg };
   if (!form) return { status: 200, text: `<html><body><form name="f" action="javascript:void(0)"><input type="hidden" name="as_fid" value="tok"/><input type="text" name="consumer"/><img src="captcha-image.jpg"/><input type="text" name="txtCaptcha"/></form></body></html>` };
-  if (!url.endsWith('/viewbill') || form.proc !== 'viewbill' || form.contype !== 'NewCon' || form.as_fid !== 'tok') return { status: 500, text: 'bad form' };
+  if (!url.endsWith('/viewbill') || form.proc !== 'viewbill' || form.contype !== 'NewCon' || Object.keys(form).sort().join() !== 'consumer,contype,proc,txtCaptcha') return { status: 500, text: 'bad form' };
   if (form.txtCaptcha !== 'aB12cD') return { status: 200, text: 'Invalid Captcha' };
   if (form.consumer !== '11111111111') return { status: 200, text: 'Incorrect Consumer Number' };
   return { status: 200, text: `<html><head><title>SNGPL - Web Bill</title><link rel="stylesheet" href="css/paper.css"/><script>window.top.__ran = true;</script></head>

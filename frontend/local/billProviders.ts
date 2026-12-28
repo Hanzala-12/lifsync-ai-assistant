@@ -180,7 +180,7 @@ export const isPtcl = (provider: string) => provider.startsWith("PTCL");
 /** Companies whose own website shows the bill after the person types a picture code. */
 export const needsCode = (provider: string) => isDisco(provider) || isPtcl(provider) || provider === "SNGPL";
 
-export type CodeSession = { provider: string; url: string; get: boolean; fields: Record<string, string>; referenceName: string; codeName: string; suffix: { name: string; U: string; R: string } | null; phoneName?: string };
+export type CodeSession = { provider: string; url: string; get: boolean; fields: Record<string, string>; referenceName: string; codeName: string; suffix: { name: string; U: string; R: string } | null; phoneName?: string; picture?: string };
 export type CodeChallenge = { session: CodeSession; image: string };
 
 /** Reads the search form on an already loaded page, including its picture code. */
@@ -353,10 +353,11 @@ async function sngplChallengeFrom(html: string, pageUrl: string): Promise<CodeCh
   // The picture must come from the same visit, and not from a cache.
   if (source.protocol !== "data:") source.searchParams.set("t", String(Date.now()));
   const code = form ? [...form.querySelectorAll<HTMLInputElement>("input")].find((i) => /captcha/i.test(`${i.name} ${i.id}`)) : null;
-  const fields = { ...hiddenFields(form ?? document), proc: "viewbill", contype: "NewCon", mdids: "85" };
+  // Their page sends these and nothing else from the form, not even its hidden fields.
+  const fields = { proc: "viewbill", contype: form?.querySelector<HTMLInputElement>('input[name="contype"]')?.value || "NewCon" };
   return {
     image: source.protocol === "data:" ? source.href : await fetchImage(source.href),
-    session: { provider: "SNGPL", url: action.href, get: false, fields, referenceName: "consumer", codeName: code?.name || "txtCaptcha", suffix: null },
+    session: { provider: "SNGPL", url: action.href, get: false, fields, referenceName: "consumer", codeName: code?.name || "txtCaptcha", suffix: null, picture: source.protocol === "data:" ? undefined : source.href },
   };
 }
 
@@ -387,13 +388,21 @@ export function parseSngplBill(html: string, consumer: string): BillResult {
   };
 }
 
+/** A new picture for the same visit, as their page does. Loading the whole page again is slow. */
+async function nextPicture(session: CodeSession): Promise<CodeChallenge | null> {
+  if (!session.picture) return startCodeCheck("SNGPL");
+  const source = new URL(session.picture);
+  source.searchParams.set("t", String(Date.now()));
+  return { session, image: await fetchImage(source.href) };
+}
+
 export async function submitSngplCode(session: CodeSession, consumer: string, code: string): Promise<CodeResult | { error: "Unreadable" }> {
   try {
     const response = await fetchPage(session.url, { ...session.fields, [session.referenceName]: consumer, [session.codeName]: code.trim() }, PAGES.SNGPL);
     if (response.status >= 400) return { error: "Provider unavailable" };
     const said = pageText(response.text).toLowerCase();
     if (said.length < 400) {
-      if (/captcha/.test(said)) return { error: "Wrong code", next: await startCodeCheck("SNGPL").catch(() => null) };
+      if (/captcha/.test(said)) return { error: "Wrong code", next: await nextPicture(session).catch(() => null) };
       if (/not available|incorrect consumer|not found|invalid consumer/.test(said)) return { error: "No bill found" };
     }
     const bill = parseSngplBill(response.text, consumer);
