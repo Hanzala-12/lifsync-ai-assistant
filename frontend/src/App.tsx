@@ -1,3 +1,4 @@
+import { t as tr } from "@/lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { App as NativeApp } from "@capacitor/app";
@@ -186,7 +187,7 @@ export default function App() {
                   {({ isActive }) => (
                     <>
                       <t.icon aria-hidden className={`size-6 ${isActive ? "text-brand" : "text-dim"}`} strokeWidth={isActive ? 2.3 : 1.8} />
-                      <span className={isActive ? "text-ink" : "text-dim"}>{t.label}</span>
+                      <span className={isActive ? "text-ink" : "text-dim"}>{tr(t.label)}</span>
                     </>
                   )}
                 </NavLink>

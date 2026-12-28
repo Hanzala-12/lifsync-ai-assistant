@@ -419,3 +419,7 @@ CI runs all of the above on every pull request via GitHub Actions.
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## Tests
+
+`cd frontend && npx vite --port 4200`, then `python3 tests/e2e.py`. CI also installs both APKs on an Android emulator (`tests/emulator.sh`).

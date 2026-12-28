@@ -9,8 +9,9 @@ import { toast } from "sonner";
 import { exportBackup, restoreBackup } from "@/local/backup";
 import { DEFAULT_MODEL, generate, getApiKey, getModel, setAiSettings } from "@/local/ai";
 import { canReadWebsites } from "@/local/http";
+import { getLang, Lang, setLang, t } from "@/lib/i18n";
 import { message, run } from "../ui/data";
-import { Confirm, Form, Group, Row, Screen, Sheet, Button } from "../ui/kit";
+import { Confirm, Form, Group, Row, Screen, Segments, Sheet, Button } from "../ui/kit";
 
 export function Settings() {
   const [sheet, setSheet] = useState<"key" | null>(null);
@@ -67,7 +68,10 @@ export function Settings() {
   }
 
   return (
-    <Screen title="Settings" back>
+    <Screen title={t("Settings")} back>
+      <Group title={t("Language")}>
+        <div className="p-3"><Segments<Lang> value={getLang()} options={[["en", "English"], ["ur", "اردو"]]} onChange={(lang) => { setLang(lang); window.location.reload(); }} /></div>
+      </Group>
       <Group title="Security">
         <Row icon={Lock} title="App lock" detail={lock ? "Asks when you open the app" : "Anyone with the phone can look"} value={lock ? "On" : "Off"} onClick={() => setCheck(lock ? "off" : "on")} />
         {canFinger && pinExists ? <Row icon={Fingerprint} title="Fingerprint" detail="For the app and the vault" value={finger ? "On" : "Off"} onClick={() => setCheck(finger ? "finger-off" : "finger-on")} /> : null}
@@ -88,8 +92,8 @@ export function Settings() {
         <Row icon={ExternalLink} title="Get a free key" detail="aistudio.google.com/apikey" onClick={() => window.open("https://aistudio.google.com/apikey", "_blank", "noopener")} />
       </Group>
       <Group title="Backup">
-        <Row icon={Download} title="Save backup" detail="Do this before updating or uninstalling" onClick={() => (pinExists ? setCheck("export") : void run(exportBackup))} />
-        <Row icon={Upload} title="Restore backup" onClick={() => (pinExists ? setCheck("restore") : input.current?.click())} />
+        <Row icon={Download} title={t("Save backup")} detail="Do this before updating or uninstalling" onClick={() => (pinExists ? setCheck("export") : void run(exportBackup))} />
+        <Row icon={Upload} title={t("Restore backup")} onClick={() => (pinExists ? setCheck("restore") : input.current?.click())} />
       </Group>
       <input ref={input} type="file" hidden aria-label="Backup file" accept="application/json,.json" onChange={(e) => { setRestore(e.target.files?.[0] ?? null); e.target.value = ""; }} />
       <Group title="About">

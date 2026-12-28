@@ -94,6 +94,14 @@ jobs:
       - name: Build
         run: cd frontend && npm run build
 
+      - name: Browser tests
+        run: |
+          cd frontend
+          pip install playwright && playwright install --with-deps chromium
+          npx vite --port 4200 --strictPort > /tmp/dev.log 2>&1 &
+          for i in $(seq 30); do curl -sf http://localhost:4200 > /dev/null && break; sleep 1; done
+          python3 tests/e2e.py
+
   android:
     runs-on: ubuntu-latest
     defaults:
@@ -111,38 +119,83 @@ jobs:
           distribution: temurin
           java-version: "21"
       - run: npm ci
-      - name: Build the Android APK
+      - name: Build the Android APKs
         run: |
           npx vite build
           npx cap add android
           npx --yes @capacitor/assets@3 generate --android --iconBackgroundColor '#0d9488' --splashBackgroundColor '#0d9488'
-          cd android && ./gradlew assembleDebug
-      # The same key on every build lets a new APK install over the old one.
-      - name: Sign with the LifeSync key
+          # Android 11 only lets the app open payment apps it names.
+          sed -i 's#</manifest>#<queries><package android:name="pk.com.telenor.phoenix"/><package android:name="com.techlogix.mobilinkcustomer"/></queries></manifest>#' android/app/src/main/AndroidManifest.xml
+          sed -i "s/versionCode 1$/versionCode $GITHUB_RUN_NUMBER/" android/app/build.gradle
+          cd android && ./gradlew assembleRelease assembleDebug
+      # The release APK is what people install. The same key on every build lets a new one install over the old one.
+      - name: Sign the release APK
         env:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
         run: |
-          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          out=android/app/build/outputs/apk/release
           tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$tools/zipalign" -f 4 "$out/app-release-unsigned.apk" lifesync.apk
           if [ -n "$SIGNING_KEY" ]; then
             echo "$SIGNING_KEY" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/lifesync.p12"
-            "$tools/apksigner" sign --ks "$RUNNER_TEMP/lifesync.p12" --ks-key-alias lifesync --ks-pass env:SIGNING_PASSWORD "$apk"
-            rm "$RUNNER_TEMP/lifesync.p12"
+            "$tools/apksigner" sign --ks "$RUNNER_TEMP/lifesync.p12" --ks-key-alias lifesync --ks-pass env:SIGNING_PASSWORD lifesync.apk
           else
             echo "::warning::No SIGNING_KEY secret, so this APK cannot update an installed one."
+            keytool -genkeypair -keystore "$RUNNER_TEMP/lifesync.p12" -storetype PKCS12 -alias temp -storepass temporary -dname CN=LifeSync -keyalg RSA -keysize 2048 -validity 10000
+            "$tools/apksigner" sign --ks "$RUNNER_TEMP/lifesync.p12" --ks-pass pass:temporary lifesync.apk
           fi
-          "$tools/apksigner" verify --print-certs "$apk" | grep -i 'SHA-256' > signing.txt
+          rm "$RUNNER_TEMP/lifesync.p12"
+          "$tools/apksigner" verify --print-certs lifesync.apk | grep -i 'SHA-256' > signing.txt
+          cp android/app/build/outputs/apk/debug/app-debug.apk lifesync-debug.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: lifesync-debug-apk
+          name: lifesync-apk
           path: |
-            frontend/android/app/build/outputs/apk/debug/app-debug.apk
+            frontend/lifesync.apk
             frontend/signing.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lifesync-test-apk
+          path: frontend/lifesync-debug.apk
+
+  # Installs both APKs on a real Android system (an emulator) and uses them.
+  emulator:
+    needs: android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/download-artifact@v4
+        with:
+          name: lifesync-apk
+          path: apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: lifesync-test-apk
+          path: apk
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - run: npm install --no-save playwright@1
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          script: bash frontend/tests/emulator.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-results
+          path: results
 
   # Puts the phone version's APK at a fixed link anyone can download without signing in.
   release:
-    needs: [frontend, android]
+    needs: [frontend, android, emulator]
     if: github.event_name == 'push' && github.ref == 'refs/heads/phone-storage'
     runs-on: ubuntu-latest
     permissions:
@@ -153,10 +206,9 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: lifesync-debug-apk
+          name: lifesync-apk
       - name: Publish the APK
         run: |
-          mv android/app/build/outputs/apk/debug/app-debug.apk lifesync.apk
           gh release view phone-latest >/dev/null 2>&1 || gh release create phone-latest \
             --target "$GITHUB_SHA" --title "LifeSync for Android" \
             --notes "Download lifesync.apk, open it and allow the install. Then add your Gemini key in Settings."

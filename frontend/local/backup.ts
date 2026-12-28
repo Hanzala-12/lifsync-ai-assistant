@@ -21,6 +21,7 @@ export async function exportBackup(): Promise<void> {
   }
   const backup = new Blob([JSON.stringify({ app: "lifesync", version: 2, data: db, files })], { type: "application/json" });
   await saveFile(backup, `lifesync-backup-${dateKey()}.json`);
+  localStorage.setItem("lifesync_backup_at", String(Date.now()));
 }
 
 export async function restoreBackup(file: File): Promise<void> {

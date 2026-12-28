@@ -4,6 +4,7 @@ import { Check, ChevronRight, Plus, Zap } from "lucide-react";
 import { listUtilityAccounts, markUtilityBillPaid, UtilityAccount } from "@/lib/services";
 import { dueTone, run, rupees, shortDate, tap, useData, when } from "../ui/data";
 import { Button, Empty, IconButton, Loading, Screen } from "../ui/kit";
+import { t } from "@/lib/i18n";
 import { AddAccount } from "../ui/forms";
 import { accountName, billIsOld, monthName, spaced } from "../ui/bill";
 
@@ -23,12 +24,12 @@ export function Bills() {
   const accounts = data?.items ?? [];
 
   return (
-    <Screen title="Bills" action={<IconButton icon={Plus} label="Add a bill" onClick={() => setAdding(true)} />}>
+    <Screen title={t("Bills")} action={<IconButton icon={Plus} label="Add a bill" onClick={() => setAdding(true)} />}>
       {!data ? (
         <Loading />
       ) : !accounts.length ? (
         <Empty icon={Zap} title="Add your meter once" hint="Type the reference number from any old bill. LifeSync keeps the amounts and due dates.">
-          <Button onClick={() => setAdding(true)}><Plus className="size-5" /> Add a bill</Button>
+          <Button onClick={() => setAdding(true)}><Plus className="size-5" /> {t("Add a bill")}</Button>
         </Empty>
       ) : (
         <ul className="space-y-3 pt-1">
@@ -51,7 +52,7 @@ export function Bills() {
                       <span className="block text-[28px] font-bold leading-none tracking-tight">{bill ? rupees(bill.payable_amount) : "Rs --"}</span>
                       {bill ? <span className="mt-1 block text-[13px] text-dim">{monthName(bill.billing_month_key, "long")}</span> : null}
                     </span>
-                    <span className={`rounded-full px-3 py-1 text-[13px] font-bold ${chips[tone]}`}>{label}</span>
+                    <span className={`rounded-full px-3 py-1 text-[13px] font-bold ${chips[tone]}`}>{t(label)}</span>
                   </span>
                   {a.history && a.history.length > 1 ? (
                     <span aria-hidden className="mt-4 flex h-10 items-end gap-1">
@@ -63,7 +64,7 @@ export function Bills() {
                   {billIsOld(a) && bill ? <span className="mt-3 block border-t border-line pt-3 text-sm font-semibold text-brand">A newer bill may be out. Open to get it.</span> : null}
                 </button>
                 {bill && bill.bill_status !== "paid" ? (
-                  <button type="button" onClick={() => void run(() => markUtilityBillPaid(bill.id), "Marked as paid.")} className="flex min-h-12 w-full items-center justify-center gap-2 border-t border-line text-[15px] font-bold text-brand active:bg-fill"><Check className="size-5" /> Mark as paid</button>
+                  <button type="button" onClick={() => void run(() => markUtilityBillPaid(bill.id), "Marked as paid.")} className="flex min-h-12 w-full items-center justify-center gap-2 border-t border-line text-[15px] font-bold text-brand active:bg-fill"><Check className="size-5" /> {t("Mark as paid")}</button>
                 ) : null}
                 </div>
               </li>

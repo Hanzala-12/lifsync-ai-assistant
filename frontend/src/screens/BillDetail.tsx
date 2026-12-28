@@ -1,10 +1,14 @@
 import { useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { Check, Copy, Download, ExternalLink, FileDown, Pencil, RefreshCw, Share2, Trash2, Plus } from "lucide-react";
+import { Check, Copy, Download, ExternalLink, FileDown, Pencil, RefreshCw, Share2, Trash2, Plus, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { deleteUtilityAccount, downloadUtilityBillPdf, fetchUtilityNow, listUtilityAccounts, markUtilityBillPaid, updateUtilityAccount, UtilityBill } from "@/lib/services";
 import { saveFile, shareText } from "@/lib/saveFile";
 import { canReadWebsites, WEB_ONLY_MESSAGE } from "@/local/http";
+import { t } from "@/lib/i18n";
+import { familyLine } from "@/lib/family";
+import { UnitsCard } from "../ui/units";
+import { PaySheet } from "../ui/pay";
 import { daysFromNow, run, rupees, shortDate, useData } from "../ui/data";
 import { Button, Confirm, Empty, Form, Group, IconButton, Loading, Row, Screen } from "../ui/kit";
 import { accountName, GetBill, monthName, spaced, UsageChart, usageNote, openOfficial, AddBill } from "../ui/bill";
@@ -27,10 +31,10 @@ function PayBy({ bill }: { bill: UtilityBill }) {
   if (bill.after_late_amount && bill.late_until) steps.push([`After ${shortDate(bill.late_until)}`, null, bill.after_late_amount]);
   const now = steps.findIndex(([, until]) => !until || daysFromNow(until) >= 0);
   return (
-    <Group title="What you pay">
+    <Group title={t("What you pay")}>
       {steps.map(([label, , amount], i) => (
         <div key={label} className={`flex min-h-14 items-center justify-between gap-3 px-4 ${i === now && bill.bill_status !== "paid" ? "bg-tint" : ""}`}>
-          <span className="font-semibold">{label}{i === now && bill.bill_status !== "paid" ? <span className="block text-[13px] font-bold text-brand">If you pay today</span> : null}</span>
+          <span className="font-semibold">{label}{i === now && bill.bill_status !== "paid" ? <span className="block text-[13px] font-bold text-brand">{t("If you pay today")}</span> : null}</span>
           <span className="font-bold">{rupees(amount)}</span>
         </div>
       ))}
@@ -43,7 +47,7 @@ export function BillDetail() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const { data } = useData(() => listUtilityAccounts(1, 100), "", "bills");
-  const [sheet, setSheet] = useState<"edit" | "remove" | "bill" | null>(null);
+  const [sheet, setSheet] = useState<"edit" | "remove" | "bill" | "pay" | null>(null);
   const [checking, setChecking] = useState(false);
   const account = data?.items.find((a) => a.id === id);
   const bill = account?.latest_bill;
@@ -70,18 +74,18 @@ export function BillDetail() {
   ) : account.can_fetch ? (
     canGet ? (
       <Button kind={bill && !paid ? "soft" : "main"} disabled={checking} onClick={() => void get()}>
-        <RefreshCw className={`size-5 ${checking ? "animate-spin" : ""}`} /> {checking ? "Getting your bill…" : bill ? "Get latest bill" : "Get bill"}
+        <RefreshCw className={`size-5 ${checking ? "animate-spin" : ""}`} /> {checking ? "Getting your bill…" : t(bill ? "Get latest bill" : "Get bill")}
       </Button>
     ) : (
       <>
         <p className="rounded-xl bg-fill p-3 text-sm text-dim">{WEB_ONLY_MESSAGE} Here, open their website below, then add the bill.</p>
-        <Button kind={bill && !paid ? "soft" : "main"} onClick={() => setSheet("bill")}><Plus className="size-5" /> Add this bill</Button>
+        <Button kind={bill && !paid ? "soft" : "main"} onClick={() => setSheet("bill")}><Plus className="size-5" /> {t("Add this bill")}</Button>
       </>
     )
   ) : (
     <>
       <p className="px-1 text-sm text-dim">LifeSync cannot fetch {account.provider_name} bills by itself. Check the bill on their website below, then add it here.</p>
-      <Button kind={bill && !paid ? "soft" : "main"} onClick={() => setSheet("bill")}><Plus className="size-5" /> Add this bill</Button>
+      <Button kind={bill && !paid ? "soft" : "main"} onClick={() => setSheet("bill")}><Plus className="size-5" /> {t("Add this bill")}</Button>
     </>
   );
 
@@ -89,7 +93,7 @@ export function BillDetail() {
     <Screen title={accountName(account)} back action={<IconButton icon={Pencil} label="Edit" onClick={() => setSheet("edit")} />}>
       <section className="rounded-3xl bg-hero p-5 text-white">
         <p className="text-sm font-medium text-white/75">{bill ? `${monthName(bill.billing_month_key, "long")} bill` : account.provider_name}</p>
-        <p className="mt-1 break-words text-[44px] font-bold leading-none tracking-tight">{bill ? rupees(bill.payable_amount) : "No bill yet"}</p>
+        <p className="mt-1 break-words text-[44px] font-bold leading-none tracking-tight">{bill ? rupees(bill.payable_amount) : t("No bill yet")}</p>
         {bill ? (
           <p className="mt-3 flex flex-wrap gap-2 text-[13px] font-bold">
             <span className="rounded-full bg-white px-3 py-1 text-hero">{countdown(bill)}</span>
@@ -109,7 +113,8 @@ export function BillDetail() {
       </section>
 
       <div className="mt-3 space-y-2">
-        {bill && !paid ? <Button onClick={() => void run(() => markUtilityBillPaid(bill.id), "Marked as paid.")}><Check className="size-5" /> Mark as paid</Button> : null}
+        {bill && !paid ? <Button onClick={() => setSheet("pay")}><Wallet className="size-5" /> {t("Pay")}</Button> : null}
+        {bill && !paid ? <Button kind="soft" onClick={() => void run(() => markUtilityBillPaid(bill.id), "Marked as paid.")}><Check className="size-5" /> {t("Mark as paid")}</Button> : null}
         {getButton}
       </div>
 
@@ -117,15 +122,17 @@ export function BillDetail() {
       {bill ? <PayBy bill={bill} /> : null}
       {bill && account.history && usageNote(account.history, bill.billing_month_key) ? <p className="mt-5 px-1 text-[15px] font-semibold">{usageNote(account.history, bill.billing_month_key)}</p> : null}
       {account.history?.length ? <UsageChart history={account.history} /> : null}
+      {account.category === "Electricity" ? <UnitsCard account={account} /> : null}
 
       <Group>
         {account.can_fetch && canGet ? <Row icon={Plus} title="Enter a bill yourself" detail="If their website is not working" onClick={() => setSheet("bill")} /> : null}
-        {bill ? <Row icon={Share2} title="Send to family" detail="Amount, due date and reference" onClick={() => void run(() => shareText(`${accountName(account)} bill, ${monthName(bill.billing_month_key, "long")}: ${rupees(bill.payable_amount)}${bill.due_date ? `, due ${shortDate(bill.due_date)}` : ""}. Reference ${account.reference_number}.`))} /> : null}
-        {account.official_url ? <Row icon={ExternalLink} title="Open official website" detail="Copies your number, then opens their bill page" onClick={() => openOfficial(account)} /> : null}
+        {bill ? <Row icon={Share2} title={t("Send to family")} detail="Amount, due date and reference" onClick={() => void run(() => shareText(`${accountName(account)} bill, ${monthName(bill.billing_month_key, "long")}: ${rupees(bill.payable_amount)}${bill.due_date ? `, due ${shortDate(bill.due_date)}` : ""}. Reference ${account.reference_number}.\nAdd it in LifeSync: ${familyLine(account.provider_id, account.reference_number)}`))} /> : null}
+        {account.official_url ? <Row icon={ExternalLink} title={t("Open official website")} detail="Copies your number, then opens their bill page" onClick={() => openOfficial(account)} /> : null}
         {bill ? <Row icon={canGet ? FileDown : Download} title="Save summary as PDF" onClick={() => void run(async () => saveFile(await downloadUtilityBillPdf(bill.id), `${account.provider_id}_${bill.billing_month_key}.pdf`))} /> : null}
-        <Row icon={Trash2} tone="bad" title="Remove this bill" onClick={() => setSheet("remove")} />
+        <Row icon={Trash2} tone="bad" title={t("Remove this bill")} onClick={() => setSheet("remove")} />
       </Group>
 
+      {sheet === "pay" ? <PaySheet account={account} onClose={() => setSheet(null)} /> : null}
       {sheet === "bill" ? <AddBill account={account} onClose={() => setSheet(null)} /> : null}
       {getting ? <GetBill account={account} onClose={() => setParams({}, { replace: true })} /> : null}
       {sheet === "edit" ? (

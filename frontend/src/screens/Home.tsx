@@ -6,6 +6,8 @@ import { daysFromNow, dueTone, run, rupees, shortDate, tap, today, useData, when
 import { listUtilityAccounts } from "@/lib/services";
 import { accountName, billIsOld, monthName } from "../ui/bill";
 import { canReadWebsites } from "@/local/http";
+import { backupDue } from "@/lib/backupDue";
+import { t } from "@/lib/i18n";
 import { vault } from "../ui/vaultToken";
 import { Button, Empty, Group, IconButton, Loading, Row, Screen, Sheet } from "../ui/kit";
 
@@ -92,6 +94,7 @@ export function Home() {
     ["Later", items.filter((i) => i.status === "upcoming")],
   ];
   const toCheck = review.data?.total ?? 0;
+  const needsBackup = backupDue(!demo.data?.active && Boolean(items.length || accounts.data?.items.length));
 
   return (
     <Screen
@@ -112,7 +115,7 @@ export function Home() {
             <p className="flex items-center justify-between gap-3 px-1 text-sm text-dim">Sample data<button type="button" className="min-h-10 px-2 font-semibold text-brand" onClick={() => void run(clearDemoData, "Sample data removed.")}>Remove</button></p>
           ) : null}
           {items.length ? <section className="rounded-3xl bg-hero p-5 text-white">
-            <p className="text-sm font-medium text-white/75">To pay in the next 30 days</p>
+            <p className="text-sm font-medium text-white/75">{t("To pay in the next 30 days")}</p>
             <p className="mt-1 text-[44px] font-bold leading-none tracking-tight">{rupees(total)}</p>
             <p className="mt-2 text-sm text-white/75">
               {payable.length ? `${payable.length} payment${payable.length > 1 ? "s" : ""}${payable[0].due_date ? `, first ${when(payable[0].due_date).toLowerCase()}` : ""}` : "Nothing to pay right now."}
@@ -126,6 +129,12 @@ export function Home() {
             </Group>
           ) : null}
 
+          {needsBackup ? (
+            <Group>
+              <Row icon={CircleAlert} tone="warn" title={t("Save a copy of your data")} detail="Send it to Drive or WhatsApp, in case this phone is lost" chevron onClick={() => navigate("/settings")} />
+            </Group>
+          ) : null}
+
           {toCheck ? (
             <Group>
               <Row icon={CircleAlert} tone="warn" title={`Check ${toCheck} thing${toCheck > 1 ? "s" : ""} the AI found`} detail="Confirm before it reminds you" chevron onClick={() => navigate("/tasks?tab=check")} />
@@ -136,7 +145,7 @@ export function Home() {
             rows.length ? (
               <section key={title} className="mt-6">
                 <div className="flex items-baseline justify-between gap-3 border-b border-line px-1 pb-1.5">
-                  <h2 className="text-[15px] font-bold">{title}</h2>
+                  <h2 className="text-[15px] font-bold">{t(title)}</h2>
                   <span className="text-sm font-semibold text-dim">{rupees(rows.reduce((sum, i) => sum + (i.amount_pkr ?? 0), 0) || null)}</span>
                 </div>
                 {rows.map((i) => <Due key={`${i.kind}-${i.id}`} item={i} onClick={() => setOpen(i)} />)}
@@ -145,8 +154,8 @@ export function Home() {
           )}
 
           {!items.length ? (
-            <Empty icon={CalendarDays} title="Nothing due" hint="Add your meter or take a photo of a bill. LifeSync reminds you before it is due.">
-              <Button onClick={() => navigate("/add/photo")}><Camera className="size-5" /> Take a photo</Button>
+            <Empty icon={CalendarDays} title={t("Nothing due")} hint="Add your meter or take a photo of a bill. LifeSync reminds you before it is due.">
+              <Button onClick={() => navigate("/add/photo")}><Camera className="size-5" /> {t("Take a photo")}</Button>
               <Button kind="soft" onClick={() => void run(seedDemoData, "Sample data added.")}><Sparkles className="size-5" /> Try sample data</Button>
             </Empty>
           ) : null}
@@ -162,7 +171,7 @@ export function Home() {
           </p>
           <div className="space-y-2">
             {open.kind === "bill" ? (
-              <Button onClick={() => void run(() => markUtilityBillPaid(open.id), "Marked as paid.").then(() => setOpen(null))}><Check className="size-5" /> Mark as paid</Button>
+              <Button onClick={() => void run(() => markUtilityBillPaid(open.id), "Marked as paid.").then(() => setOpen(null))}><Check className="size-5" /> {t("Mark as paid")}</Button>
             ) : null}
             {open.kind === "task" ? (
               <Button onClick={() => void run(() => markItemDone(open.id), "Done.").then(() => setOpen(null))}><Check className="size-5" /> Mark as done</Button>

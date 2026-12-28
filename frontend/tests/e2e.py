@@ -1,0 +1,112 @@
+"""Browser tests for the app. Start `npx vite --port 4200`, then run `python3 tests/e2e.py`."""
+import os
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+BASE = os.environ.get("BASE_URL", "http://localhost:4200")
+HERE = Path(__file__).parent
+
+with sync_playwright() as p:
+    browser = p.chromium.launch()
+    context = browser.new_context(viewport={"width": 360, "height": 740}, accept_downloads=True)
+    context.add_init_script(path=HERE / "fake-ptcl.js")
+    page = context.new_page()
+    page.set_default_timeout(8000)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+
+    def see(text):
+        page.get_by_text(text).first.wait_for(state="visible")
+
+    def dialog():
+        return page.get_by_role("dialog").last
+
+    page.goto(BASE + "/dashboard")
+    page.get_by_role("button", name="Not now").click()
+    see("Nothing due")
+
+    # A PTCL bill, fetched with the picture code.
+    page.goto(BASE + "/bills")
+    page.get_by_role("button", name="Add a bill").first.click()
+    dialog().get_by_label("Type", exact=True).select_option("Internet")
+    dialog().get_by_label("Company", exact=True).select_option("PTCL_LANDLINE")
+    dialog().get_by_label("Account ID", exact=True).fill("100000000001")
+    dialog().locator("button[type=submit]").click()
+    see("asks you to type the letters")
+    dialog().get_by_label("Phone number with area code").fill("0511234567")
+    dialog().get_by_label("Letters in the picture").fill("ZZZZ")
+    dialog().get_by_role("button", name="Get bill").click()
+    see("PTCL did not accept that")
+    dialog().get_by_label("Letters in the picture").fill("AB12CD")
+    dialog().get_by_role("button", name="Get bill").click()
+    see("Your new bill is here")
+    see("Rs 3,210")
+    print("ok  PTCL fetch")
+
+    # Paying opens a choice of apps and moves no money by itself.
+    page.get_by_role("button", name="Pay", exact=True).click()
+    see("Open Easypaisa")
+    see("Open JazzCash")
+    page.keyboard.press("Escape")
+    print("ok  pay sheet")
+
+    # A family message fills the add form.
+    page.goto(BASE + "/bills")
+    page.get_by_role("button", name="Add a bill").first.click()
+    dialog().get_by_label("Message from family").fill("Meter bill. Add it in LifeSync: LifeSync:IESCO:11111111111111")
+    assert dialog().get_by_label("Company", exact=True).input_value() == "IESCO"
+    assert dialog().get_by_label("Reference number", exact=True).input_value() == "11111111111111"
+    dialog().locator("button[type=submit]").click()
+    page.wait_for_url("**/bills/*get=1")
+    page.wait_for_timeout(800)
+    page.keyboard.press("Escape")
+    print("ok  family message")
+
+    # The 200-unit check.
+    base = page.get_by_label("Reading on your last bill")
+    base.fill("5000")
+    page.get_by_label("Meter reading today").fill("5150")
+    see("150 units used, 50 left")
+    page.get_by_label("Meter reading today").fill("5230")
+    see("30 over 200")
+    page.get_by_label("Meter reading today").fill("4000")
+    see("lower than the last one")
+    print("ok  200-unit check")
+
+    # Urdu.
+    page.goto(BASE + "/settings")
+    page.get_by_role("button", name="اردو").click()
+    see("سیٹنگز")
+    page.goto(BASE + "/bills")
+    see("بل")
+    page.goto(BASE + "/settings")
+    page.get_by_role("button", name="English").click()
+    see("Colour")
+    print("ok  language")
+
+    # Two weeks without a copy brings up the reminder, and saving one is offered.
+    page.evaluate("() => { localStorage.removeItem('lifesync_backup_at'); localStorage.setItem('lifesync_first_data', String(Date.now() - 15 * 86400000)); }")
+    page.goto(BASE + "/dashboard")
+    see("Save a copy of your data")
+    page.goto(BASE + "/settings")
+    with page.expect_download() as download:
+        page.get_by_role("button", name="Save backup").click()
+    backup = Path(download.value.path()).read_bytes()
+    page.goto(BASE + "/dashboard")
+    see("To pay in the next 30 days")
+    assert page.get_by_text("Save a copy of your data").count() == 0
+    print("ok  backup reminder")
+
+    # The backup brings the bills back on an empty phone.
+    other = browser.new_context(viewport={"width": 360, "height": 740}).new_page()
+    other.set_default_timeout(8000)
+    other.goto(BASE + "/settings")
+    other.get_by_label("Backup file").set_input_files({"name": "b.json", "mimeType": "application/json", "buffer": backup})
+    other.get_by_role("button", name="Restore", exact=True).click()
+    other.wait_for_timeout(1500)
+    other.goto(BASE + "/bills")
+    other.get_by_text("Rs 3,210").first.wait_for()
+    print("ok  restore")
+
+    assert not errors, errors
+    browser.close()

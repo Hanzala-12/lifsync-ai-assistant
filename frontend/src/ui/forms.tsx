@@ -1,3 +1,4 @@
+import { readFamilyMessage } from "@/lib/family";
 import { canReadWebsites } from "@/local/http";
 import { toast } from "sonner";
 /** The "add something" sheets, shared by the Add button and the screens. */
@@ -17,8 +18,18 @@ export function AddAccount({ onClose, onAdded }: Props & { onAdded?: (path: stri
   const [reference, setReference] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
   const taxonomy = data?.taxonomy ?? {};
   const providers = taxonomy[type]?.providers ?? [];
+  const paste = (text: string) => {
+    setMessage(text);
+    const shared = readFamilyMessage(text);
+    const found = shared && Object.entries(taxonomy).find(([, v]) => v.providers.some((p) => p.id === shared.provider));
+    if (!shared || !found) return;
+    setType(found[0]);
+    setProvider(shared.provider);
+    setReference(shared.reference);
+  };
   return (
     <Sheet title="Add a bill" onClose={onClose}>
       <form
@@ -42,6 +53,7 @@ export function AddAccount({ onClose, onAdded }: Props & { onAdded?: (path: stri
         <Field spec={{ name: "reference", label: provider.startsWith("PTCL") ? "Account ID" : "Reference number", numeric: true, placeholder: "Printed on your bill" }} value={reference} onChange={setReference} />
         {provider.startsWith("PTCL") && canReadWebsites() ? <p className="rounded-xl bg-fill p-3 text-sm text-dim">Next, type your phone number and the letters in PTCL's picture.</p> : type !== "Electricity" ? <p className="rounded-xl bg-fill p-3 text-sm text-dim">The app cannot fetch this company's bill. It keeps the number, opens their website, and you add the amount or a screenshot.</p> : null}
         <Field spec={{ name: "name", label: "Name", optional: true, placeholder: "Home meter" }} value={name} onChange={setName} />
+        <Field spec={{ name: "family", label: "Message from family", optional: true, multiline: true, placeholder: "Paste it here to fill the form" }} value={message} onChange={paste} />
         <div className="pt-2"><Button type="submit" disabled={busy || !provider}>{busy ? "Saving…" : "Add bill"}</Button></div>
       </form>
     </Sheet>
