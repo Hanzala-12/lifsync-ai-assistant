@@ -50,5 +50,7 @@ export async function syncLocalReminders(): Promise<void> {
       notifications.push({ id: notificationId(account.id) + i, title: "Read your meter", body: "Add today's number to see how many units you have left.", schedule: { at, allowWhileIdle: true } });
     }
   }
-  if (notifications.length) await LocalNotifications.schedule({ notifications });
+  // Not to-the-minute alarms: Android 14 withholds that permission, and asking for it
+  // would throw the person into a system settings screen.
+  if (notifications.length) await LocalNotifications.schedule({ notifications: notifications.map((n) => ({ ...n, isExactNotification: false })) });
 }
